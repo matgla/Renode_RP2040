@@ -105,8 +105,8 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 
 ### Prerequisites
 
-- **Renode Version**: 1.16.1 (highly coupled, use exactly this version)
-- **.NET SDK**: For building C# peripherals (optional for normal use)
+- **Renode Version**: 1.17.0 (highly coupled, use exactly this version)
+- **.NET SDK**: 8.0 or newer, for building C# peripherals (optional for normal use)
 - **Python 3**: For tests and visualization
 - **CMake + GCC**: For building PIO simulator from source (optional)
 
@@ -127,11 +127,12 @@ pip install -r tests/requirements.txt
 Tests use a precompiled peripherals DLL by default and build it once per run. You can also build it manually:
 
 ```bash
-# Build the peripherals DLL (one time)
-dotnet build emulation/Peripherals.csproj -c Release
+# Build the peripherals DLL (one time). RenodePath points at the directory containing
+# Infrastructure.dll (default /opt/renode/bin; run_tests.sh derives it from `renode` on PATH)
+dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode
 
 # The DLL will be created at:
-# emulation/bin/Release/netstandard2.1/Peripherals.dll
+# emulation/bin/Release/net8.0/Peripherals.dll
 ```
 
 **Note:** `cores/initialize_peripherals.resc` loads the precompiled DLL. For live source compilation during peripheral development, include `cores/initialize_peripherals_source.resc` instead.
@@ -154,8 +155,8 @@ python3 tests/run_tests.py -j 4
 The project includes both C# unit tests and Renode-based unit tests with cross-platform support:
 
 **Requirements:**
-- .NET 6.0+ SDK (for C# unit tests, tested on .NET 10)
-- Renode 1.16.1 (for Python unit tests)
+- .NET 8.0+ SDK (for C# unit tests, tested on .NET 8 and 10)
+- Renode 1.17.0 (for Python unit tests)
 
 **Quick start (all platforms):**
 ```bash
@@ -322,7 +323,7 @@ emulation SetGlobalQuantum "0.000001"
 ## Common Issues
 
 1. **Segmentation faults on Windows**: Ensure `piosim.dll` is compiled in MSYS environment with matching compiler
-2. **IronPython errors with .NET version**: Use Renode 1.16.1 `linux-portable.tar.gz` on Linux instead of the dotnet portable build
+2. **IronPython errors with .NET version**: If the host-runtime build (`linux.tar.gz`) misbehaves, use Renode 1.17.0 `linux-portable.tar.gz` which bundles its own runtime
 3. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
 4. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
 

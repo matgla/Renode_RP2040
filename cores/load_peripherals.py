@@ -27,7 +27,7 @@ peripherals_dll = os.path.normpath(
         "emulation",
         "bin",
         "Release",
-        "netstandard2.1",
+        "net8.0",
         "Peripherals.dll",
     )
 )

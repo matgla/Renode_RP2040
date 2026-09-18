@@ -92,6 +92,17 @@ fi
 # Build pico-examples unless skipped
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "Building RP2040 peripherals DLL"
+    # Derive RenodePath from the renode on PATH unless set explicitly.
+    # Portable packages keep assemblies next to the launcher, others in bin/.
+    if [ -z "${RenodePath:-}" ] && command -v renode &> /dev/null; then
+        RENODE_DIR="$(dirname "$(readlink -f "$(command -v renode)")")"
+        if [ -f "$RENODE_DIR/bin/Infrastructure.dll" ]; then
+            export RenodePath="$RENODE_DIR/bin"
+        else
+            export RenodePath="$RENODE_DIR"
+        fi
+        echo "Using RenodePath=$RenodePath"
+    fi
     dotnet build ./emulation/Peripherals.csproj -c Release
     ./tests/build_pico_examples.sh
 else

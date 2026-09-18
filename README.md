@@ -147,10 +147,16 @@ You can check example usages inside tests/pio/pio_blink/pio_blink.resc or tests/
 # Renode Version
 
 This respository is highly coupled with Renode version.
-Use this repository with stable Renode **1.16.1**.
+Use this repository with stable Renode **1.17.0**.
 
-On Linux, use the `linux-portable.tar.gz` package rather than the dotnet portable build.
-For some reason dotnet version reports problems with IronPython, but it may be issue visible only on my machine.
+On Linux both `renode-1.17.0.linux-portable.tar.gz` (bundled runtime) and `renode-1.17.0.linux.tar.gz` (host .NET 8 runtime, used by CI) work.
+
+Building `Peripherals.dll` requires the .NET 8 SDK or newer. The build looks for Renode assemblies in `RenodePath`
+(default `/opt/renode/bin`); `run_tests.sh` derives it from the `renode` found on `PATH`, otherwise pass it explicitly:
+
+```bash
+dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode_1.17.0-portable
+```
 
 # Testing
 I am testing simulator code using official pico-examples and some custom made build on top of pico-examples. For more informations look at pico_example_patches. Current tests list with statuses:
