@@ -1,0 +1,59 @@
+// RP2350A (QFN-60, 30 GPIOs) with Cortex-M33 cores.
+// Addresses and IRQ numbers follow pico-sdk src/rp2350/hardware_regs.
+
+bootrom0: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x8000
+
+flash0: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x400000
+
+flash0_nocache: Memory.MemoryAlias @ sysbus 0x14000000
+    address: 0x10000000
+    size: 0x400000
+
+sram0: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x82000
+
+bootram0: Memory.MappedMemory @ sysbus 0x400e0000
+    size: 0x400
+
+usbram: Memory.MappedMemory @ sysbus 0x50100000
+    size: 0x1000
+
+cpu0: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    id: 0
+    nvic: nvic0
+    PerformanceInMips: 150
+
+cpu1: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    id: 1
+    nvic: nvic1
+    PerformanceInMips: 150
+    init:
+        IsHalted false
+
+nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xe000e000;
+        cpu: cpu0
+    }
+    systickFrequency: 150000000
+    -> cpu0@0
+
+nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xe000e000;
+        cpu: cpu1
+    }
+    systickFrequency: 150000000
+    -> cpu1@0
+
+gpio: GPIOPort.RP2350GPIO @ sysbus 0x40028000 {
+    numberOfPins: 30;
+    numberOfCores: 2;
+    address: 0x40028000
+}
+
+gpio:
+    IRQ0 -> nvic0@21
+    IRQ1 -> nvic1@21

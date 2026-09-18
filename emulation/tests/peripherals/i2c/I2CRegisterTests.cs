@@ -31,9 +31,9 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             
             gpio.ConfigureI2C0Pins(0, 1);
             
-            if (gpio.GetPinFunction(0) != RP2040GPIO.GpioFunction.I2C0_SDA)
+            if (gpio.GetPinFunction(0) != RpGpioFunction.I2C0_SDA)
                 throw new Exception("Pin 0 should be I2C0_SDA");
-            if (gpio.GetPinFunction(1) != RP2040GPIO.GpioFunction.I2C0_SCL)
+            if (gpio.GetPinFunction(1) != RpGpioFunction.I2C0_SCL)
                 throw new Exception("Pin 1 should be I2C0_SCL");
         }
 

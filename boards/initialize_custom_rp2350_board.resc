@@ -1,0 +1,5 @@
+$machine_name?="raspberry_pico_2"
+
+include $ORIGIN/../cores/initialize_peripherals.resc
+machine LoadPlatformDescription $platform_file
+sysbus LoadBinary $ORIGIN/../bootroms/rp2350/bootrom-combined.bin 0x00000000

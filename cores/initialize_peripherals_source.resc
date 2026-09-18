@@ -20,8 +20,13 @@ include $ORIGIN/../emulation/peripherals/clocks/rp2040_pll.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040PLL"
 
 include $ORIGIN/../emulation/peripherals/power/power.cs
+include $ORIGIN/../emulation/peripherals/gpio/rp_gpio_function.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RpGpioFunctionBuilder"
+include $ORIGIN/../emulation/peripherals/gpio/rp_gpio_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RpGpioBase"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_gpio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040GPIO"
+include $ORIGIN/../emulation/peripherals/gpio/rp2350_gpio.cs
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040Clocks"
 include $ORIGIN/../emulation/peripherals/timer/rp2040_timer.cs
@@ -41,6 +46,9 @@ include $ORIGIN/../emulation/peripherals/spi/rp2040_spi.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.PL022"
 include $ORIGIN/../emulation/peripherals/spi/rp2040_xip_ssi.cs
 
+include $ORIGIN/../emulation/peripherals/sio/sio_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.FifoStatus"
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.Divider"
 include $ORIGIN/../emulation/peripherals/sio/rp2040_sio.cs
 
 include $ORIGIN/../emulation/peripherals/adc/rp2040_adc.cs
