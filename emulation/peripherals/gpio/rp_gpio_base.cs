@@ -183,6 +183,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
+        // Chip specific layout of GPIOx_CTRL and interrupt registers, RP2040 by default
+        protected virtual int OutputOverrideBit => 8;
+        protected virtual int OutputEnableOverrideBit => 12;
+        private const int InputOverrideBit = 16;
+        // INTR0, followed by PROC0_INTE/F/S, PROC1_INTE/F/S and DORMANT_WAKE_INTE/F/S
+        protected virtual int InterruptRegistersOffset => NumberOfPins * 8;
+        // 8 pins per register
+        protected virtual int NumberOfInterruptRegisters => (NumberOfPins + 7) / 8;
+
         // GPIOx_STATUS register
         protected virtual DoubleWordRegister CreateStatusRegister(int pinId)
         {
@@ -248,8 +257,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                             EvaluatePinInterconnections(oldFunctions);
                         },
                         name: "GPIO" + i + "_CTRL_FUNCSEL")
-                    .WithReservedBits(5, 3)
-                    .WithValueField(8, 2,
+                    .WithReservedBits(5, OutputOverrideBit - 5)
+                    .WithValueField(OutputOverrideBit, 2,
                         valueProviderCallback: _ =>
                         {
                             return (ulong)outputOverride[i];
@@ -280,9 +289,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                                 SetPinAccordingToPulls(i);
                             }
                         },
-                        name: "GPIO" + i + "_CTRL_OUTOVER")
-                    .WithReservedBits(10, 2)
-                    .WithValueField(12, 2,
+                        name: "GPIO" + i + "_CTRL_OUTOVER");
+                if (OutputEnableOverrideBit > OutputOverrideBit + 2)
+                {
+                    registersMap[i * 8 + 0x04].WithReservedBits(OutputOverrideBit + 2, OutputEnableOverrideBit - OutputOverrideBit - 2);
+                }
+                registersMap[i * 8 + 0x04]
+                    .WithValueField(OutputEnableOverrideBit, 2,
                         valueProviderCallback: _ =>
                         {
                             return (ulong)outputEnableOverride[i];
@@ -311,16 +324,20 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                                     }
                             }
                         },
-                        name: "GPIO" + i + "_CTRL_OEOVER")
-                    .WithReservedBits(14, 2)
-                    .WithValueField(16, 2, name: "GPIO" + i + "_CTRL_INOVER")
+                        name: "GPIO" + i + "_CTRL_OEOVER");
+                if (OutputEnableOverrideBit + 2 < InputOverrideBit)
+                {
+                    registersMap[i * 8 + 0x04].WithReservedBits(OutputEnableOverrideBit + 2, InputOverrideBit - OutputEnableOverrideBit - 2);
+                }
+                registersMap[i * 8 + 0x04]
+                    .WithValueField(InputOverrideBit, 2, name: "GPIO" + i + "_CTRL_INOVER")
                     .WithReservedBits(18, 10)
                     .WithValueField(28, 2, name: "GPIO" + i + "_CTRL_IRQOVER")
                     .WithReservedBits(30, 2);
             }
 
-            int intr0p0 = NumberOfPins * 8;
-            int numberOfIntRegisters = (int)Math.Ceiling((decimal)NumberOfPins / 8);
+            int intr0p0 = InterruptRegistersOffset;
+            int numberOfIntRegisters = NumberOfInterruptRegisters;
             // 8 pins per register
             for (int p = 0; p < numberOfIntRegisters; ++p)
             {
@@ -534,7 +551,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void SetGpioBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xfffffff)
+        public void SetGpioBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
             lock (State)
             {
@@ -709,7 +726,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void SetOutputEnableBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xfffffff)
+        public void SetOutputEnableBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
             lock (outputEnableOverride)
             {

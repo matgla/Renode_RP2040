@@ -105,6 +105,7 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     fi
     dotnet build ./emulation/Peripherals.csproj -c Release
     ./tests/build_pico_examples.sh
+    ./tests/build_pico_examples.sh pico2
 else
     echo "Skipping DLL and pico-examples build (--skip-build specified)"
 fi

@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build_pico2/blink/blink.elf
+
+include $ORIGIN/../../../prepare_rp2350.resc
+showAnalyzer sysbus.uart0

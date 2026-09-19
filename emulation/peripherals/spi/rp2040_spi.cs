@@ -226,24 +226,38 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void Step()
     {
-      if (transmitCounter > dataSize - 1)
+      lock (transferLock)
       {
-        transmitCounter = 0;
-        rxBuffer.Enqueue(receiveData);
-        receiveData = 0;
-        if (txBuffer.Count != 0)
-        {
-          txBuffer.TryDequeue(out transmitData);
-        }
-        else
-        {
-          transmitData = 0;
+        StepLocked();
+      }
+    }
 
+    private void StepLocked()
+    {
+      if (transmitCounter >= dataSize)
+      {
+        if (frameActive)
+        {
+          rxBuffer.Enqueue(receiveData);
+          frameActive = false;
+        }
+        receiveData = 0;
+
+        if (!txBuffer.TryDequeue(out transmitData))
+        {
+          // Idle the bus and stop without clocking anything further. The counter
+          // stays at dataSize, so the next start dequeues a fresh frame instead of
+          // shifting out the remainder of a stale one.
+          transmitData = 0;
           SetMultiplePins(txPins, false);
           SetMultiplePins(clockPins, false);
+          gpio.ReevaluatePio((uint)steps);
           _executionThread.Stop();
           running = false;
+          return;
         }
+        transmitCounter = 0;
+        frameActive = true;
       }
 
       bool clockWasHigh = ReadMultiplePins(clockPins);
@@ -312,6 +326,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       masterSlaveSelect = false;
       slaveModeDisabled = false;
       running = false;
+      frameActive = false;
       clockPrescaleDivisor = 2;
       steps = 0;
       transmitCounter = 16;
@@ -362,13 +377,16 @@ namespace Antmicro.Renode.Peripherals.SPI
         }, writeCallback: (_, value) =>
         {
           Logger.Log(LogLevel.Noisy, "SPI{0}: Adding to queue: {1}", id, value);
-          if (txBuffer.Count < txBuffer.Capacity)
+          lock (transferLock)
           {
-            txBuffer.Enqueue((ushort)value);
-            if (!running)
+            if (txBuffer.Count < txBuffer.Capacity)
             {
-              running = true;
-              _executionThread.Start();
+              txBuffer.Enqueue((ushort)value);
+              if (!running)
+              {
+                running = true;
+                _executionThread.Start();
+              }
             }
           }
         }, name: "SSPDR_DATA");
@@ -437,6 +455,10 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool masterSlaveSelect;
     private bool slaveModeDisabled;
     private bool running;
+    // True while a dequeued frame is being shifted out; its received word is
+    // pushed to the RX FIFO once all bits have been clocked.
+    private bool frameActive;
+    private readonly object transferLock = new object();
     private byte clockPrescaleDivisor;
 
     private DoubleWordRegisterCollection registers;

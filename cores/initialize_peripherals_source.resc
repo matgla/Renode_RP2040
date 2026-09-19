@@ -6,6 +6,7 @@ mach create $machine_name
 include $ORIGIN/../emulation/externals/w25q16.cs
 
 include $ORIGIN/../emulation/peripherals/memory/memory_alias.cs
+include $ORIGIN/../emulation/peripherals/memory/rp2350_bootram_registers.cs
 
 include $ORIGIN/../emulation/peripherals/rp2040_peripheral_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.RP2040PeripheralBase"
@@ -29,6 +30,7 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040GPIO"
 include $ORIGIN/../emulation/peripherals/gpio/rp2350_gpio.cs
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040Clocks"
+include $ORIGIN/../emulation/peripherals/clocks/rp2350_clocks.cs
 include $ORIGIN/../emulation/peripherals/timer/rp2040_timer.cs
 
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_pads.cs
@@ -50,6 +52,9 @@ include $ORIGIN/../emulation/peripherals/sio/sio_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.FifoStatus"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.Divider"
 include $ORIGIN/../emulation/peripherals/sio/rp2040_sio.cs
+include $ORIGIN/../emulation/peripherals/sio/rp2350_sio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350SIO"
+include $ORIGIN/../emulation/peripherals/cpu/rp2350_coprocessors.cs
 
 include $ORIGIN/../emulation/peripherals/adc/rp2040_adc.cs
 

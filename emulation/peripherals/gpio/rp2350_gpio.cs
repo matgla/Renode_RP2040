@@ -12,9 +12,8 @@ using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
-    // Register layout still follows RP2040 apart from GPIOx_STATUS. Not yet adapted:
-    // GPIOx_CTRL OUTOVER/OEOVER moved to bits 12/14, IRQSUMMARY registers at 0x200
-    // and INTR0/PROC0_INTE0 at 0x230/0x248.
+    // IO_BANK0 of RP2350. Register map is laid out for 48 pins (RP2350B) also on RP2350A.
+    // Not modelled: IRQSUMMARY registers (0x200-0x22c) and non-secure interrupt outputs.
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
     public class RP2350GPIO : RpGpioBase
     {
@@ -22,6 +21,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             : base(machine, numberOfPins, numberOfCores, address, RpGpioFunctionBuilder.BuildForRp2350())
         {
         }
+
+        protected override int OutputOverrideBit => 12;
+        protected override int OutputEnableOverrideBit => 14;
+        protected override int InterruptRegistersOffset => 0x230;
+        protected override int NumberOfInterruptRegisters => 6;
 
         protected override DoubleWordRegister CreateStatusRegister(int pinId)
         {

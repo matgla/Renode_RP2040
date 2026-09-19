@@ -12,13 +12,18 @@
     <!-- Peripheral base and memory -->
     <Compile Include="peripherals/rp2040_peripheral_base.cs" />
     <Compile Include="peripherals/memory/memory_alias.cs" />
+    <Compile Include="peripherals/memory/rp2350_bootram_registers.cs" />
     
     <!-- Clocks -->
     <Compile Include="peripherals/clocks/rp2040_xosc.cs" />
     <Compile Include="peripherals/clocks/rp2040_rosc.cs" />
     <Compile Include="peripherals/clocks/rp2040_pll.cs" />
     <Compile Include="peripherals/clocks/rp2040_clocks.cs" />
+    <Compile Include="peripherals/clocks/rp2350_clocks.cs" />
     
+    <!-- CPU -->
+    <Compile Include="peripherals/cpu/rp2350_coprocessors.cs" />
+
     <!-- Power -->
     <Compile Include="peripherals/power/power.cs" />
     
@@ -43,6 +48,7 @@
     <!-- SIO -->
     <Compile Include="peripherals/sio/sio_base.cs" />
     <Compile Include="peripherals/sio/rp2040_sio.cs" />
+    <Compile Include="peripherals/sio/rp2350_sio.cs" />
     
     <!-- ADC -->
     <Compile Include="peripherals/adc/rp2040_adc.cs" />

@@ -45,12 +45,14 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 .
 ├── boards/                    # Board configuration files
 │   ├── raspberry_pico.repl   # Raspberry Pi Pico board definition
+│   ├── raspberry_pico2.repl  # Raspberry Pi Pico 2 (RP2350A) board definition
 │   ├── initialize_raspberry_pico.resc  # Initialization script
 │   └── initialize_custom_board.resc    # Custom board template
 ├── bootroms/                  # RP2040 bootrom binaries
 │   └── rp2040/
 ├── cores/                     # MCU core definitions
 │   ├── rp2040.repl           # RP2040 peripheral description
+│   ├── rp2350a.repl          # RP2350A peripheral description (early support)
 │   ├── initialize_peripherals.resc     # Peripheral loading script (DLL mode)
 │   ├── initialize_peripherals_source.resc # Source-mode peripheral loader
 │   └── load_peripherals.py   # DLL loader helper script
@@ -319,6 +321,14 @@ emulation SetGlobalQuantum "0.000001"
 1. **PIO Simulator**: Downloads binary libraries from GitHub releases. Verify checksums if security is critical.
 2. **ELF Loading**: Simulation loads untrusted ELF files - ensure source is trusted
 3. **Network**: Visualization server opens a local web server - bind to localhost only
+
+### RP2350
+
+- Peripherals shared with RP2040 are parametrized instead of duplicated (e.g. `RpGpioBase` with `RP2040GPIO`/`RP2350GPIO`, timer/XOSC register offsets, pads count).
+- GPIO function tables in `rp_gpio_function.cs` are generated from pico-sdk headers by `generate_gpio_functions.py`, do not edit them by hand.
+- Renode raises NOCP UsageFault for unknown coprocessors. `RP2350Coprocessors` scans memories on start and emulates RCP (p7), GPIO (p0) and DCP (p4) instructions with address hooks; pre-opcode hooks can't skip instructions.
+- Core 0 starts from the flash image vector table (`VectorTableOffset 0x10000000`), bootrom flash boot is not modelled.
+- Examples are built by `tests/build_pico_examples.sh pico2` into `tests/pico-examples/build_pico2`, tests live in `tests/testcases/rp2350` and include `tests/prepare_rp2350.resc`.
 
 ## Common Issues
 

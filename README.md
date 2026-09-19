@@ -72,6 +72,34 @@ hello_serial.elf
 
 You may use it inside your simulation scripts, look at `tests/prepare.resc` as an example.
 
+# RP2350 (Raspberry Pico 2) support (early)
+
+RP2350A with Cortex-M33 cores is described in `cores/rp2350a.repl`, Raspberry Pico 2 board in `boards/raspberry_pico2.repl`.
+pico-examples built with `PICO_BOARD=pico2` (`tests/build_pico_examples.sh pico2`) run `hello_serial`, `blink` and `hello_gpio_irq`.
+
+```
+(monitor) path add @repos/Renode_RP2040
+(monitor) include @boards/initialize_raspberry_pico2.resc
+(raspberry_pico_2) sysbus LoadELF @hello_serial.elf
+(raspberry_pico_2) sysbus.cpu0 VectorTableOffset 0x10000000
+(raspberry_pico_2) showAnalyzer sysbus.uart0
+(raspberry_pico_2) start
+```
+
+How it works and current limitations:
+
+|    Peripheral   |  Status  | Notes |
+|       :---:     |  :---:   | :---: |
+| **Boot** | $${\color{yellow}✓}$$ | Real bootrom is loaded, but its flash boot path (OTP, QMI, image verification) is not modelled: core 0 starts from the vector table of the flash image, core 1 waits in the bootrom |
+| **Coprocessors** | $${\color{yellow}✓}$$ | Renode doesn't implement RP2350 coprocessors, they are emulated with CPU hooks (`RP2350Coprocessors`): RCP (p7) checks always pass, GPIO coprocessor (p0) is fully emulated, double coprocessor (p4) arithmetic is not emulated yet |
+| **SIO** | $${\color{yellow}✓}$$ | CPUID, GPIO, FIFOs, spinlocks, doorbells. No interpolators, TMDS, RISC-V timer |
+| **GPIO/Pads** | $${\color{yellow}✓}$$ | IO_BANK0 and PADS_BANK0 with RP2350 layout, GPIO30-47 (RP2350B) not supported |
+| **Clocks/XOSC/PLL** | $${\color{green}✓}$$ | |
+| **Timers** | $${\color{yellow}✓}$$ | TIMER0/1, same limitations as on RP2040 |
+| **UART** | $${\color{green}✓}$$ | UART0/1 |
+| **Resets** | $${\color{yellow}✓}$$ | RESET_DONE reports all peripherals ready |
+| **Others** | $${\color{red}✗}$$ | DMA, PIO, SPI, I2C, ADC, PWM, USB, HSTX, QMI, OTP, POWMAN, TRNG, SHA256, watchdog |
+
 # How to define own board
 Raspberry Pico configuration may be extended to configure board connections.
 As an example you can check `tests/pio/clocked_input/raspberry_pico_with_redirected_spi.repl`.
