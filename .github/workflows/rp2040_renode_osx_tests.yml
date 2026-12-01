@@ -18,18 +18,22 @@ jobs:
       - name: Install Renode
         shell: bash
         run: |
-          wget https://github.com/renode/renode/releases/download/v1.16.1/renode_1.16.1.dmg
-          hdiutil attach renode_1.16.1.dmg
-          cp -r /Volumes/renode_1.16.1/Renode.app /Applications
-          hdiutil detach /Volumes/renode_1.16.1
+          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.osx-arm64-portable.dmg
+          hdiutil attach -mountpoint /Volumes/renode renode-1.17.1.osx-arm64-portable.dmg
+          cp -r /Volumes/renode/Renode.app /Applications
+          hdiutil detach /Volumes/renode
+      - name: Build PioSim for arm64
+        shell: bash
+        run: |
+          # Renode 1.17 ships for macOS as arm64 only, the committed libpiosim.dylib is x86_64
+          git clone --depth 1 --branch "$(cat piosim/version)" https://github.com/matgla/Renode_RP2040_PioSim.git piosim-src
+          cmake -S piosim-src -B piosim-src/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build piosim-src/build
+          cp piosim-src/build/source/libpiosim.dylib piosim/libpiosim.dylib
       - name: Install Renode Test
         shell: bash
         run: |
           pip3 install --break-system-packages -r tests/requirements.txt
-      - name: Install MacOS mono
-        shell: bash
-        run: |
-          brew install mono-mdk
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -41,11 +45,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: peripherals-dll
-          path: emulation/bin/Release/netstandard2.1
+          path: emulation/bin/Release
       - name: Run tests
         shell: bash
         run: |
-          export PATH=$PATH:/Applications/Renode.app/Contents/MacOS/tests
+          export PATH=$PATH:/Applications/Renode.app/Contents/MacOS
           # Set PYTHONPATH so Renode can find installed Python packages
           export PYTHONPATH=$(python3 -c "import site; print(site.getsitepackages()[0])")
           python3 ./tests/run_tests.py -r 3 -f tests/tests.yaml -j 0

@@ -41,13 +41,13 @@ jobs:
       - name: Download Renode
         shell: bash
         run: |
-          wget https://github.com/renode/renode/releases/download/v1.16.1/renode-1.16.1.linux-dotnet.tar.gz
+          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
           mkdir -p renode
-          tar -xzf renode-1.16.1.linux-dotnet.tar.gz -C renode --strip-components=1
+          tar -xzf renode-1.17.1.linux-portable.tar.gz -C renode --strip-components=1
       - name: Build RP2040 peripherals DLL
         shell: bash
         run: |
-          dotnet build ./emulation/Peripherals.csproj -c Release /p:RenodePath="$PWD/renode/bin"
+          dotnet build ./emulation/Peripherals.csproj -c Release /p:RenodePath="$PWD/renode"
 
       - name: Configure cache for Pico Examples
         id: pico-examples-cache
@@ -70,7 +70,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: peripherals-dll
-          path: emulation/bin/Release/netstandard2.1/Peripherals.dll
+          path: emulation/bin/Release/Peripherals.dll
 
   run_linux_tests:
     name: Renode Linux Tests

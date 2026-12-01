@@ -812,10 +812,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return pullUp[pin];
         }
 
+        // Pulls set the pin level only when they get enabled. A pad register write rewrites every pull bit, and re-applying an
+        // unchanged pull on each write (e.g. gpio_set_function's IE/OD masked write) would override a level driven from outside.
         public void SetPullDown(int pin, bool state)
         {
+            var enabled = state && !pullDown[pin];
             pullDown[pin] = state;
-            if (state == true)
+            if (enabled)
             {
                 State[pin] = false;
                 UpdateStateBitmap(pin, false);
@@ -825,8 +828,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPullUp(int pin, bool state)
         {
+            var enabled = state && !pullUp[pin];
             pullUp[pin] = state;
-            if (state == true)
+            if (enabled)
             {
                 State[pin] = true;
                 UpdateStateBitmap(pin, true);
