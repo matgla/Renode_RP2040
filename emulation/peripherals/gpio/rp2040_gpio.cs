@@ -51,306 +51,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
 
-            pinMapping = new GpioFunction[30, 9];
-            pinMapping[0, 0] = GpioFunction.SPI0_RX;
-            pinMapping[0, 1] = GpioFunction.UART0_TX;
-            pinMapping[0, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[0, 3] = GpioFunction.PWM0_A;
-            pinMapping[0, 4] = GpioFunction.SIO;
-            pinMapping[0, 5] = GpioFunction.PIO0;
-            pinMapping[0, 6] = GpioFunction.PIO1;
-            pinMapping[0, 7] = GpioFunction.NONE;
-            pinMapping[0, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[1, 0] = GpioFunction.SPI0_CSN;
-            pinMapping[1, 1] = GpioFunction.UART0_RX;
-            pinMapping[1, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[1, 3] = GpioFunction.PWM0_B;
-            pinMapping[1, 4] = GpioFunction.SIO;
-            pinMapping[1, 5] = GpioFunction.PIO0;
-            pinMapping[1, 6] = GpioFunction.PIO1;
-            pinMapping[1, 7] = GpioFunction.NONE;
-            pinMapping[1, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[2, 0] = GpioFunction.SPI0_SCK;
-            pinMapping[2, 1] = GpioFunction.UART0_CTS;
-            pinMapping[2, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[2, 3] = GpioFunction.PWM1_A;
-            pinMapping[2, 4] = GpioFunction.SIO;
-            pinMapping[2, 5] = GpioFunction.PIO0;
-            pinMapping[2, 6] = GpioFunction.PIO1;
-            pinMapping[2, 7] = GpioFunction.NONE;
-            pinMapping[2, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[3, 0] = GpioFunction.SPI0_TX;
-            pinMapping[3, 1] = GpioFunction.UART0_RTS;
-            pinMapping[3, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[3, 3] = GpioFunction.PWM1_B;
-            pinMapping[3, 4] = GpioFunction.SIO;
-            pinMapping[3, 5] = GpioFunction.PIO0;
-            pinMapping[3, 6] = GpioFunction.PIO1;
-            pinMapping[3, 7] = GpioFunction.NONE;
-            pinMapping[3, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[4, 0] = GpioFunction.SPI0_RX;
-            pinMapping[4, 1] = GpioFunction.UART1_TX;
-            pinMapping[4, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[4, 3] = GpioFunction.PWM2_A;
-            pinMapping[4, 4] = GpioFunction.SIO;
-            pinMapping[4, 5] = GpioFunction.PIO0;
-            pinMapping[4, 6] = GpioFunction.PIO1;
-            pinMapping[4, 7] = GpioFunction.NONE;
-            pinMapping[4, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[5, 0] = GpioFunction.SPI0_CSN;
-            pinMapping[5, 1] = GpioFunction.UART1_RX;
-            pinMapping[5, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[5, 3] = GpioFunction.PWM2_B;
-            pinMapping[5, 4] = GpioFunction.SIO;
-            pinMapping[5, 5] = GpioFunction.PIO0;
-            pinMapping[5, 6] = GpioFunction.PIO1;
-            pinMapping[5, 7] = GpioFunction.NONE;
-            pinMapping[5, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[6, 0] = GpioFunction.SPI0_SCK;
-            pinMapping[6, 1] = GpioFunction.UART1_CTS;
-            pinMapping[6, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[6, 3] = GpioFunction.PWM3_A;
-            pinMapping[6, 4] = GpioFunction.SIO;
-            pinMapping[6, 5] = GpioFunction.PIO0;
-            pinMapping[6, 6] = GpioFunction.PIO1;
-            pinMapping[6, 7] = GpioFunction.NONE;
-            pinMapping[6, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[7, 0] = GpioFunction.SPI0_TX;
-            pinMapping[7, 1] = GpioFunction.UART1_RTS;
-            pinMapping[7, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[7, 3] = GpioFunction.PWM3_B;
-            pinMapping[7, 4] = GpioFunction.SIO;
-            pinMapping[7, 5] = GpioFunction.PIO0;
-            pinMapping[7, 6] = GpioFunction.PIO1;
-            pinMapping[7, 7] = GpioFunction.NONE;
-            pinMapping[7, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[8, 0] = GpioFunction.SPI1_RX;
-            pinMapping[8, 1] = GpioFunction.UART1_TX;
-            pinMapping[8, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[8, 3] = GpioFunction.PWM4_A;
-            pinMapping[8, 4] = GpioFunction.SIO;
-            pinMapping[8, 5] = GpioFunction.PIO0;
-            pinMapping[8, 6] = GpioFunction.PIO1;
-            pinMapping[8, 7] = GpioFunction.NONE;
-            pinMapping[8, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[9, 0] = GpioFunction.SPI1_SCK;
-            pinMapping[9, 1] = GpioFunction.UART1_CTS;
-            pinMapping[9, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[9, 3] = GpioFunction.PWM4_B;
-            pinMapping[9, 4] = GpioFunction.SIO;
-            pinMapping[9, 5] = GpioFunction.PIO0;
-            pinMapping[9, 6] = GpioFunction.PIO1;
-            pinMapping[9, 7] = GpioFunction.NONE;
-            pinMapping[9, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[10, 0] = GpioFunction.SPI1_TX;
-            pinMapping[10, 1] = GpioFunction.UART1_RTS;
-            pinMapping[10, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[10, 3] = GpioFunction.PWM5_A;
-            pinMapping[10, 4] = GpioFunction.SIO;
-            pinMapping[10, 5] = GpioFunction.PIO0;
-            pinMapping[10, 6] = GpioFunction.PIO1;
-            pinMapping[10, 7] = GpioFunction.NONE;
-            pinMapping[10, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[11, 0] = GpioFunction.SPI1_RX;
-            pinMapping[11, 1] = GpioFunction.UART0_TX;
-            pinMapping[11, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[11, 3] = GpioFunction.PWM5_B;
-            pinMapping[11, 4] = GpioFunction.SIO;
-            pinMapping[11, 5] = GpioFunction.PIO0;
-            pinMapping[11, 6] = GpioFunction.PIO1;
-            pinMapping[11, 7] = GpioFunction.NONE;
-            pinMapping[11, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[12, 0] = GpioFunction.SPI1_CSN;
-            pinMapping[12, 1] = GpioFunction.UART0_RX;
-            pinMapping[12, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[12, 3] = GpioFunction.PWM6_A;
-            pinMapping[12, 4] = GpioFunction.SIO;
-            pinMapping[12, 5] = GpioFunction.PIO0;
-            pinMapping[12, 6] = GpioFunction.PIO1;
-            pinMapping[12, 7] = GpioFunction.NONE;
-            pinMapping[12, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[13, 0] = GpioFunction.SPI1_SCK;
-            pinMapping[13, 1] = GpioFunction.UART0_CTS;
-            pinMapping[13, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[13, 3] = GpioFunction.PWM6_B;
-            pinMapping[13, 4] = GpioFunction.SIO;
-            pinMapping[13, 5] = GpioFunction.PIO0;
-            pinMapping[13, 6] = GpioFunction.PIO1;
-            pinMapping[13, 7] = GpioFunction.NONE;
-            pinMapping[13, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[14, 0] = GpioFunction.SPI1_TX;
-            pinMapping[14, 1] = GpioFunction.UART0_RTS;
-            pinMapping[14, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[14, 3] = GpioFunction.PWM7_A;
-            pinMapping[14, 4] = GpioFunction.SIO;
-            pinMapping[14, 5] = GpioFunction.PIO0;
-            pinMapping[14, 6] = GpioFunction.PIO1;
-            pinMapping[14, 7] = GpioFunction.NONE;
-            pinMapping[14, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[15, 0] = GpioFunction.SPI0_RX;
-            pinMapping[15, 1] = GpioFunction.UART0_TX;
-            pinMapping[15, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[15, 3] = GpioFunction.PWM7_B;
-            pinMapping[15, 4] = GpioFunction.SIO;
-            pinMapping[15, 5] = GpioFunction.PIO0;
-            pinMapping[15, 6] = GpioFunction.PIO1;
-            pinMapping[15, 7] = GpioFunction.NONE;
-            pinMapping[15, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[16, 0] = GpioFunction.SPI0_CSN;
-            pinMapping[16, 1] = GpioFunction.UART0_RX;
-            pinMapping[16, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[16, 3] = GpioFunction.PWM0_A;
-            pinMapping[16, 4] = GpioFunction.SIO;
-            pinMapping[16, 5] = GpioFunction.PIO0;
-            pinMapping[16, 6] = GpioFunction.PIO1;
-            pinMapping[16, 7] = GpioFunction.NONE;
-            pinMapping[16, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[17, 0] = GpioFunction.SPI0_SCK;
-            pinMapping[17, 1] = GpioFunction.UART0_CTS;
-            pinMapping[17, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[17, 3] = GpioFunction.PWM0_B;
-            pinMapping[17, 4] = GpioFunction.SIO;
-            pinMapping[17, 5] = GpioFunction.PIO0;
-            pinMapping[17, 6] = GpioFunction.PIO1;
-            pinMapping[17, 7] = GpioFunction.NONE;
-            pinMapping[17, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[18, 0] = GpioFunction.SPI0_TX;
-            pinMapping[18, 1] = GpioFunction.UART0_RTS;
-            pinMapping[18, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[18, 3] = GpioFunction.PWM1_A;
-            pinMapping[18, 4] = GpioFunction.SIO;
-            pinMapping[18, 5] = GpioFunction.PIO0;
-            pinMapping[18, 6] = GpioFunction.PIO1;
-            pinMapping[18, 7] = GpioFunction.NONE;
-            pinMapping[18, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[19, 0] = GpioFunction.SPI0_RX;
-            pinMapping[19, 1] = GpioFunction.UART1_TX;
-            pinMapping[19, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[19, 3] = GpioFunction.PWM1_B;
-            pinMapping[19, 4] = GpioFunction.SIO;
-            pinMapping[19, 5] = GpioFunction.PIO0;
-            pinMapping[19, 6] = GpioFunction.PIO1;
-            pinMapping[19, 7] = GpioFunction.NONE;
-            pinMapping[19, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[20, 0] = GpioFunction.SPI0_CSN;
-            pinMapping[20, 1] = GpioFunction.UART1_RX;
-            pinMapping[20, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[20, 3] = GpioFunction.PWM2_A;
-            pinMapping[20, 4] = GpioFunction.SIO;
-            pinMapping[20, 5] = GpioFunction.PIO0;
-            pinMapping[20, 6] = GpioFunction.PIO1;
-            pinMapping[20, 7] = GpioFunction.CLOCK_GPIN0;
-            pinMapping[20, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[21, 0] = GpioFunction.SPI0_SCK;
-            pinMapping[21, 1] = GpioFunction.UART1_CTS;
-            pinMapping[21, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[21, 3] = GpioFunction.PWM2_B;
-            pinMapping[21, 4] = GpioFunction.SIO;
-            pinMapping[21, 5] = GpioFunction.PIO0;
-            pinMapping[21, 6] = GpioFunction.PIO1;
-            pinMapping[21, 7] = GpioFunction.CLOCK_GPOUT0;
-            pinMapping[21, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[22, 0] = GpioFunction.SPI0_TX;
-            pinMapping[22, 1] = GpioFunction.UART1_RTS;
-            pinMapping[22, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[22, 3] = GpioFunction.PWM3_A;
-            pinMapping[22, 4] = GpioFunction.SIO;
-            pinMapping[22, 5] = GpioFunction.PIO0;
-            pinMapping[22, 6] = GpioFunction.PIO1;
-            pinMapping[22, 7] = GpioFunction.CLOCK_GPIN1;
-            pinMapping[22, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[23, 0] = GpioFunction.SPI1_RX;
-            pinMapping[23, 1] = GpioFunction.UART1_TX;
-            pinMapping[23, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[23, 3] = GpioFunction.PWM3_B;
-            pinMapping[23, 4] = GpioFunction.SIO;
-            pinMapping[23, 5] = GpioFunction.PIO0;
-            pinMapping[23, 6] = GpioFunction.PIO1;
-            pinMapping[23, 7] = GpioFunction.CLOCK_GPOUT1;
-            pinMapping[23, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[24, 0] = GpioFunction.SPI1_CSN;
-            pinMapping[24, 1] = GpioFunction.UART1_RX;
-            pinMapping[24, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[24, 3] = GpioFunction.PWM4_A;
-            pinMapping[24, 4] = GpioFunction.SIO;
-            pinMapping[24, 5] = GpioFunction.PIO0;
-            pinMapping[24, 6] = GpioFunction.PIO1;
-            pinMapping[24, 7] = GpioFunction.CLOCK_GPOUT2;
-            pinMapping[24, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[25, 0] = GpioFunction.SPI1_SCK;
-            pinMapping[25, 1] = GpioFunction.UART1_CTS;
-            pinMapping[25, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[25, 3] = GpioFunction.PWM4_B;
-            pinMapping[25, 4] = GpioFunction.SIO;
-            pinMapping[25, 5] = GpioFunction.PIO0;
-            pinMapping[25, 6] = GpioFunction.PIO1;
-            pinMapping[25, 7] = GpioFunction.CLOCK_GPOUT3;
-            pinMapping[25, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[26, 0] = GpioFunction.SPI1_TX;
-            pinMapping[26, 1] = GpioFunction.UART1_RTS;
-            pinMapping[26, 2] = GpioFunction.I2C1_SDA;
-            pinMapping[26, 3] = GpioFunction.PWM5_A;
-            pinMapping[26, 4] = GpioFunction.SIO;
-            pinMapping[26, 5] = GpioFunction.PIO0;
-            pinMapping[26, 6] = GpioFunction.PIO1;
-            pinMapping[26, 7] = GpioFunction.NONE;
-            pinMapping[26, 8] = GpioFunction.USB_VBUS_EN;
-
-            pinMapping[27, 0] = GpioFunction.SPI1_RX;
-            pinMapping[27, 1] = GpioFunction.UART0_TX;
-            pinMapping[27, 2] = GpioFunction.I2C1_SCL;
-            pinMapping[27, 3] = GpioFunction.PWM5_B;
-            pinMapping[27, 4] = GpioFunction.SIO;
-            pinMapping[27, 5] = GpioFunction.PIO0;
-            pinMapping[27, 6] = GpioFunction.PIO1;
-            pinMapping[27, 7] = GpioFunction.NONE;
-            pinMapping[27, 8] = GpioFunction.USB_OVCUR_DET;
-
-            pinMapping[28, 0] = GpioFunction.SPI1_CSN;
-            pinMapping[28, 1] = GpioFunction.UART0_RX;
-            pinMapping[28, 2] = GpioFunction.I2C0_SDA;
-            pinMapping[28, 3] = GpioFunction.PWM6_A;
-            pinMapping[28, 4] = GpioFunction.SIO;
-            pinMapping[28, 5] = GpioFunction.PIO0;
-            pinMapping[28, 6] = GpioFunction.PIO1;
-            pinMapping[28, 7] = GpioFunction.NONE;
-            pinMapping[28, 8] = GpioFunction.USB_VBUS_DET;
-
-            pinMapping[29, 0] = GpioFunction.SPI1_CSN;
-            pinMapping[29, 1] = GpioFunction.UART0_RX;
-            pinMapping[29, 2] = GpioFunction.I2C0_SCL;
-            pinMapping[29, 3] = GpioFunction.PWM6_B;
-            pinMapping[29, 4] = GpioFunction.SIO;
-            pinMapping[29, 5] = GpioFunction.PIO0;
-            pinMapping[29, 6] = GpioFunction.PIO1;
-            pinMapping[29, 7] = GpioFunction.NONE;
-            pinMapping[29, 8] = GpioFunction.USB_VBUS_EN;
+            pinMapping = CreatePinMapping();
 
             Reset();
         }
@@ -361,7 +62,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             stateBitmap = 0;
             for (int i = 0; i < NumberOfPins; ++i)
             {
-                functionSelect[i] = 0;
+                functionSelect[i] = FunctionSelectNull;
                 pullDown[i] = true;
                 pullUp[i] = false;
                 outputEnableOverride[i] = OutputEnableOverride.Peripheral;
@@ -377,6 +78,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     irqProc[c, i].EdgeLow = false;
                     irqProc[c, i].LevelHigh = false;
                     irqProc[c, i].LevelLow = false;
+                    irqForced[c, i] = new GpioIrqEnableState();
                     IRQ[c].Unset();
                 }
 
@@ -487,6 +189,44 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             NONE
         };
 
+        // GPIO function table (RP2040 datasheet, 2.19.2): column F1..F9 is selected by FUNCSEL 1..9
+        private static GpioFunction[,] CreatePinMapping()
+        {
+            var mapping = new GpioFunction[NumberOfBank0Pins, 9];
+            for (int pin = 0; pin < NumberOfBank0Pins; ++pin)
+            {
+                // SPI: blocks of 8 pins alternate SPI0/SPI1, RX/CSn/SCK/TX repeat every 4 pins
+                var spi = (pin / 8) % 2;
+                mapping[pin, 0] = Function("SPI{0}_{1}", spi, new[] { "RX", "CSN", "SCK", "TX" }[pin % 4]);
+                // UART: groups of 4 pins; UART0 on 0-3, 12-19, 28-29, UART1 on 4-11, 20-27
+                var uart = (pin < 4 || (pin >= 12 && pin < 20) || pin >= 28) ? 0 : 1;
+                mapping[pin, 1] = Function("UART{0}_{1}", uart, new[] { "TX", "RX", "CTS", "RTS" }[pin % 4]);
+                // I2C: pairs of pins alternate I2C0/I2C1, SDA on even, SCL on odd pins
+                mapping[pin, 2] = Function("I2C{0}_{1}", (pin / 2) % 2, pin % 2 == 0 ? "SDA" : "SCL");
+                // PWM: slice (pin / 2) % 8, channel A on even, B on odd pins
+                mapping[pin, 3] = Function("PWM{0}_{1}", (pin / 2) % 8, pin % 2 == 0 ? "A" : "B");
+                mapping[pin, 4] = GpioFunction.SIO;
+                mapping[pin, 5] = GpioFunction.PIO0;
+                mapping[pin, 6] = GpioFunction.PIO1;
+                mapping[pin, 7] = GpioFunction.NONE;
+                mapping[pin, 8] = new[] { GpioFunction.USB_OVCUR_DET, GpioFunction.USB_VBUS_DET, GpioFunction.USB_VBUS_EN }[pin % 3];
+            }
+
+            // Clock inputs/outputs exist only on GPIO20-25
+            mapping[20, 7] = GpioFunction.CLOCK_GPIN0;
+            mapping[21, 7] = GpioFunction.CLOCK_GPOUT0;
+            mapping[22, 7] = GpioFunction.CLOCK_GPIN1;
+            mapping[23, 7] = GpioFunction.CLOCK_GPOUT1;
+            mapping[24, 7] = GpioFunction.CLOCK_GPOUT2;
+            mapping[25, 7] = GpioFunction.CLOCK_GPOUT3;
+            return mapping;
+        }
+
+        private static GpioFunction Function(string format, int block, string signal)
+        {
+            return (GpioFunction)Enum.Parse(typeof(GpioFunction), string.Format(format, block, signal));
+        }
+
         private GpioFunction GetFunction(int pin)
         {
             // temporary check for QSPI GPIO, provide this by flag
@@ -522,15 +262,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             if (pullDown[pin] == true)
             {
-                State[pin] = false;
-                UpdateStateBitmap(pin, false);
-                Connections[pin].Set(false);
+                DriveLevel(pin, false);
             }
             if (pullUp[pin] == true)
             {
-                State[pin] = true;
-                UpdateStateBitmap(pin, true);
-                Connections[pin].Set(true);
+                DriveLevel(pin, true);
             }
         }
 
@@ -571,11 +307,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         name: "GPIO" + i + "_STATUS_INTOPERI")
                     .WithReservedBits(20, 4)
                     .WithFlag(24, FieldMode.Read,
-                        valueProviderCallback: _ => IRQ1.IsSet || IRQ0.IsSet,
+                        valueProviderCallback: _ => PinRawInterrupts(i) != 0,
                         name: "GPIO" + i + "_STATUS_IRQFROMPAD")
                     .WithReservedBits(25, 1)
                     .WithFlag(26, FieldMode.Read,
-                        valueProviderCallback: _ => IRQ1.IsSet || IRQ0.IsSet,
+                        valueProviderCallback: _ => Enumerable.Range(0, numberOfCores).Any(c => PinInterruptStatus(c, i) != 0),
                         name: "GPIO" + i + "_STATUS_IRQTOPROC")
                     .WithReservedBits(27, 5);
 
@@ -664,139 +400,57 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     .WithReservedBits(30, 2);
             }
 
-            int intr0p0 = NumberOfPins * 8;
+            // Layout (RP2040 datasheet, IO_BANK0/IO_QSPI): INTR (raw, shared by both cores), then INTE/INTF/INTS for
+            // PROC0, PROC1 and DORMANT_WAKE, each bank 8 pins (4 bits per pin) per register
             int numberOfIntRegisters = (int)Math.Ceiling((decimal)NumberOfPins / 8);
-            // 8 pins per register
+            int bankSize = numberOfIntRegisters * 4;
+            int intr = NumberOfPins * 8;
             for (int p = 0; p < numberOfIntRegisters; ++p)
             {
                 int startingPin = p * 8;
-                registersMap[intr0p0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, valueProviderCallback: _ =>
-                    {
-                        return BuildRawInterruptsForCore(0, startingPin);
-                    }, writeCallback: (_, value) =>
-                    {
-                        ClearRawInterrupts(startingPin, value);
-                        IRQ0.Unset();
-                    }, name: "INTR0" + p + "_PROC0");
+                registersMap[intr + p * 4] = new DoubleWordRegister(this)
+                    .WithValueField(0, 32, valueProviderCallback: _ => BuildRawInterrupts(startingPin),
+                        writeCallback: (_, value) =>
+                        {
+                            // Edge events are write-1-to-clear, level events follow the pin and cannot be cleared
+                            ClearEdgeInterrupts(startingPin, value);
+                            UpdateInterrupts();
+                        }, name: "INTR" + p);
             }
 
-            int inte0p0 = intr0p0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
+            for (int core = 0; core < numberOfCores; ++core)
             {
-                int startingPin = p * 8;
-                registersMap[inte0p0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, valueProviderCallback: _ =>
-                    {
-                        return GetEnabledInterruptsForCore(0, startingPin);
-                    }, writeCallback: (_, value) =>
-                    {
-                        IRQ0.Unset();
-                        ClearRawInterrupts(startingPin, ~value);
-                        EnableInterruptsForCore(0, startingPin, value);
-                    }, name: "INTE0" + p + "_PROC0");
+                int c = core;
+                int inte = intr + bankSize + c * 3 * bankSize;
+                for (int p = 0; p < numberOfIntRegisters; ++p)
+                {
+                    int startingPin = p * 8;
+                    registersMap[inte + p * 4] = new DoubleWordRegister(this)
+                        .WithValueField(0, 32, valueProviderCallback: _ => GetInterruptBits(irqProc, c, startingPin),
+                            writeCallback: (_, value) =>
+                            {
+                                SetInterruptBits(irqProc, c, startingPin, value);
+                                UpdateInterrupts();
+                            }, name: "PROC" + c + "_INTE" + p);
+                    registersMap[inte + bankSize + p * 4] = new DoubleWordRegister(this)
+                        .WithValueField(0, 32, valueProviderCallback: _ => GetInterruptBits(irqForced, c, startingPin),
+                            writeCallback: (_, value) =>
+                            {
+                                SetInterruptBits(irqForced, c, startingPin, value);
+                                UpdateInterrupts();
+                            }, name: "PROC" + c + "_INTF" + p);
+                    registersMap[inte + 2 * bankSize + p * 4] = new DoubleWordRegister(this)
+                        .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => BuildInterruptStatus(c, startingPin),
+                            name: "PROC" + c + "_INTS" + p);
+                }
             }
 
-
-            int intf0p0 = inte0p0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
+            // Dormant wake is not modelled; the registers are kept as plain storage at their datasheet offsets
+            int dormantWakeInte = intr + bankSize + numberOfCores * 3 * bankSize;
+            for (int p = 0; p < numberOfIntRegisters * 3; ++p)
             {
-                registersMap[intf0p0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "INTF0" + p + "_PROC0");
-            }
-
-
-            int ints0p0 = intf0p0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                int startingPin = p * 8;
-                registersMap[ints0p0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ =>
-                    {
-                        return BuildRawInterruptsForCore(0, startingPin, true);
-                    }, name: "INTS0" + p + "_PROC0");
-            }
-
-            int intr0p1 = ints0p0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                int startingPin = p * 8;
-                registersMap[intr0p1 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, writeCallback: (_, value) =>
-                    {
-                        ClearRawInterrupts(startingPin, value);
-                        IRQ1.Unset();
-                    }, valueProviderCallback: _ =>
-                    {
-                        return BuildRawInterruptsForCore(1, startingPin);
-                    }, name: "INTR0" + p + "_PROC1");
-            }
-
-            int inte0p1 = intr0p1 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                int startingPin = p * 8;
-                registersMap[inte0p1 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, valueProviderCallback: _ =>
-                    {
-                        return GetEnabledInterruptsForCore(1, startingPin);
-                    }, writeCallback: (_, value) =>
-                    {
-                        IRQ0.Unset();
-                        ClearRawInterrupts(startingPin, ~value);
-                        EnableInterruptsForCore(1, startingPin, value);
-                    },
-                    name: "INTE0" + p + "_PROC1");
-            }
-
-            int intf0p1 = inte0p1 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                registersMap[intf0p1 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "INTF0" + p + "_PROC1");
-            }
-
-            int ints0p1 = intf0p1 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                int startingPin = p * 8;
-                registersMap[ints0p1 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ =>
-                    {
-                        return BuildRawInterruptsForCore(1, startingPin, true);
-                    },
-                    name: "INTS0" + p + "_PROC1");
-            }
-
-            int dormantWakeInte0 = ints0p1 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                registersMap[dormantWakeInte0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "DORMANT_WAKE_INTE" + p);
-            }
-
-            int dormantWakeIntf0 = dormantWakeInte0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                registersMap[dormantWakeIntf0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "DORMANT_WAKE_INTF" + p);
-            }
-
-            int dormantWakeInts0 = dormantWakeIntf0 + numberOfIntRegisters * 4;
-            // 8 pins per register
-            for (int p = 0; p < numberOfIntRegisters; ++p)
-            {
-                registersMap[dormantWakeInts0 + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "DORMANT_WAKE_INTS" + p);
+                registersMap[dormantWakeInte + p * 4] = new DoubleWordRegister(this)
+                    .WithValueField(0, 32, name: "DORMANT_WAKE_" + p);
             }
 
             return new DoubleWordRegisterCollection(this, registersMap);
@@ -820,9 +474,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             pullDown[pin] = state;
             if (enabled)
             {
-                State[pin] = false;
-                UpdateStateBitmap(pin, false);
-                Connections[pin].Set(false);
+                DriveLevel(pin, false);
             }
         }
 
@@ -832,9 +484,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             pullUp[pin] = state;
             if (enabled)
             {
-                State[pin] = true;
-                UpdateStateBitmap(pin, true);
-                Connections[pin].Set(true);
+                DriveLevel(pin, true);
             }
         }
 
@@ -1120,57 +770,50 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void WritePin(int number, bool value, GpioFunction peri, bool forced = false)
         {
-            if (State[number] == value)
-            {
-                return;
-            }
-
             if (!IsPinOutput(number) && !forced)
             {
                 return;
             }
-
-            this.NoisyLog("Setting GPIO{0} to: {1}, time: {2}, from: {3}", number, value, machine.ElapsedVirtualTime.TimeElapsed, peri);
 
             if (peripheralDrive[number] != PeripheralDrive.None && GetFunction(number) != peri)
             {
                 this.Log(LogLevel.Error, "Driving GPIO from not selected peripheral, gpio configured with: {0}. Request received from: {1}", GetFunction(number), peri);
             }
 
+            // Invert before comparing with the current level, otherwise an inverted drive is skipped as "unchanged"
             if (peripheralDrive[number] == PeripheralDrive.Inverse)
             {
                 value = !value;
             }
-            State[number] = value;
-            UpdateStateBitmap(number, value);
 
-            // we have edge, so mark it
+            if (State[number] != value)
+            {
+                this.NoisyLog("Setting GPIO{0} to: {1}, time: {2}, from: {3}", number, value, machine.ElapsedVirtualTime.TimeElapsed, peri);
+            }
+            DriveLevel(number, value);
+        }
+
+        // Single path for every pin level change (drivers, pulls, overrides): updates the state, latches the edge in INTR,
+        // re-evaluates the IRQ lines and propagates the level to connected receivers
+        private void DriveLevel(int pin, bool value)
+        {
+            if (State[pin] == value)
+            {
+                return;
+            }
+
+            State[pin] = value;
+            UpdateStateBitmap(pin, value);
             if (value)
             {
-                edgeHighState[number] = true;
-                for (int c = 0; c < numberOfCores; ++c)
-                {
-                    if (irqProc[c, number].EdgeHigh || irqProc[c, number].LevelHigh)
-                    {
-                        this.Log(LogLevel.Noisy, "Sending IRQ to core: {0}, for pin: {1}", c, number);
-                        IRQ[c].Set(true);
-                    }
-                }
+                edgeHighState[pin] = true;
             }
             else
             {
-                edgeLowState[number] = true;
-                for (int c = 0; c < numberOfCores; ++c)
-                {
-                    if (irqProc[c, number].EdgeLow || irqProc[c, number].LevelLow)
-                    {
-                        this.Log(LogLevel.Noisy, "Sending IRQ to core: {0}, for pin: {1}", c, number);
-                        IRQ[c].Set(true);
-                    }
-                }
+                edgeLowState[pin] = true;
             }
-
-            Connections[number].Set(value);
+            UpdateInterrupts();
+            Connections[pin].Set(value);
         }
 
 
@@ -1225,110 +868,101 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return count;
         }
 
-        private uint BuildRawInterruptsForCore(int core, int startingPin, bool checkForce = false)
+        // 4 bits per pin: LEVEL_LOW, LEVEL_HIGH, EDGE_LOW, EDGE_HIGH
+        private uint PinRawInterrupts(int pin)
         {
             uint ret = 0;
-            for (int i = 0; i < 8; ++i)
-            {
-                int pin = i + startingPin;
-                if (pin >= NumberOfPins) break;
-                ret |= ((State[pin] == false) && irqProc[core, pin].LevelLow) ? 1u << (i * 4) : 0;
-                ret |= ((State[pin] == true) && irqProc[core, pin].LevelHigh) ? 1u << (i * 4 + 1) : 0;
-                ret |= (edgeLowState[pin] && irqProc[core, pin].EdgeLow) == true ? 1u << (i * 4 + 2) : 0;
-                ret |= (edgeHighState[pin] && irqProc[core, pin].EdgeHigh) == true ? 1u << (i * 4 + 3) : 0;
-            }
-
-            if (checkForce)
-            {
-                for (int i = 0; i < 8; ++i)
-                {
-                    int pin = i + startingPin;
-                    if (pin >= NumberOfPins) break;
-                    ret |= irqForced[core, pin].LevelLow ? 1u << (i * 4) : 0;
-                    ret |= irqForced[core, pin].LevelHigh ? 1u << (i * 4 + 1) : 0;
-                    ret |= irqForced[core, pin].EdgeLow ? 1u << (i * 4 + 2) : 0;
-                    ret |= irqForced[core, pin].EdgeHigh ? 1u << (i * 4 + 3) : 0;
-                }
-            }
-
+            ret |= !State[pin] ? 1u << 0 : 0;
+            ret |= State[pin] ? 1u << 1 : 0;
+            ret |= edgeLowState[pin] ? 1u << 2 : 0;
+            ret |= edgeHighState[pin] ? 1u << 3 : 0;
             return ret;
         }
 
-        private void ClearRawInterrupts(int startingPin, ulong value)
-        {
-            for (int i = 0; i < 8; ++i)
-            {
-                int pin = startingPin + i;
-                if (pin >= NumberOfPins) break;
-                if ((value & (1u << (i * 4) + 2)) != 0)
-                {
-                    edgeLowState[pin] = false;
-                }
-                if ((value & (1u << (i * 4) + 3)) != 0)
-                {
-                    edgeHighState[pin] = false;
-                }
-            }
-        }
-
-        private void EnableInterruptsForCore(int core, int startingPin, ulong value)
-        {
-            this.Log(LogLevel.Noisy, "Enabling interrupts for core: {0}, starting pin: {1}, value: 0x{2:x}", core, startingPin, value);
-            for (int i = 0; i < 8; ++i)
-            {
-                int pin = i + startingPin;
-                if (pin >= NumberOfPins) break;
-                bool levelLow = (value & (1u << (i * 4))) != 0;
-                if (levelLow)
-                {
-                    this.Log(LogLevel.Noisy, "Enabling level low interrupt for pin: {0}, current: {1}", pin, State[pin]);
-                    if (!State[pin])
-                    {
-                        IRQ[core].Set(true);
-                    }
-                }
-                irqProc[core, pin].LevelLow = levelLow;
-
-                bool levelHigh = (value & (1u << (i * 4 + 1))) != 0;
-                if (levelHigh)
-                {
-                    this.Log(LogLevel.Noisy, "Enabling level high interrupt for pin: {0}, current: {1}", pin, State[pin]);
-                    if (State[pin])
-                    {
-                        IRQ[core].Set(true);
-                    }
-                }
-                irqProc[core, pin].LevelHigh = levelHigh;
-
-                bool edgeLow = (value & (1u << (i * 4 + 2))) != 0;
-                if (edgeLow)
-                {
-                    this.Log(LogLevel.Noisy, "Enabling edge low interrupt for pin: {0}", pin);
-                }
-                irqProc[core, pin].EdgeLow = edgeLow;
-
-                bool edgeHigh = (value & (1u << (i * 4 + 3))) != 0;
-                if (edgeHigh)
-                {
-                    this.Log(LogLevel.Noisy, "Enabling edge high interrupt for pin: {0}", pin);
-                }
-                irqProc[core, pin].EdgeHigh = edgeHigh;
-            }
-        }
-
-        private uint GetEnabledInterruptsForCore(int core, int startingPin)
+        private static uint PinInterruptBits(GpioIrqEnableState state)
         {
             uint ret = 0;
-            for (int i = 0; i < 8; ++i)
+            ret |= state.LevelLow ? 1u << 0 : 0;
+            ret |= state.LevelHigh ? 1u << 1 : 0;
+            ret |= state.EdgeLow ? 1u << 2 : 0;
+            ret |= state.EdgeHigh ? 1u << 3 : 0;
+            return ret;
+        }
+
+        private uint PinInterruptStatus(int core, int pin)
+        {
+            return (PinRawInterrupts(pin) & PinInterruptBits(irqProc[core, pin])) | PinInterruptBits(irqForced[core, pin]);
+        }
+
+        private uint BuildRawInterrupts(int startingPin)
+        {
+            uint ret = 0;
+            for (int i = 0; i < 8 && startingPin + i < NumberOfPins; ++i)
             {
-                int pin = i + startingPin;
-                if (pin >= NumberOfPins) break;
-                ret |= irqProc[core, pin].LevelLow ? 1u << (i * 4) : 0;
-                ret |= irqProc[core, pin].LevelHigh ? 1u << (i * 4 + 1) : 0;
-                ret |= irqProc[core, pin].EdgeLow == true ? 1u << (i * 4 + 2) : 0;
-                ret |= irqProc[core, pin].EdgeHigh == true ? 1u << (i * 4 + 3) : 0;
+                ret |= PinRawInterrupts(startingPin + i) << (i * 4);
             }
             return ret;
+        }
+
+        private uint BuildInterruptStatus(int core, int startingPin)
+        {
+            uint ret = 0;
+            for (int i = 0; i < 8 && startingPin + i < NumberOfPins; ++i)
+            {
+                ret |= PinInterruptStatus(core, startingPin + i) << (i * 4);
+            }
+            return ret;
+        }
+
+        private uint GetInterruptBits(GpioIrqEnableState[,] states, int core, int startingPin)
+        {
+            uint ret = 0;
+            for (int i = 0; i < 8 && startingPin + i < NumberOfPins; ++i)
+            {
+                ret |= PinInterruptBits(states[core, startingPin + i]) << (i * 4);
+            }
+            return ret;
+        }
+
+        private void SetInterruptBits(GpioIrqEnableState[,] states, int core, int startingPin, ulong value)
+        {
+            for (int i = 0; i < 8 && startingPin + i < NumberOfPins; ++i)
+            {
+                var bits = (value >> (i * 4)) & 0xf;
+                states[core, startingPin + i].LevelLow = (bits & 1) != 0;
+                states[core, startingPin + i].LevelHigh = (bits & 2) != 0;
+                states[core, startingPin + i].EdgeLow = (bits & 4) != 0;
+                states[core, startingPin + i].EdgeHigh = (bits & 8) != 0;
+            }
+        }
+
+        private void ClearEdgeInterrupts(int startingPin, ulong value)
+        {
+            for (int i = 0; i < 8 && startingPin + i < NumberOfPins; ++i)
+            {
+                if ((value & (1UL << (i * 4 + 2))) != 0)
+                {
+                    edgeLowState[startingPin + i] = false;
+                }
+                if ((value & (1UL << (i * 4 + 3))) != 0)
+                {
+                    edgeHighState[startingPin + i] = false;
+                }
+            }
+        }
+
+        // A core's GPIO IRQ is asserted while any of its INTS bits is set (level-sensitive, like the hardware line)
+        private void UpdateInterrupts()
+        {
+            for (int c = 0; c < numberOfCores; ++c)
+            {
+                var asserted = false;
+                for (int pin = 0; pin < NumberOfPins && !asserted; ++pin)
+                {
+                    asserted = PinInterruptStatus(c, pin) != 0;
+                }
+                IRQ[c].Set(asserted);
+            }
         }
 
         private readonly int numberOfCores;
@@ -1364,6 +998,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         };
         private PeripheralDrive[] peripheralDrive;
         private readonly GpioFunction[,] pinMapping;
+        private const int NumberOfBank0Pins = 30;
+        // FUNCSEL reset value: NULL (no function selected)
+        private const int FunctionSelectNull = 0x1f;
 
         private struct GpioIrqEnableState
         {
