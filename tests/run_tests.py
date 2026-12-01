@@ -151,10 +151,38 @@ def print_running_tests(running_tests, queued_count):
         print(f"    - {test_path} ({format_elapsed(elapsed)})", flush=True)
 
 
+REPO_DIR = Path(os.path.dirname(os.path.realpath(__file__))).parent
+
+
+def test_results_directory(test, output_dir):
+    """Per-test results directory, so tests running in parallel never share robot_output.xml, logs or snapshots."""
+    root = Path(output_dir) if output_dir else REPO_DIR / "test_results"
+    test_path = Path(test).resolve()
+    try:
+        name = test_path.relative_to(REPO_DIR / "tests").with_suffix("")
+    except ValueError:
+        name = Path(test_path.stem)
+    return root / name
+
+
+def collect_failure_artifacts(results_dir):
+    """Copy logs and snapshots of failed attempts to <repo>/logs and <repo>/snapshots, where CI picks them up."""
+    for kind in ("logs", "snapshots"):
+        source = results_dir / kind
+        if source.is_dir():
+            shutil.copytree(source, REPO_DIR / kind, dirs_exist_ok=True)
+
+
 def run_test(command, test, retries, output_dir=None, timeout=300, status_interval=STATUS_INTERVAL_SECONDS, status_callback=None):
     """Run a single test with retries and proper process cleanup."""
     # Pass current environment to subprocess
     env = os.environ.copy()
+
+    # renode-test on Linux/macOS appends "-r $(pwd)" after our arguments, overriding any -r we pass, while the Windows
+    # script lets ours win. Run it from the per-test directory and pass -r as well, so both point to the same place.
+    results_dir = test_results_directory(test, output_dir)
+    shutil.rmtree(results_dir, ignore_errors=True)
+    results_dir.mkdir(parents=True, exist_ok=True)
 
     passed = False
     output_buffer = []
@@ -165,12 +193,10 @@ def run_test(command, test, retries, output_dir=None, timeout=300, status_interv
     try:
         for attempt in range(1, retries + 1):
             attempts = attempt
-            cmd = [command, test]
-            if output_dir:
-                cmd.extend(['-r', output_dir])
+            cmd = [command, test, '-r', str(results_dir)]
 
             # Use Popen for better process control
-            process = Popen(cmd, env=env, stdout=PIPE, stderr=PIPE, text=True)
+            process = Popen(cmd, env=env, stdout=PIPE, stderr=PIPE, text=True, cwd=results_dir)
             processes_to_cleanup.append(process.pid)
             
             try:
@@ -228,6 +254,8 @@ def run_test(command, test, retries, output_dir=None, timeout=300, status_interv
                 kill_process_tree(pid)
             except:
                 pass
+
+    collect_failure_artifacts(results_dir)
 
     elapsed = time.time() - test_start
     return passed, test, output_buffer, elapsed, attempts
