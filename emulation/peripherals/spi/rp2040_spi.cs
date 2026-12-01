@@ -39,8 +39,9 @@ namespace Antmicro.Renode.Peripherals.SPI
       clockPins = new HashSet<int>();
       csPins = new HashSet<int>();
 
-      rxBuffer = new CircularBuffer<ushort>(8);
-      txBuffer = new CircularBuffer<ushort>(8);
+      rxBuffer = new CircularBuffer<ushort>(FifoDepth);
+      txBuffer = new CircularBuffer<ushort>(FifoDepth);
+      IRQ = new GPIO();
 
       registers = new DoubleWordRegisterCollection(this);
       DefineRegisters();
@@ -230,7 +231,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       {
         if (frameInProgress)
         {
-          rxBuffer.Enqueue(receiveData);
+          PushReceived(receiveData);
         }
         receiveData = 0;
         transmitCounter = 0;
@@ -246,8 +247,12 @@ namespace Antmicro.Renode.Peripherals.SPI
           SetMultiplePins(clockPins, false);
           _executionThread.Stop();
           running = false;
+          // No more frames arrive, so unread RX data times out (RTRIS)
+          receiveTimeout = rxBuffer.Count != 0;
+          UpdateInterrupts();
           return;
         }
+        UpdateInterrupts();
       }
 
       bool clockWasHigh = ReadMultiplePins(clockPins);
@@ -279,6 +284,37 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
     }
 
+    private void PushReceived(ushort value)
+    {
+      // A full RX FIFO keeps its contents; the new frame is lost and the overrun interrupt is raised
+      if (rxBuffer.Count >= FifoDepth)
+      {
+        this.Log(LogLevel.Debug, "SPI{0}: RX FIFO overrun, dropping frame 0x{1:X}", id, value);
+        receiveOverrun = true;
+        return;
+      }
+      rxBuffer.Enqueue(value);
+    }
+
+    // Raw interrupt status, PL022 SSPRIS layout
+    private uint RawInterruptStatus
+    {
+      get
+      {
+        uint status = 0;
+        status |= receiveOverrun ? 1u << 0 : 0;                    // RORRIS
+        status |= receiveTimeout ? 1u << 1 : 0;                    // RTRIS
+        status |= rxBuffer.Count >= FifoDepth / 2 ? 1u << 2 : 0;   // RXRIS: RX FIFO half full or more
+        status |= txBuffer.Count <= FifoDepth / 2 ? 1u << 3 : 0;   // TXRIS: TX FIFO half empty or more
+        return status;
+      }
+    }
+
+    private void UpdateInterrupts()
+    {
+      IRQ.Set((RawInterruptStatus & interruptMask) != 0);
+    }
+
     public uint ReadDoubleWord(long offset)
     {
       return registers.Read(offset);
@@ -291,11 +327,6 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     public override void Reset()
     {
-      // for (int i = 0; i < IRQs.Length; ++i)
-      // {
-      //   IRQs[i].Unset();
-      // }
-
       txPins.Clear();
       rxPins.Clear();
       clockPins.Clear();
@@ -322,6 +353,10 @@ namespace Antmicro.Renode.Peripherals.SPI
       frameInProgress = false;
       transmitData = 0;
       receiveData = 0;
+      interruptMask = 0;
+      receiveOverrun = false;
+      receiveTimeout = false;
+      IRQ.Unset();
       UpdateFrequency(clocks.PeripheralClockFrequency);
     }
 
@@ -357,19 +392,25 @@ namespace Antmicro.Renode.Peripherals.SPI
       Registers.SSPDR.Define(registers)
         .WithValueField(0, 16, valueProviderCallback: _ =>
         {
-          if (rxBuffer.Count < rxBuffer.Capacity)
+          // Reading an empty RX FIFO returns 0 and has no side effects
+          if (!rxBuffer.TryDequeue(out var ret))
           {
-            ushort ret;
-            rxBuffer.TryDequeue(out ret);
-            return ret;
+            return 0;
           }
-          return 0;
+          if (rxBuffer.Count == 0)
+          {
+            receiveTimeout = false;
+          }
+          UpdateInterrupts();
+          return ret;
         }, writeCallback: (_, value) =>
         {
           Logger.Log(LogLevel.Noisy, "SPI{0}: Adding to queue: {1}", id, value);
-          if (txBuffer.Count < txBuffer.Capacity)
+          // Writes to a full TX FIFO are ignored, as on the PL022
+          if (txBuffer.Count < FifoDepth)
           {
             txBuffer.Enqueue((ushort)value);
+            UpdateInterrupts();
             if (!running)
             {
               running = true;
@@ -380,10 +421,34 @@ namespace Antmicro.Renode.Peripherals.SPI
 
       Registers.SSPSR.Define(registers)
         .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => txBuffer.Count == 0, name: "SSPSR_TFE")
-        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txBuffer.Count != txBuffer.Capacity, name: "SSPSR_TNF")
-        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count == 0, name: "SSPSR_RNE")
-        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count != rxBuffer.Capacity, name: "SSPSR_RFF")
-        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => running, name: "SSPSR_BSY");
+        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txBuffer.Count < FifoDepth, name: "SSPSR_TNF")
+        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count != 0, name: "SSPSR_RNE")
+        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count >= FifoDepth, name: "SSPSR_RFF")
+        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => running, name: "SSPSR_BSY")
+        .WithReservedBits(5, 27);
+
+      Registers.SSPIMSC.Define(registers)
+        .WithValueField(0, 4, valueProviderCallback: _ => interruptMask,
+          writeCallback: (_, value) =>
+          {
+            interruptMask = (uint)value;
+            UpdateInterrupts();
+          }, name: "SSPIMSC")
+        .WithReservedBits(4, 28);
+
+      Registers.SSPRIS.Define(registers)
+        .WithValueField(0, 4, FieldMode.Read, valueProviderCallback: _ => RawInterruptStatus, name: "SSPRIS")
+        .WithReservedBits(4, 28);
+
+      Registers.SSPMIS.Define(registers)
+        .WithValueField(0, 4, FieldMode.Read, valueProviderCallback: _ => RawInterruptStatus & interruptMask, name: "SSPMIS")
+        .WithReservedBits(4, 28);
+
+      Registers.SSPICR.Define(registers)
+        .WithFlag(0, FieldMode.WriteOneToClear, writeCallback: (_, value) => { if (value) receiveOverrun = false; }, name: "SSPICR_RORIC")
+        .WithFlag(1, FieldMode.WriteOneToClear, writeCallback: (_, value) => { if (value) receiveTimeout = false; }, name: "SSPICR_RTIC")
+        .WithReservedBits(2, 30)
+        .WithWriteCallback((_, __) => UpdateInterrupts());
 
       Registers.SSPCPSR.Define(registers)
         .WithValueField(0, 8, valueProviderCallback: _ => clockPrescaleDivisor,
@@ -423,7 +488,9 @@ namespace Antmicro.Renode.Peripherals.SPI
     }
 
 
-    public IGPIO[] IRQs { get; private set; }
+    public GPIO IRQ { get; }
+
+    private const int FifoDepth = 8;
 
     private RP2040GPIO gpio;
     private HashSet<int> txPins;
@@ -454,6 +521,9 @@ namespace Antmicro.Renode.Peripherals.SPI
     private IManagedThread _executionThread;
     private byte transmitCounter;
     private bool frameInProgress;
+    private uint interruptMask;
+    private bool receiveOverrun;
+    private bool receiveTimeout;
     private ushort transmitData;
     private ushort receiveData;
     private enum Registers
