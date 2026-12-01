@@ -228,21 +228,25 @@ namespace Antmicro.Renode.Peripherals.SPI
     {
       if (transmitCounter > dataSize - 1)
       {
-        transmitCounter = 0;
-        rxBuffer.Enqueue(receiveData);
-        receiveData = 0;
-        if (txBuffer.Count != 0)
+        if (frameInProgress)
         {
-          txBuffer.TryDequeue(out transmitData);
+          rxBuffer.Enqueue(receiveData);
         }
-        else
+        receiveData = 0;
+        transmitCounter = 0;
+        frameInProgress = txBuffer.TryDequeue(out transmitData);
+        if (!frameInProgress)
         {
+          // TX FIFO ran dry: go idle and start the next write with a fresh frame. Falling through here used to clock out
+          // one more edge and leave the frame counter mid-frame, so the next write first sent the rest of a phantom
+          // all-zero frame (seen whenever the CPU refilled the FIFO later than the SPI thread drained it).
           transmitData = 0;
-
+          transmitCounter = 16;
           SetMultiplePins(txPins, false);
           SetMultiplePins(clockPins, false);
           _executionThread.Stop();
           running = false;
+          return;
         }
       }
 
@@ -315,6 +319,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       clockPrescaleDivisor = 2;
       steps = 0;
       transmitCounter = 16;
+      frameInProgress = false;
       transmitData = 0;
       receiveData = 0;
       UpdateFrequency(clocks.PeripheralClockFrequency);
@@ -448,6 +453,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     // This is crucial for PIO <-> SPI interworking
     private IManagedThread _executionThread;
     private byte transmitCounter;
+    private bool frameInProgress;
     private ushort transmitData;
     private ushort receiveData;
     private enum Registers
