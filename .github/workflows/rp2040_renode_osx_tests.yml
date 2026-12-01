@@ -22,17 +22,6 @@ jobs:
           hdiutil attach -mountpoint /Volumes/renode renode-1.17.1.osx-arm64-portable.dmg
           cp -r /Volumes/renode/Renode.app /Applications
           hdiutil detach /Volumes/renode
-      - name: Build PioSim for arm64
-        shell: bash
-        run: |
-          # Renode 1.17 ships for macOS as arm64 only, the committed libpiosim.dylib is x86_64
-          git clone --depth 1 --branch "$(cat piosim/version)" https://github.com/matgla/Renode_RP2040_PioSim.git piosim-src
-          # PioSim's CMakeLists.txt hardcodes x86_64 with a plain set(), which a -D on the command line cannot override
-          sed -i '' 's/set(CMAKE_OSX_ARCHITECTURES "x86_64")/set(CMAKE_OSX_ARCHITECTURES "arm64")/' piosim-src/CMakeLists.txt
-          cmake -S piosim-src -B piosim-src/build -DCMAKE_BUILD_TYPE=Release
-          cmake --build piosim-src/build
-          lipo piosim-src/build/source/libpiosim.dylib -verify_arch arm64
-          cp piosim-src/build/source/libpiosim.dylib piosim/libpiosim.dylib
       - name: Install Renode Test
         shell: bash
         run: |
