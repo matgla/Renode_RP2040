@@ -1,3 +1,4 @@
 using "../../../../boards/raspberry_pico.repl"
 
 mpl3115a2: I2C.MPL3115A2 @ i2c0 0x60
+    INT1 -> gpio@16

@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.1</TargetFramework>
-    <PlatformTarget>x64</PlatformTarget>
+    <TargetFramework>net10.0</TargetFramework>
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <IsTestProject>true</IsTestProject>
-    <RenodePath>/opt/renode/bin</RenodePath>
+    <RenodePath>/opt/renode</RenodePath>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
@@ -19,17 +19,8 @@
     <Reference Include="Infrastructure">
       <HintPath>$(RenodePath)/Infrastructure.dll</HintPath>
     </Reference>
-    <Reference Include="Emulator">
-      <HintPath>$(RenodePath)/Emulator.dll</HintPath>
-    </Reference>
-    <Reference Include="cores-arm-m">
-      <HintPath>$(RenodePath)/cores-arm-m.dll</HintPath>
-    </Reference>
     <Reference Include="AntShell">
       <HintPath>$(RenodePath)/AntShell.dll</HintPath>
-    </Reference>
-    <Reference Include="Extensions">
-      <HintPath>$(RenodePath)/Extensions.dll</HintPath>
     </Reference>
     <Reference Include="Migrant">
       <HintPath>$(RenodePath)/Migrant.dll</HintPath>

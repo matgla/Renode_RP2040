@@ -12,9 +12,10 @@ sysbus LoadELF $ORIGIN/../../../../bootroms/rp2040/b2.elf
 sysbus LoadELF $global.TEST_FILE
 sysbus.cpu0 VectorTableOffset 0x00000000
 sysbus.cpu1 VectorTableOffset 0x00000000
-machine StartGdbServer 3333 true sysbus.cpu0
-machine StartGdbServer 3333 true sysbus.cpu1
 
 showAnalyzer sysbus.uart0
+
+# Deterministic CPU interleaving, see tests/testers/load_testers.resc
+emulation SetGlobalSerialExecution true
 
 emulation SetGlobalQuantum "0.00001"

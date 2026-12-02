@@ -1,0 +1,12 @@
+# SPI Unit Test Setup for Renode
+# Drives the PL022 directly from the monitor, with the cores halted so firmware does not touch it.
+
+$machine_name="spi_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.00001"

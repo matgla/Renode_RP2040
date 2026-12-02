@@ -20,6 +20,11 @@ Run successfully 'mpl3115a2_i2c' example
     Wait For Line On Uart    FIFO overflow!    timeout=10
     MPL3115A2 Should Report Values    0.0    25.0    ${ALTITUDE_TOLERANCE}    ${TEMP_TOLERANCE}
 
+    # Reading F_STATUS cleared the interrupt; new samples overflow the FIFO again and re-assert INT1
+    Execute Command             sysbus.i2c0.mpl3115a2 SetData 120.5 18.25
+    Wait For Line On Uart       FIFO overflow!    timeout=10
+    MPL3115A2 Should Report Values    120.5    18.25    ${ALTITUDE_TOLERANCE}    ${TEMP_TOLERANCE}
+
 *** Keywords ***
 Start MPL3115A2 Example
     Execute Command             include @${CURDIR}/mpl3115a2_i2c.resc

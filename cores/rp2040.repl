@@ -147,12 +147,18 @@ spi0: SPI.PL022 @ sysbus 0x4003c000 {
     address: 0x4003c000
 }
 
+spi0:
+    IRQ -> nvic0@18
+
 spi1: SPI.PL022 @ sysbus 0x40040000 {
     gpio: gpio;
     id: 1;
     clocks: clocks;
     address: 0x40040000
 }
+
+spi1:
+    IRQ -> nvic0@19
 
 xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40024000 {
     frequency: 12000000;

@@ -1,10 +1,10 @@
 # Test dependencies for Renode RP2040 tests
-# These are based on /opt/renode/tests/requirements.txt but with
+# These are based on Renode 1.17.1 tests/requirements.txt but with
 # relative paths resolved to direct dependencies
 
 robotframework==6.1
 robotframework-retryfailed==0.2.0
-psutil==5.9.3
+psutil==5.9.4
 pyyaml==6.0.*
 telnetlib3==2.0.*
 
