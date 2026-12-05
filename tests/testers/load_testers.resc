@@ -1,3 +1,9 @@
 include $ORIGIN/segment_display_tester.py
 include $ORIGIN/i2c_capture_tester.py
 include $ORIGIN/lcd1602_tester.py
+
+# Tests run every CPU (both cores and the PIO blocks) one after another in a single thread. With each CPU on its own
+# host thread, their interleaving inside a quantum depended on host load: polling loops against peripherals running on
+# managed threads (SSI/flash after a watchdog reboot) or PIO-driven pin timing changed with the load and made tests
+# flaky. Serial execution makes runs deterministic and independent of host performance.
+emulation SetGlobalSerialExecution true

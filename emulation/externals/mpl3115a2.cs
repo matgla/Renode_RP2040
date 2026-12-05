@@ -52,11 +52,21 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const byte F_SETUP_F_MODE2 = 0x80; // FIFO stop on overflow
         private const byte F_SETUP_F_MODE_MASK = 0xC0;
 
+        // Interrupt configuration bits
+        private const byte CTRL_REG3_IPOL1 = 0x20;  // INT1 active high
+        private const byte CTRL_REG3_IPOL2 = 0x02;  // INT2 active high
+        private const byte INT_EN_FIFO = 0x40;      // CTRL_REG4: FIFO interrupt enable
+        private const byte INT_CFG_FIFO = 0x40;     // CTRL_REG5: FIFO interrupt routed to INT1 (INT2 when cleared)
+        private const byte F_STATUS_F_OVF = 0x80;
+        private const byte F_STATUS_F_WMRK_FLAG = 0x40;
+
         // Default values
         private const byte WHO_AM_I_VALUE = 0xC4;  // MPL3115A2 device ID
 
         public MPL3115A2()
         {
+            INT1 = new GPIO();
+            INT2 = new GPIO();
             registers = new byte[256]; // Full register space
             fifoBuffer = new byte[FIFO_SIZE * DATA_BATCH_SIZE];
             Reset();
@@ -97,8 +107,17 @@ namespace Antmicro.Renode.Peripherals.I2C
             temperatureC = 25.0f;  // Room temperature
 
             // Pre-fill FIFO with initial data
+            fifoOverflow = false;
             FillFifoWithCurrentData();
+            UpdateInterrupts();
         }
+
+        /// <summary>
+        /// Interrupt output pins. The FIFO interrupt asserts on FIFO overflow and is cleared by reading F_STATUS.
+        /// Polarity follows CTRL_REG3 (active low after reset).
+        /// </summary>
+        public GPIO INT1 { get; }
+        public GPIO INT2 { get; }
 
         #region II2CPeripheral Implementation
 
@@ -169,6 +188,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
 
             currentRegister++;
+            UpdateInterrupts();
         }
 
         public byte[] Read(int count = 1)
@@ -181,6 +201,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if (currentRegister == REG_F_STATUS)
                 {
                     UpdateFifoStatus();
+                    // Reading F_STATUS clears the overflow flag and with it the FIFO interrupt
+                    fifoOverflow = false;
+                    UpdateInterrupts();
                 }
                 // Check if we're reading FIFO data
                 // When reading from F_DATA, stay at F_DATA address for burst reads
@@ -349,8 +372,10 @@ namespace Antmicro.Renode.Peripherals.I2C
             // Fill FIFO to capacity
             FillFifoWithCurrentData();
             // Set overflow flag
-            registers[REG_F_STATUS] = 0xC0; // F_OVF = 1, F_CNT = 32 (saturated)
+            fifoOverflow = true;
+            UpdateFifoStatus();
             UpdateInterruptSource();
+            UpdateInterrupts();
         }
 
         #endregion
@@ -384,8 +409,8 @@ namespace Antmicro.Renode.Peripherals.I2C
             
             if (IsFifoEnabled())
             {
-                // Report full FIFO (32 samples)
-                registers[REG_F_STATUS] = (byte)(0xC0 | Math.Min(fifoCount, 32)); // F_OVF=1, F_WMRK_FLAG=1
+                var flags = fifoOverflow ? (F_STATUS_F_OVF | F_STATUS_F_WMRK_FLAG) : 0;
+                registers[REG_F_STATUS] = (byte)(flags | Math.Min(fifoCount, 32));
             }
             else
             {
@@ -402,7 +427,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             
             byte intSource = 0;
             
-            if (IsFifoEnabled() && fifoCount >= FIFO_SIZE)
+            if (IsFifoEnabled() && fifoOverflow)
             {
                 intSource |= 0x40; // FIFO interrupt
             }
@@ -453,6 +478,25 @@ namespace Antmicro.Renode.Peripherals.I2C
             fifoCount = FIFO_SIZE;
             fifoReadIndex = 0;
             fifoWriteIndex = 0;
+
+            // A full FIFO with new samples is an overflow (the sensor only fills it while sampling into it)
+            if (IsFifoEnabled())
+            {
+                fifoOverflow = true;
+                UpdateInterrupts();
+            }
+        }
+
+        private void UpdateInterrupts()
+        {
+            var active = (registers[REG_CTRL_REG1] & CTRL_REG1_SBYB) != 0;
+            var fifoInterrupt = active && IsFifoEnabled() && fifoOverflow && (registers[REG_CTRL_REG4] & INT_EN_FIFO) != 0;
+            var toInt1 = (registers[REG_CTRL_REG5] & INT_CFG_FIFO) != 0;
+            var int1ActiveHigh = (registers[REG_CTRL_REG3] & CTRL_REG3_IPOL1) != 0;
+            var int2ActiveHigh = (registers[REG_CTRL_REG3] & CTRL_REG3_IPOL2) != 0;
+
+            INT1.Set((fifoInterrupt && toInt1) == int1ActiveHigh);
+            INT2.Set((fifoInterrupt && !toInt1) == int2ActiveHigh);
         }
 
         /// <summary>
@@ -539,6 +583,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private int fifoReadIndex;
         private int fifoWriteIndex;
         private int fifoCount;
+        private bool fifoOverflow;
         
         // Sensor values
         private float altitudeM;

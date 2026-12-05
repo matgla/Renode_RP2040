@@ -25,8 +25,8 @@ jobs:
         shell: pwsh
         run: |
           choco install wget
-          wget https://github.com/renode/renode/releases/download/v1.16.1/renode-1.16.1.windows-portable-dotnet.zip
-          Expand-Archive '.\renode-1.16.1.windows-portable-dotnet.zip' -DestinationPath .
+          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.windows-portable.zip
+          Expand-Archive '.\renode-1.17.1.windows-portable.zip' -DestinationPath .
 
       - uses: actions/download-artifact@v4
         with:
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: peripherals-dll
-          path: emulation/bin/Release/netstandard2.1
+          path: emulation/bin/Release
       - name: Execute Tests
         uses: actions/setup-python@v5
         with:
@@ -43,15 +43,15 @@ jobs:
           cache: 'pip' # caching pip dependencies
       - shell: pwsh
         run: |
-          # `renode-test.bat` uses `py -3` internally on Windows, so install and
+          # Renode 1.17 `tests\test.bat` runs plain `python` (the setup-python interpreter), so install and
           # query packages with the same interpreter to avoid site-packages mismatches.
-          py -3 -m pip install -r tests/requirements.txt
-          $RENODE_DIR = (Get-Item .).FullName + "\renode_1.16.1-dotnet_portable"
+          python -m pip install -r tests/requirements.txt
+          $RENODE_DIR = (Get-Item .).FullName + "\renode_1.17.1-portable"
           # Get Python site-packages path and set PYTHONPATH for Renode to find modules
-          $SITE_PACKAGES = py -3 -c "import site; print(site.getsitepackages()[0])"
+          $SITE_PACKAGES = python -c "import site; print(site.getsitepackages()[0])"
           $env:PYTHONPATH = "$SITE_PACKAGES"
-          py -3 -c "import sys, psutil; print(sys.executable); print(psutil.__file__)"
-          py -3 tests/run_tests.py -r 3 -f tests/tests.yaml -j 0 -e "$RENODE_DIR\renode-test.bat"
+          python -c "import sys, psutil; print(sys.executable); print(psutil.__file__)"
+          python tests/run_tests.py -r 3 -f tests/tests.yaml -j 0 -e "$RENODE_DIR\renode-test.bat"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

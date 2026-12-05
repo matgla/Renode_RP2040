@@ -536,9 +536,9 @@ jobs:
       
       - name: Install Renode
         run: |
-          wget https://github.com/renode/renode/releases/download/v1.16.1/renode-1.16.1.linux-portable.tar.gz
-          tar -xzf renode-1.16.1.linux-portable.tar.gz
-          echo "$PWD/renode_1.16.1_portable" >> $GITHUB_PATH
+          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
+          tar -xzf renode-1.17.1.linux-portable.tar.gz
+          echo "$PWD/renode_1.17.1-portable" >> $GITHUB_PATH
       
       - name: Run Renode Python Tests
         run: |

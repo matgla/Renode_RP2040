@@ -1,0 +1,7 @@
+<Project>
+  <!-- Several projects live in this directory; without per-project intermediate paths they overwrite each other's
+       obj/project.assets.json and the test project loses its NuGet packages (xunit, test SDK). -->
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>obj/$(MSBuildProjectName)/</BaseIntermediateOutputPath>
+  </PropertyGroup>
+</Project>

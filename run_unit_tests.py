@@ -273,20 +273,16 @@ class TestRunner:
         
         self.log(f"Using renode-test: {renode_test}")
         
-        # Check if test files exist
-        test_dir = self.script_dir / "tests" / "unit" / "i2c"
-        robot_file = test_dir / "i2c_unit_tests.robot"
+        # Collect every Renode unit test suite (tests/unit/<peripheral>/*.robot)
+        robot_files = sorted((self.script_dir / "tests" / "unit").glob("*/*.robot"))
         
-        if not robot_file.exists():
-            self.log(f"ERROR: Test file not found: {robot_file}", Colors.RED)
+        if not robot_files:
+            self.log("ERROR: No Renode unit test suites found in tests/unit", Colors.RED)
             return False
         
         # Run tests
         self.log("Running Renode Python tests...", Colors.BLUE)
-        test_cmd = [
-            renode_test,
-            str(robot_file)
-        ]
+        test_cmd = [renode_test] + [str(f) for f in robot_files]
         
         if self.args.verbose:
             test_cmd.append("--verbose")

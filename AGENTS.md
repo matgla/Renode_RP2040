@@ -105,8 +105,8 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 
 ### Prerequisites
 
-- **Renode Version**: 1.16.1 (highly coupled, use exactly this version)
-- **.NET SDK**: For building C# peripherals (optional for normal use)
+- **Renode Version**: 1.17.1 (highly coupled, use exactly this version)
+- **.NET SDK**: 10.0, for building C# peripherals (Renode 1.17 runs on .NET 10)
 - **Python 3**: For tests and visualization
 - **CMake + GCC**: For building PIO simulator from source (optional)
 
@@ -131,7 +131,7 @@ Tests use a precompiled peripherals DLL by default and build it once per run. Yo
 dotnet build emulation/Peripherals.csproj -c Release
 
 # The DLL will be created at:
-# emulation/bin/Release/netstandard2.1/Peripherals.dll
+# emulation/bin/Release/Peripherals.dll
 ```
 
 **Note:** `cores/initialize_peripherals.resc` loads the precompiled DLL. For live source compilation during peripheral development, include `cores/initialize_peripherals_source.resc` instead.
@@ -155,7 +155,7 @@ The project includes both C# unit tests and Renode-based unit tests with cross-p
 
 **Requirements:**
 - .NET 6.0+ SDK (for C# unit tests, tested on .NET 10)
-- Renode 1.16.1 (for Python unit tests)
+- Renode 1.17.1 (for Python unit tests)
 
 **Quick start (all platforms):**
 ```bash
@@ -322,7 +322,7 @@ emulation SetGlobalQuantum "0.000001"
 ## Common Issues
 
 1. **Segmentation faults on Windows**: Ensure `piosim.dll` is compiled in MSYS environment with matching compiler
-2. **IronPython errors with .NET version**: Use Renode 1.16.1 `linux-portable.tar.gz` on Linux instead of the dotnet portable build
+2. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
 3. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
 4. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
 

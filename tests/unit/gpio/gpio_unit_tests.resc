@@ -1,0 +1,15 @@
+# GPIO Unit Test Setup for Renode
+# Drives IO_BANK0 directly from the monitor, with the cores halted so firmware does not touch it.
+
+$machine_name="gpio_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+
+# Loop SPI0 SCK (GPIO18) and TX (GPIO19) back into GPIO5 and GPIO4 to observe them through INTR
+machine LoadPlatformDescriptionFromString "gpio: { 18 -> gpio@5; 19 -> gpio@4 }"
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.00001"
