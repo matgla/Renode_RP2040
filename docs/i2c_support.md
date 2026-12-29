@@ -704,7 +704,7 @@ i2c0:
 | IC_SS_SCL_LCNT | 0x0000002F | Standard mode low count |
 | IC_FS_SCL_HCNT | 0x00000006 | Fast mode high count |
 | IC_FS_SCL_LCNT | 0x0000000D | Fast mode low count |
-| IC_INTR_MASK | 0x000008FF | All interrupts masked except STOP_DET |
+| IC_INTR_MASK | 0x000008FF | 1 = unmasked; RESTART_DET, START_DET, STOP_DET and ACTIVITY are masked |
 | IC_RX_TL | 0x00000000 | RX threshold = 0 |
 | IC_TX_TL | 0x00000000 | TX threshold = 0 |
 | IC_ENABLE | 0x00000000 | I2C disabled |
