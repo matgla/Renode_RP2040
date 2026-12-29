@@ -87,7 +87,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             rxFifoThreshold.Value = 0;
             txFifoThreshold.Value = 0;
 
-            // Reset interrupt mask (all masked by default except STOP_DET)
+            // Reset interrupt mask (1 = unmasked; everything except RESTART_DET, START_DET, STOP_DET and ACTIVITY)
             intrMask.Value = 0x000008FF;
 
             // Reset DMA control
@@ -106,6 +106,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
             // Reset interrupt status
             rawIntrStat = 0;
+            txAbrtSource.Value = 0;
 
             // Reset state machine
             currentState = I2CState.Idle;
@@ -574,7 +575,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             {
                 // NACK on address - no device at this address
                 rawIntrStat |= (uint)InterruptBits.TX_ABRT;
-                txAbrtSource.Value = 0x07; // Slave Address Not Acknowledged
+                txAbrtSource.Value = ABRT_7B_ADDR_NOACK;
                 pendingStop = true;
                 currentState = I2CState.GeneratingStop;
             }
@@ -582,7 +583,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             {
                 // NACK during data transfer
                 rawIntrStat |= (uint)InterruptBits.TX_ABRT;
-                txAbrtSource.Value = 0x01; // NACK from slave
+                txAbrtSource.Value = ABRT_TXDATA_NOACK;
                 pendingStop = true;
                 currentState = I2CState.GeneratingStop;
             }
@@ -744,7 +745,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 rawIntrStat |= (uint)InterruptBits.TX_ABRT;
                 rawIntrStat |= (uint)InterruptBits.STOP_DET;
                 rawIntrStat |= (uint)InterruptBits.TX_EMPTY;
-                txAbrtSource.Value = 0x07;
+                txAbrtSource.Value = ABRT_7B_ADDR_NOACK;
                 UpdateInterrupts();
                 UpdateDreqSignals();
                 return true;
@@ -908,11 +909,22 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         #region Interrupt and DMA Handling
 
+        private uint GetRawInterruptStatus()
+        {
+            // RX_FULL is not latched: it is set for as long as the RX FIFO holds more than IC_RX_TL entries
+            var rxFull = (ulong)rxFifo.Count > rxFifoThreshold.Value;
+            return rawIntrStat | (rxFull ? (uint)InterruptBits.RX_FULL : 0);
+        }
+
+        private uint GetMaskedInterruptStatus()
+        {
+            // IC_INTR_MASK is active low: 0 masks the interrupt, 1 unmasks it
+            return GetRawInterruptStatus() & (uint)intrMask.Value;
+        }
+
         private void UpdateInterrupts()
         {
-            // Calculate masked interrupt status
-            uint maskedStatus = rawIntrStat & (uint)~intrMask.Value;
-            SetSignal(IRQ, ref irqState, maskedStatus != 0);
+            SetSignal(IRQ, ref irqState, GetMaskedInterruptStatus() != 0);
         }
 
         private void UpdateDreqSignals()
@@ -991,6 +1003,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                         if (rxFifo.Count > 0)
                         {
                             byte data = rxFifo.Dequeue();
+                            UpdateInterrupts();
                             return (ulong)data;
                         }
                         // RX underflow
@@ -1039,25 +1052,27 @@ namespace Antmicro.Renode.Peripherals.I2C
             // IC_INTR_STAT - Interrupt Status Register (read-only, masked)
             Registers.IC_INTR_STAT.Define(registers)
                     .WithValueField(0, 14, FieldMode.Read,
-                        valueProviderCallback: _ => rawIntrStat & ~intrMask.Value,
+                        valueProviderCallback: _ => GetMaskedInterruptStatus(),
                         name: "INTR_STAT")
                     .WithReservedBits(14, 18);
 
             // IC_INTR_MASK - Interrupt Mask Register
             Registers.IC_INTR_MASK.Define(registers)
-                    .WithValueField(0, 14, out intrMask, name: "INTR_MASK")
+                    .WithValueField(0, 14, out intrMask, name: "INTR_MASK",
+                        writeCallback: (_, __) => UpdateInterrupts())
                     .WithReservedBits(14, 18);
 
             // IC_RAW_INTR_STAT - Raw Interrupt Status Register
             Registers.IC_RAW_INTR_STAT.Define(registers)
                     .WithValueField(0, 14, FieldMode.Read,
-                        valueProviderCallback: _ => rawIntrStat,
+                        valueProviderCallback: _ => GetRawInterruptStatus(),
                         name: "RAW_INTR_STAT")
                     .WithReservedBits(14, 18);
 
             // IC_RX_TL - Receive FIFO Threshold
             Registers.IC_RX_TL.Define(registers)
-                    .WithValueField(0, 8, out rxFifoThreshold, name: "RX_TL")
+                    .WithValueField(0, 8, out rxFifoThreshold, name: "RX_TL",
+                        writeCallback: (_, __) => UpdateInterrupts())
                     .WithReservedBits(8, 24);
 
             // IC_TX_TL - Transmit FIFO Threshold
@@ -1070,8 +1085,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                     .WithValueField(0, 14, FieldMode.Read,
                         valueProviderCallback: _ =>
                         {
-                            // Reading clears all interrupts
+                            // Reading clears all software-clearable interrupts and IC_TX_ABRT_SOURCE
                             rawIntrStat = 0;
+                            txAbrtSource.Value = 0;
                             UpdateInterrupts();
                             return 0;
                         },
@@ -1132,6 +1148,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                         valueProviderCallback: _ =>
                         {
                             rawIntrStat &= ~(uint)InterruptBits.TX_ABRT;
+                            txAbrtSource.Value = 0;
                             UpdateInterrupts();
                             return 0;
                         },
@@ -1211,6 +1228,10 @@ namespace Antmicro.Renode.Peripherals.I2C
                             {
                                 i2cThread.Stop();
                                 currentState = I2CState.Idle;
+                                // The RX FIFO is flushed while the controller is disabled
+                                rxFifo.Clear();
+                                UpdateInterrupts();
+                                UpdateDreqSignals();
                             }
                         })
                     .WithFlag(1, out abort, name: "ABORT",
@@ -1446,6 +1467,10 @@ namespace Antmicro.Renode.Peripherals.I2C
         private readonly Queue<I2CDataCommand> txFifo;
         private readonly Queue<byte> rxFifo;
         private const int FIFO_DEPTH = 16;
+
+        // IC_TX_ABRT_SOURCE bits
+        private const uint ABRT_7B_ADDR_NOACK = 1u << 0;
+        private const uint ABRT_TXDATA_NOACK = 1u << 3;
 
         // Thread
         private readonly IManagedThread i2cThread;
