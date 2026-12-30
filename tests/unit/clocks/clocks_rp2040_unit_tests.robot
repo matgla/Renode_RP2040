@@ -364,14 +364,14 @@ C7 Resus Keeps Sys Ctrl
     Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
 
 C8 Only Clear Clears Resussed
-    [Tags]    robot:skip-on-failure    C8
+    [Tags]    C8
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xfe
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
 
 C9 Frce Does Not Raise Irq Without Inte And Ints Ignores Inte
-    [Tags]    robot:skip-on-failure    C9
+    [Tags]    C9
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
     Clocks IRQ Should Be    False

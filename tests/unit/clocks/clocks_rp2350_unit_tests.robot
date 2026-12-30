@@ -273,7 +273,7 @@ C22 Fc0 Result Keeps Fraction
     Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    1048
 
 C23 Resus By Frce
-    [Tags]    robot:skip-on-failure    C23
+    [Tags]    C23
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
@@ -281,7 +281,7 @@ C23 Resus By Frce
     Clocks IRQ Should Be    True
 
 C24 Intf Raises Irq Without Inte
-    [Tags]    robot:skip-on-failure    C24
+    [Tags]    C24
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTF}    1
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    1

@@ -66,6 +66,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.Reset();
             IRQ.Unset();
             resused = false;
+            resusEnable = false;
             UpdateClockChanges(force: true);
         }
 
@@ -149,21 +150,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ctrl[index].Value = (ctrl[index].Value & ~mask) | source;
         }
 
-        protected bool ResusEnabled
-        {
-            get { return resusCtrl != null && ((resusCtrl.Value >> 8) & 1) != 0; }
-        }
-
-        protected bool InterruptEnabled
-        {
-            get { return interruptEnable != null && interruptEnable.Value; }
-        }
-
-        protected bool PllSysEnabled => pll.PllEnabled();
-
-        protected bool PllUsbEnabled => pllusb.PllEnabled();
-
-        protected bool XoscEnabled => xosc.Enabled;
+        protected bool ResusEnabled => resusEnable;
 
         protected void DefineRegisters()
         {
@@ -190,7 +177,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
                 RegistersCollection.DefineRegister(clock.Offset + 0x8)
                     .WithValueField(0, 32, FieldMode.Read,
-                        valueProviderCallback: _ => glitchless ? 1u << (int)Source(id) : 1u,
+                        valueProviderCallback: _ => clock.Name == "Sys" && resused ? 1u : (glitchless ? 1u << (int)Source(id) : 1u),
                         name: clock.Name + "_SELECTED");
             }
 
@@ -245,7 +232,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             RegistersCollection.DefineRegister(resusOffset + 0x48).WithFlag(0, out interruptForce, name: "INTF_CLK_SYS_RESUS").WithReservedBits(1, 31)
                 .WithWriteCallback((_, __) => UpdateInterrupt());
             RegistersCollection.DefineRegister(resusOffset + 0x4c)
-                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resused || interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => (resused && interruptEnable.Value) || interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
                 .WithReservedBits(1, 31);
         }
 
@@ -260,6 +247,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected void UpdateClockChanges(bool force)
         {
             CheckResus();
+            UpdateInterrupt();
             UpdateNvFrequency(force);
             foreach (var watcher in watchers)
             {
@@ -268,16 +256,47 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             OnClockChanged();
         }
 
-        protected virtual void CheckResus()
+        // Resus is a latch: FRCE sets it and only CLEAR clears it. It also
+        // starts when resus is enabled, clk_sys is on the aux mux and the
+        // aux source is stopped (frequency 0). While it is set, clk_sys
+        // runs from clk_ref and SELECTED reads 1, the registers are kept.
+        private void CheckResus()
         {
+            if (resused || !resusEnable || !indexByName.ContainsKey("Sys"))
+            {
+                return;
+            }
+            var sys = indexByName["Sys"];
+            if (clocks[sys].Sources == null || clocks[sys].Sources[Source(sys)] != ClockSource.Aux)
+            {
+                return;
+            }
+            var aux = AuxSource(sys);
+            if (aux >= (ulong)clocks[sys].AuxSources.Length || clocks[sys].AuxSources[aux] == ClockSource.None)
+            {
+                return; // GPIN inputs are not modelled yet
+            }
+            if (AuxSourceFrequency(sys) == 0)
+            {
+                resused = true;
+            }
         }
 
         protected virtual void OnClockChanged()
         {
         }
 
-        protected virtual void OnResusCtrlWrite(ulong value)
+        private void OnResusCtrlWrite(ulong value)
         {
+            resusEnable = ((value >> 8) & 1) != 0;
+            if (((value >> 12) & 1) != 0)
+            {
+                resused = true;
+            }
+            if (((value >> 16) & 1) != 0)
+            {
+                resused = false;
+            }
             UpdateClockChanges(force: false);
         }
 
@@ -313,7 +332,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void UpdateInterrupt()
         {
-            IRQ.Set(interruptEnable.Value && interruptForce.Value);
+            IRQ.Set((resused && interruptEnable.Value) || interruptForce.Value);
         }
 
         private uint Source(int index)
@@ -330,6 +349,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var clock = clocks[index];
             ulong sourceFrequency;
+            if (clock.Name == "Sys" && resused)
+            {
+                return Divide(index, Frequency(indexByName["Ref"]));
+            }
             if (clock.Sources != null)
             {
                 var source = clock.Sources[Source(index)];
@@ -508,7 +531,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private IValueRegisterField fc0Min;
         private IValueRegisterField fc0Max;
         private IValueRegisterField resusCtrl;
-        protected bool resused;
+        private bool resused;
+        private bool resusEnable;
         private IFlagRegisterField interruptEnable;
         private IFlagRegisterField interruptForce;
         private readonly NVIC[] nvic;

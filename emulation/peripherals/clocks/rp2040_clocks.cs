@@ -16,8 +16,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Clock generators of RP2040. The registers and frequencies are in
     // RpClocksBase; this class passes its clock table, the ROSC frequency
-    // and the GPOUT threads, and keeps the resus check of the old model
-    // until step 4b moves it to the base.
+    // and the GPOUT threads.
     public class RP2040Clocks : RpClocksBase
     {
         public RP2040Clocks(Machine machine, RP2040XOSC xosc, RP2040ROSC rosc, RP2040PLL pll, RP2040PLL pllusb, NVIC nvic0, NVIC nvic1, ulong address, RP2040GPIO gpio)
@@ -50,59 +49,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for (int i = 0; i < numberOfGPOUTs; ++i)
             {
                 ReconfigureGpout(i);
-            }
-        }
-
-        protected override void OnResusCtrlWrite(ulong value)
-        {
-            // As before: any FRCE write sets or clears resussed, CLEAR clears.
-            // Step 4b replaces this with the latch behaviour of 2.3.
-            if (((value >> 12) & 1) != 0)
-            {
-                resused = true;
-                IRQ.Set(true);
-            }
-            else
-            {
-                resused = false;
-                if (InterruptEnabled)
-                {
-                    IRQ.Set(false);
-                }
-            }
-            if (((value >> 16) & 1) != 0)
-            {
-                resused = false;
-            }
-            UpdateClockChanges(force: false);
-        }
-
-        protected override void CheckResus()
-        {
-            // As before: only when resus is enabled, clk_sys is on the aux
-            // mux and the aux source is stopped, force clk_sys to clk_ref.
-            if (resused || !ResusEnabled || ClockSourceValue("Sys") != 1)
-            {
-                return;
-            }
-            bool stopped;
-            switch (ClockAuxSource("Sys"))
-            {
-                case 0: stopped = !PllSysEnabled; break;
-                case 1: stopped = !PllUsbEnabled; break;
-                case 2: stopped = !rosc.Enabled; break;
-                case 3: stopped = !XoscEnabled; break;
-                default: return; // GPIN inputs are not modelled
-            }
-            if (!stopped)
-            {
-                return;
-            }
-            SetClockSource("Sys", 0);
-            resused = true;
-            if (InterruptEnabled)
-            {
-                IRQ.Set(true);
             }
         }
 
