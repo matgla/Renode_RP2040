@@ -93,3 +93,110 @@ GPIO_HI_OUT And GPIO_HI_OE Keep Values And Change No Pin
 Reset Clears FIFO Spinlocks And Flags
     Prepare SIO
     Reset Clears Fifo Spinlocks And Flags
+
+B3 FIFO Holds Depth Words
+    Prepare SIO
+    Fifo Holds Depth Words
+
+B3 FIFO Overflow Drops Word And Sets WOF On Writer Only
+    Prepare SIO
+    Fifo Overflow Drops Word And Sets Wof On Writer Only
+
+B4 FIFO IRQ Drops After Draining
+    Prepare SIO
+    Fifo Irq Drops After Draining
+
+B4 FIFO IRQ Held By ROE And WOF
+    Prepare SIO
+    Fifo Irq Held By Roe And Wof
+
+B5 FIFO_ST Write From Receiver Keeps Writer WOF
+    Prepare SIO
+    Fifo Status Write From Receiver Keeps Writer Wof
+
+B6 FIFO_ST Write Zero Keeps Flags One Clears Them
+    Prepare SIO
+    Fifo Status Write Zero Keeps Flags One Clears Them
+
+B7 ROE Survives Successful Read
+    Prepare SIO
+    Roe Survives Successful Read
+
+B7 WOF Survives Successful Write
+    Prepare SIO
+    Wof Survives Successful Write
+
+B13 GPIO_OUT Reads Back Written Value And XOR Uses It
+    [Tags]    B13    robot:skip-on-failure
+    Prepare SIO
+    Gpio Out Reads Back Written Value And Xor Uses It
+
+B14 GPIO_OE Reads Back Without SIO Function
+    [Tags]    B14    robot:skip-on-failure
+    Prepare SIO
+    Oe Reads Back Without Sio Function
+
+B14 GPIO_OE_SET Does Not Change OEOVER
+    [Tags]    B14    robot:skip-on-failure
+    Prepare SIO
+    Oe Set Does Not Change Oeover
+
+B14 Rewriting GPIOx_CTRL Keeps GPIO_OE
+    [Tags]    B14    robot:skip-on-failure
+    Prepare SIO
+    Rewriting Ctrl Keeps Oe
+
+B15 Stored GPIO_OUT Applied When OE Enabled
+    [Tags]    B15    robot:skip-on-failure
+    Prepare SIO
+    Stored Out Applied When Oe Enabled
+
+B15 Selecting SIO Applies Stored GPIO_OUT And GPIO_OE
+    [Tags]    B15    robot:skip-on-failure
+    Prepare SIO
+    Selecting Sio Applies Stored Out And Oe
+
+B16 GPIO_OUT Does Not Drive Pin With OE Zero
+    [Tags]    B16    robot:skip-on-failure
+    Prepare SIO
+    Out Does Not Drive Pin With Oe Zero
+
+B16 GPIO_OUT Does Not Drive Pin Of Other Function
+    [Tags]    B16    robot:skip-on-failure
+    Prepare SIO
+    Out Does Not Drive Pin Of Other Function
+
+B19 GPIO_HI_IN Is Zero
+    [Tags]    B19    robot:skip-on-failure
+    Prepare SIO
+    Hi In Is Zero
+
+B20 GPIO_HI_OE Reserved Bits Masked
+    [Tags]    B20    robot:skip-on-failure
+    Prepare SIO
+    Hi Oe Reserved Bits Masked
+
+B20 GPIO_HI_OUT Write All Ones Reads Valid Bits
+    [Tags]    B20    robot:skip-on-failure
+    Prepare SIO
+    Hi Out Write All Ones Reads Valid Bits
+
+B21 PERI_NONSEC Per Core
+    [Tags]    B21    robot:skip-on-failure
+    Prepare SIO
+    Peri Nonsec Per Core
+
+B22 Doorbell Write Releases Spinlock Below
+    [Tags]    B22    robot:skip-on-failure
+    Prepare SIO
+    Doorbell Write Releases Spinlock Below
+
+B23 Alias Range Is Not Mapped
+    [Tags]    B23    robot:skip-on-failure
+    Prepare SIO
+    Alias Range Not Mapped
+
+B24 Byte Write Replicates To All Lanes
+    [Tags]    B24    robot:skip-on-failure
+    Prepare SIO
+    Byte Write Replicates To All Lanes

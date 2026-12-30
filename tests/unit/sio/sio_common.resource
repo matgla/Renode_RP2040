@@ -240,3 +240,247 @@ Cores Have Independent Dividers
     Write SIO As Core    1    ${DIV_UDIVISOR}    3
     SIO Register Should Be    1    ${DIV_QUOTIENT}    6
     SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure until fixed ---
+
+Fifo Holds Depth Words
+    Write Fifo Words    0    ${FIFO_DEPTH}    1
+    Fifo Status Should Be    0    0x0
+    Fifo Status Bits Should Be    1    0x1    0x1
+    Read Fifo Words    1    ${FIFO_DEPTH}    1
+
+Fifo Overflow Drops Word And Sets Wof On Writer Only
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    1
+    Fifo Status Bits Should Be    0    0x4    0x4
+    Fifo Status Bits Should Be    1    0x4    0x0
+    Read Fifo Words    1    ${FIFO_DEPTH}    1
+    ${value}=    Fifo Read    1
+    Should Be Equal As Integers    ${value}    0
+
+Roe Survives Successful Read
+    Fifo Read    1
+    Fifo Write    0    9
+    ${value}=    Fifo Read    1
+    Should Be Equal As Integers    ${value}    9
+    Fifo Status Bits Should Be    1    0x8    0x8
+
+Wof Survives Successful Write
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    1
+    Fifo Status Bits Should Be    0    0x4    0x4
+    Fifo Read    1
+    Fifo Write    0    0x99
+    Fifo Status Bits Should Be    0    0x4    0x4
+
+Fifo Status Write Zero Keeps Flags One Clears Them
+    Fifo Read    1
+    Write SIO As Core    1    ${FIFO_ST}    0
+    Fifo Status Bits Should Be    1    0x8    0x8
+    Write SIO As Core    1    ${FIFO_ST}    0x8
+    Fifo Status Bits Should Be    1    0x8    0x0
+    Reset SIO
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    1
+    Write SIO As Core    0    ${FIFO_ST}    0
+    Fifo Status Bits Should Be    0    0x4    0x4
+    Write SIO As Core    0    ${FIFO_ST}    0x4
+    Fifo Status Bits Should Be    0    0x4    0x0
+
+Fifo Irq Drops After Draining
+    Fifo Write    0    1
+    Fifo IRQ Should Be    ${Core1FifoIRQ}    True
+    Fifo Read    1
+    Fifo IRQ Should Be    ${Core1FifoIRQ}    False
+
+Fifo Irq Held By Roe And Wof
+    Fifo Read    1
+    Fifo IRQ Should Be    ${Core1FifoIRQ}    True
+    Write SIO As Core    1    ${FIFO_ST}    0x8
+    Fifo IRQ Should Be    ${Core1FifoIRQ}    False
+    Reset SIO
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    1
+    Fifo IRQ Should Be    ${Core0FifoIRQ}    True
+    Write SIO As Core    0    ${FIFO_ST}    0x4
+    Fifo IRQ Should Be    ${Core0FifoIRQ}    False
+
+Spinlock Second Read By Same Core Returns Zero
+    FOR    ${n}    IN    0    1    31
+        ${expected}=    Evaluate    1 << ${n}
+        Spinlock Should Be    0    ${n}    ${expected}
+        Spinlock Should Be    0    ${n}    0
+    END
+
+Spinlock Write From Other Core Releases
+    Spinlock Should Be    0    0    0x1
+    Write SIO As Core    1    0x100    1
+    # read back from the writing core, so a re-claim by the owner cannot mask it
+    Spinlock Should Be    1    0    0x1
+    Reset SIO
+    Spinlock Should Be    0    0    0x1
+    Write SIO As Core    0    0x100    1
+    Spinlock Should Be    0    0    0x1
+
+Spinlock Status Shows Locked And Does Not Lock
+    Spinlock Should Be    0    0    0x1
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0x1
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0x1
+    Spinlock Should Be    0    0    0x0
+
+Fifo Status Write From Receiver Keeps Writer Wof
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    1
+    Write SIO As Core    1    ${FIFO_ST}    0xff
+    Fifo Status Bits Should Be    0    0x4    0x4
+    Reset SIO
+    Write Fifo Words    0    ${count}    1
+    Write SIO As Core    0    ${FIFO_ST}    0xff
+    Fifo Status Bits Should Be    0    0x4    0x0
+
+Byte Write Replicates To All Lanes
+    Write SIO Byte As Core    0    ${OUT}    0xa5
+    SIO Register Should Be    0    ${OUT}    ${GPIO_OUT_BYTE_EXPECTED}
+
+Alias Range Not Mapped
+    Execute Command    sysbus WriteDoubleWord 0xd0002010 0x40 sysbus.cpu0
+    SIO Register Should Be    0    ${OUT}    0
+
+Gpio Out Reads Back Written Value And Xor Uses It
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    Write SIO As Core    0    ${OUT}    0
+    Execute Command    sysbus.gpio OnGPIO 5 true
+    SIO Register Should Be    0    ${OUT}    0
+    Write SIO As Core    0    ${OUT_XOR}    0x20
+    SIO Register Should Be    0    ${OUT}    0x20
+
+Oe Reads Back Without Sio Function
+    Write SIO As Core    0    ${OE}    0x30
+    SIO Register Should Be    0    ${OE}    0x30
+
+Oe Set Does Not Change Oeover
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE_SET}    0x20
+    Gpio Ctrl Should Be    ${GPIO_CTRL_5}    0x5
+
+Rewriting Ctrl Keeps Oe
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE_SET}    0x20
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    SIO Register Should Be    0    ${OE}    0x20
+
+Stored Out Applied When Oe Enabled
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE_CLR}    0x20
+    Write SIO As Core    0    ${OUT_SET}    0x20
+    Write SIO As Core    0    ${OE_SET}    0x20
+    Gpio In Bits Should Be    0x20    0x20
+
+Selecting Sio Applies Stored Out And Oe
+    Write SIO As Core    0    ${OE_SET}    0x20
+    Write SIO As Core    0    ${OUT_SET}    0x20
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    SIO Register Should Be    0    ${OE}    0x20
+    Gpio In Bits Should Be    0x20    0x20
+
+Out Does Not Drive Pin With Oe Zero
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OUT_SET}    0x20
+    Gpio In Bits Should Be    0x20    0x0
+
+Out Does Not Drive Pin Of Other Function
+    Select Pin Function    ${GPIO_CTRL_6}    4
+    Write SIO As Core    0    ${OUT_SET}    0x40
+    Gpio In Bits Should Be    0x40    0x0
+
+Hi Oe Width
+    Write SIO As Core    0    ${HI_OE}    0xffffffff
+    SIO Register Should Be    0    ${HI_OE}    0x3f
+
+Fifo Irq Reaches Both Cores
+    Fifo Write    0    5
+    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu0
+    ${text}=    Set Variable    ${value.strip()}
+    ${bit}=     Evaluate    (int("${text}", 0) >> 16) & 1
+    Should Be Equal As Integers    ${bit}    1
+    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu1
+    ${text}=    Set Variable    ${value.strip()}
+    ${bit}=     Evaluate    (int("${text}", 0) >> 16) & 1
+    Should Be Equal As Integers    ${bit}    1
+
+Every Operand Write Sets Dirty
+    Write SIO As Core    0    ${DIV_UDIVIDEND}    10
+    Write SIO As Core    0    ${DIV_UDIVISOR}    2
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+    Write SIO As Core    0    ${DIV_UDIVIDEND}    10
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+    Write SIO As Core    0    ${DIV_UDIVISOR}    2
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+    Write SIO As Core    0    ${DIV_SDIVIDEND}    10
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+    Write SIO As Core    0    ${DIV_SDIVISOR}    2
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    5
+    SIO Register Should Be    0    ${DIV_CSR}    0x1
+    Write SIO As Core    0    ${DIV_UDIVIDEND}    10
+    SIO Register Should Be    0    ${DIV_REMAINDER}    0
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+
+Operand Type Follows Last Write
+    Write SIO As Core    0    ${DIV_SDIVIDEND}    0xfffffff9
+    Write SIO As Core    0    ${DIV_UDIVISOR}    2
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    0x7ffffffc
+    Write SIO As Core    0    ${DIV_UDIVIDEND}    0xfffffff9
+    Write SIO As Core    0    ${DIV_SDIVISOR}    2
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    0xfffffffd
+
+Csr Ready After Loading Board
+    SIO Register Should Be    0    ${DIV_CSR}    0x1
+
+Quotient Write Sets Ready And Dirty
+    Write SIO As Core    0    ${DIV_QUOTIENT}    7
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+
+Divider Reset
+    Write SIO As Core    0    ${DIV_UDIVIDEND}    100
+    Write SIO As Core    0    ${DIV_UDIVISOR}    7
+    # CSR first: reading QUOTIENT clears DIRTY
+    SIO Register Should Be    0    ${DIV_CSR}    0x3
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    14
+    Reset SIO
+    SIO Register Should Be    0    ${DIV_CSR}    0x1
+    SIO Register Should Be    0    ${DIV_QUOTIENT}    0
+
+Hi In Is Zero
+    Write SIO As Core    0    ${HI_OUT}    0xffffffff
+    SIO Register Should Be    0    0x08    0
+
+Hi Oe Reserved Bits Masked
+    Write SIO As Core    0    ${HI_OE}    0x00ff0000
+    SIO Register Should Be    0    ${HI_OE}    0
+
+Hi Out Write All Ones Reads Valid Bits
+    Write SIO As Core    0    ${HI_OUT}    0xffffffff
+    SIO Register Should Be    0    ${HI_OUT}    0xff00ffff
+
+Peri Nonsec Per Core
+    Write SIO As Core    0    ${PERI_NONSEC}    0x23
+    SIO Register Should Be    1    ${PERI_NONSEC}    0
+    SIO Register Should Be    0    ${PERI_NONSEC}    0x23
+
+Doorbell Write Releases Spinlock Below
+    Spinlock Should Be    0    0    0x1
+    Write SIO As Core    0    0x180    1
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0
+    Reset SIO
+    Spinlock Should Be    0    5    0x20
+    Write SIO As Core    0    0x194    1
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0
+    Reset SIO
+    Spinlock Should Be    0    0    0x1
+    SIO Register Should Be    0    0x180    0
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0x1
