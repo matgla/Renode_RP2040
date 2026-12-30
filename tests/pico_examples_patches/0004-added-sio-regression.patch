@@ -1,0 +1,216 @@
+From 9dacb9977c0b85c572368ab453dee1a67d480328 Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Date: Wed, 30 Dec 2026 12:23:35 +0100
+Subject: [PATCH] added sio_regression example
+
+---
+ multicore/CMakeLists.txt                  |   1 +
+ multicore/sio_regression/CMakeLists.txt   |  14 ++
+ multicore/sio_regression/sio_regression.c | 162 ++++++++++++++++++++++
+ 3 files changed, 177 insertions(+)
+ create mode 100644 multicore/sio_regression/CMakeLists.txt
+ create mode 100644 multicore/sio_regression/sio_regression.c
+
+diff --git a/multicore/CMakeLists.txt b/multicore/CMakeLists.txt
+index 3364082..b530844 100644
+--- a/multicore/CMakeLists.txt
++++ b/multicore/CMakeLists.txt
+@@ -5,6 +5,7 @@ if (TARGET pico_multicore)
+     add_subdirectory_exclude_platforms(multicore_runner host)
+     add_subdirectory_exclude_platforms(multicore_runner_queue host)
+     add_subdirectory_exclude_platforms(multicore_doorbell host rp2040)
++    add_subdirectory_exclude_platforms(sio_regression host "rp2350.*")
+ else()
+     message("Skipping multicore examples as pico_multicore is unavailable on this platform")
+ endif()
+diff --git a/multicore/sio_regression/CMakeLists.txt b/multicore/sio_regression/CMakeLists.txt
+new file mode 100644
+index 0000000..b4fd727
+--- /dev/null
++++ b/multicore/sio_regression/CMakeLists.txt
+@@ -0,0 +1,14 @@
++add_executable(sio_regression
++        sio_regression.c
++        )
++
++target_link_libraries(sio_regression
++        pico_multicore
++        pico_stdlib
++        hardware_sync)
++
++# create map/bin/hex file etc.
++pico_add_extra_outputs(sio_regression)
++
++# add url via pico_set_program_url
++example_auto_set_url(sio_regression)
+diff --git a/multicore/sio_regression/sio_regression.c b/multicore/sio_regression/sio_regression.c
+new file mode 100644
+index 0000000..86546a5
+--- /dev/null
++++ b/multicore/sio_regression/sio_regression.c
+@@ -0,0 +1,162 @@
++/**
++ * Copyright (c) 2026 Mateusz Stadnik
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++// Regression checks for the RP2040 SIO, one line per check on UART.
++// Covers spinlocks (B1, B2), FIFO depth (B3), FIFO IRQ after draining (B4)
++// and the divider operand type / DIRTY handling (B10, B11).
++// The division checks fail until the divider is fixed.
++
++#include <stdio.h>
++#include "pico/stdlib.h"
++#include "pico/multicore.h"
++#include "hardware/irq.h"
++#include "hardware/sync.h"
++#include "hardware/structs/sio.h"
++
++#define LOCK_NUM 31
++#define TOKEN_SPINLOCK 1
++#define TOKEN_FIFO_DEPTH 2
++#define TOKEN_IRQ_READY 30
++#define TOKEN_DONE_SPINLOCK 10
++#define TOKEN_DONE_FIFO_DEPTH 20
++#define TOKEN_ACK_FIFO_DEPTH 21
++
++static volatile int irq_count = 0;
++static volatile uint32_t irq_rx_val = 0;
++
++static void print_check(const char *name, bool ok, const char *detail)
++{
++    printf("sio_regression %s: %s (%s)\n", name, ok ? "PASS" : "FAIL", detail);
++}
++
++static void core1_sio_irq(void)
++{
++    irq_count++;
++    while (multicore_fifo_rvalid())
++        irq_rx_val = multicore_fifo_pop_blocking();
++    multicore_fifo_clear_irq();
++}
++
++void core1_entry(void)
++{
++    spin_lock_t *lock = spin_lock_instance(LOCK_NUM);
++
++    // Spinlock phase: core 0 holds the lock, core 1 must not take it,
++    // then a write from core 1 releases it and core 1 takes it.
++    uint32_t token = multicore_fifo_pop_blocking();
++    if (token == TOKEN_SPINLOCK)
++    {
++        bool held = spin_try_lock_unsafe(lock);
++        char detail[64];
++        snprintf(detail, sizeof(detail), "got %d, expected 0", held);
++        print_check("spinlock held by core 0", !held, detail);
++
++        *lock = 0; // write from the other core releases the lock
++
++        bool taken = spin_try_lock_unsafe(lock);
++        snprintf(detail, sizeof(detail), "got %d, expected 1", taken);
++        print_check("spinlock other-core write releases", taken, detail);
++
++        spin_unlock_unsafe(lock);
++        multicore_fifo_push_blocking(TOKEN_DONE_SPINLOCK);
++    }
++
++    // FIFO depth phase: core 0 writes 8 words, all must arrive in order.
++    // Acknowledge first, so core 0 does not write before the token is popped.
++    token = multicore_fifo_pop_blocking();
++    if (token == TOKEN_FIFO_DEPTH)
++    {
++        multicore_fifo_push_blocking(TOKEN_ACK_FIFO_DEPTH);
++        bool ok = true;
++        for (uint32_t i = 1; i <= 8; ++i)
++        {
++            uint32_t value = 0;
++            if (!multicore_fifo_pop_timeout_us(200000, &value) || value != i)
++            {
++                ok = false;
++                break;
++            }
++        }
++        print_check("fifo depth 8", ok, ok ? "8 words in order" : "word missing or out of order");
++        multicore_fifo_push_blocking(TOKEN_DONE_FIFO_DEPTH);
++    }
++
++    // FIFO IRQ phase: handler must run once for one message.
++    irq_set_exclusive_handler(SIO_FIFO_IRQ_NUM(1), core1_sio_irq);
++    irq_set_enabled(SIO_FIFO_IRQ_NUM(1), true);
++    multicore_fifo_push_blocking(TOKEN_IRQ_READY);
++
++    while (1)
++        tight_loop_contents();
++}
++
++int main(void)
++{
++    stdio_init_all();
++    printf("Hello, sio_regression!\n");
++
++    multicore_launch_core1(core1_entry);
++
++    spin_lock_t *lock = spin_lock_instance(LOCK_NUM);
++    spin_unlock_unsafe(lock);
++
++    bool first = spin_try_lock_unsafe(lock);
++    bool second = spin_try_lock_unsafe(lock);
++    char detail[64];
++    snprintf(detail, sizeof(detail), "first %d, second %d, expected first 1 and second 0", first, second);
++    print_check("spinlock same-core second try", first && !second, detail);
++
++    multicore_fifo_push_blocking(TOKEN_SPINLOCK);
++    (void)multicore_fifo_pop_blocking();
++
++    bool reacquired = spin_try_lock_unsafe(lock);
++    snprintf(detail, sizeof(detail), "got %d, expected 1", reacquired);
++    print_check("spinlock reacquire after release", reacquired, detail);
++    spin_unlock_unsafe(lock);
++
++    multicore_fifo_push_blocking(TOKEN_FIFO_DEPTH);
++    (void)multicore_fifo_pop_blocking(); // TOKEN_ACK_FIFO_DEPTH
++    for (uint32_t i = 1; i <= 8; ++i)
++        sio_hw->fifo_wr = i;
++    (void)multicore_fifo_pop_blocking();
++    snprintf(detail, sizeof(detail), "fifo_st %u, WOF bit expected clear", sio_hw->fifo_st);
++    print_check("fifo no overflow on 8 words", (sio_hw->fifo_st & 0x4) == 0, detail);
++
++    (void)multicore_fifo_pop_blocking(); // TOKEN_IRQ_READY
++    irq_count = 0;
++    irq_rx_val = 0;
++    multicore_fifo_push_blocking(0x1234);
++    sleep_ms(20);
++    snprintf(detail, sizeof(detail), "count %d, rx %u, expected count 1 and rx 4660", irq_count, irq_rx_val);
++    print_check("fifo irq once per message", irq_count == 1 && irq_rx_val == 0x1234, detail);
++
++    // Mixed operand types: the type follows the last write of each operand.
++    sio_hw->div_sdividend = 0xfffffff9; // -7 signed
++    sio_hw->div_udivisor = 2;          // unsigned divisor
++    uint32_t quotient = sio_hw->div_quotient;
++    snprintf(detail, sizeof(detail), "got %u, expected %u", quotient, 0x7ffffffcu);
++    print_check("division signed dividend unsigned divisor", quotient == 0x7ffffffcu, detail);
++
++    sio_hw->div_udividend = 0xfffffff9; // 4294967289 unsigned
++    sio_hw->div_sdivisor = 2;           // signed divisor
++    quotient = sio_hw->div_quotient;
++    snprintf(detail, sizeof(detail), "got %u, expected %u", quotient, 0xfffffffd);
++    print_check("division unsigned dividend signed divisor", quotient == 0xfffffffd, detail);
++
++    // Every operand write sets DIRTY, reading QUOTIENT clears it.
++    sio_hw->div_udividend = 10;
++    sio_hw->div_udivisor = 2;
++    (void)sio_hw->div_quotient;
++    sio_hw->div_sdivisor = 2;
++    uint32_t csr = sio_hw->div_csr;
++    snprintf(detail, sizeof(detail), "csr %u, expected 3", csr);
++    print_check("division sdivisor sets dirty", csr == 0x3, detail);
++
++    printf("sio_regression done\n");
++
++    while (1)
++        tight_loop_contents();
++}
+-- 
+2.56.1
+
