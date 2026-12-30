@@ -1,4 +1,4 @@
-name: Renode RP2040 - Build Pico Examples
+name: Integration Tests
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
 
 jobs:
   build_pico_examples:
-    name: "Renode Build Pico Examples"
+    name: "Build pico-examples (RP2040 + RP2350)"
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
@@ -44,7 +44,7 @@ jobs:
           wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
           mkdir -p renode
           tar -xzf renode-1.17.1.linux-portable.tar.gz -C renode --strip-components=1
-      - name: Build RP2040 peripherals DLL
+      - name: Build peripherals DLL
         shell: bash
         run: |
           dotnet build ./emulation/Peripherals.csproj -c Release /p:RenodePath="$PWD/renode"
@@ -80,25 +80,25 @@ jobs:
           path: emulation/bin/Release/Peripherals.dll
 
   run_linux_tests:
-    name: Renode Linux Tests
+    name: Linux
     needs: [build_pico_examples]
-    uses: ./.github/workflows/rp2040_renode_linux_tests.yml
+    uses: ./.github/workflows/integration_tests_linux.yml
 
-  run_osx_tests:
-    name: Run OSX Tests
+  run_macos_tests:
+    name: macOS
     needs: [build_pico_examples]
-    uses: ./.github/workflows/rp2040_renode_osx_tests.yml
+    uses: ./.github/workflows/integration_tests_macos.yml
 
   run_windows_tests:
-    name: Run Windows Tests
+    name: Windows
     needs: [build_pico_examples]
-    uses: ./.github/workflows/rp2040_renode_windows_tests.yml
+    uses: ./.github/workflows/integration_tests_windows.yml
 
   delete_artifacts:
-    name: Post removal of artifacts
+    name: Clean up artifacts
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    needs: [run_linux_tests, run_osx_tests, run_windows_tests]
+    needs: [run_linux_tests, run_macos_tests, run_windows_tests]
     steps:
       - uses: GeekyEggo/delete-artifact@v5.1.0
         with:
