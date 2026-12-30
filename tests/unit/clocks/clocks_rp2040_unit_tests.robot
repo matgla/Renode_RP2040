@@ -286,7 +286,7 @@ Gpout Toggles Pin
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 C1 Peri Auxsrc 3 Is ROSC And 4 Is XOSC
-    [Tags]    robot:skip-on-failure    C1
+    [Tags]    C1
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x860
@@ -295,7 +295,7 @@ C1 Peri Auxsrc 3 Is ROSC And 4 Is XOSC
     Clock Frequency Should Be    PeripheralClockFrequency    ${XOSC_HZ}
 
 C2 Adc Uses Its Own Source Not Rtc
-    [Tags]    robot:skip-on-failure    C2
+    [Tags]    C2
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0x840
@@ -303,7 +303,7 @@ C2 Adc Uses Its Own Source Not Rtc
     Clock Frequency Should Be    AdcClockFrequency    ${XOSC_HZ}
 
 C3 Enable Zero Stops The Clock
-    [Tags]    robot:skip-on-failure    C3
+    [Tags]    C3
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x60
@@ -316,7 +316,7 @@ C3 Enable Zero Stops The Clock
     Clock Frequency Should Be    RtcClockFrequency    0
 
 C3 Kill Stops The Clock
-    [Tags]    robot:skip-on-failure    C3
+    [Tags]    C3
     Prepare Clocks
     Enable XOSC
     # ENABLE stays set, only KILL can stop the clock
@@ -330,14 +330,14 @@ C3 Kill Stops The Clock
     Clock Frequency Should Be    RtcClockFrequency    0
 
 C4 Peri Follows Pll Usb Change
-    [Tags]    robot:skip-on-failure    C4
+    [Tags]    C4
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x840
     Set Pll 48MHz    ${PLLUSB_BASE}
     Clock Frequency Should Be    PeripheralClockFrequency    48000000
 
 C5 Reset Clears Src And Auxsrc
-    [Tags]    robot:skip-on-failure    C5
+    [Tags]    C5
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x60
@@ -346,7 +346,7 @@ C5 Reset Clears Src And Auxsrc
     Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0
 
 C6 Ctrl Write Selects New Auxsrc At Once
-    [Tags]    robot:skip-on-failure    C6
+    [Tags]    C6
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
@@ -354,7 +354,7 @@ C6 Ctrl Write Selects New Auxsrc At Once
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
 
 C7 Resus Keeps Sys Ctrl
-    [Tags]    robot:skip-on-failure    C7
+    [Tags]    C7
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
@@ -378,14 +378,14 @@ C9 Frce Does Not Raise Irq Without Inte And Ints Ignores Inte
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
 
 C10 Irq Drops When Intf Cleared
-    [Tags]    robot:skip-on-failure    C10
+    [Tags]    C10
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTF}    1
     Write Register    ${CLOCKS_BASE}    ${INTF}    0
     Clocks IRQ Should Be    False
 
 C11 Fc0 Compares Khz And Reset Status Is Zero
-    [Tags]    robot:skip-on-failure    C11
+    [Tags]    C11
     Prepare Clocks
     Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0
     Enable XOSC
@@ -395,7 +395,7 @@ C11 Fc0 Compares Khz And Reset Status Is Zero
     Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0x11
 
 C12 Wake And Sleep En Are Writable
-    [Tags]    robot:skip-on-failure    C12
+    [Tags]    C12
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${WAKE_EN0}    0
     Register Should Be    ${CLOCKS_BASE}    ${WAKE_EN0}    0
@@ -407,7 +407,7 @@ C12 Wake And Sleep En Are Writable
     Register Should Be    ${CLOCKS_BASE}    ${SLEEP_EN1}    0
 
 C13 Reset Values Of Resus And Fc0
-    [Tags]    robot:skip-on-failure    C13
+    [Tags]    C13
     Prepare Clocks
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xff
     Register Should Be    ${CLOCKS_BASE}    ${FC0_DELAY}    1
@@ -430,7 +430,7 @@ C14 Gpout Enable Zero Stops Output
     Pin Change Count Is    0
 
 C15 Gpout Fractional Divider Changes Frequency
-    [Tags]    robot:skip-on-failure    C15
+    [Tags]    C15
     Prepare Clocks
     Enable XOSC
     Select Pin Function    21    8
@@ -487,7 +487,7 @@ C25 Pll Bypass Gives XOSC
     Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
 
 C27 Pll Prim Change Reaches Sys
-    [Tags]    robot:skip-on-failure    C27
+    [Tags]    C27
     Prepare Clocks
     Set Pll 125MHz    ${PLL_BASE}
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01

@@ -235,7 +235,7 @@ C19 Reserved Bits Of Ctrl And Div Read Zero
     Register Should Be    ${CLOCKS_BASE}    ${PERI_CTRL}    0x10000ce0
 
 C19 Ref Ctrl Has No Enabled Bit
-    [Tags]    robot:skip-on-failure    C19
+    [Tags]    C19
     Prepare Clocks
     Register Should Be    ${CLOCKS_BASE}    ${REF_CTRL}    0
 
@@ -245,14 +245,14 @@ C20 Sys Ctrl Resets To 0x41
     Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41
 
 C21 Kill Stops The Clock
-    [Tags]    robot:skip-on-failure    C21
+    [Tags]    C21
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0xc80
     Clock Frequency Should Be    PeripheralClockFrequency    0
 
 C22 Fc0 Compares Min And Max
-    [Tags]    robot:skip-on-failure    C22
+    [Tags]    C22
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    1
@@ -261,7 +261,7 @@ C22 Fc0 Compares Min And Max
     Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0x01010010
 
 C22 Fc0 Result Keeps Fraction
-    [Tags]    robot:skip-on-failure    C22
+    [Tags]    C22
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2

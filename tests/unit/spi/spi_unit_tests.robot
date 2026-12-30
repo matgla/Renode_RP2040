@@ -21,6 +21,8 @@ ${SSPICR}       0x20
 
 Configure SPI0 Loopback 8 Bit
     Execute Command    include @${CURDIR}/spi_unit_tests.resc
+    # clk_peri from clk_sys, ENABLE (0x40008048)
+    Execute Command    sysbus WriteDoubleWord 0x40008048 0x800
     Execute Command    sysbus.spi0 WriteDoubleWord ${SSPCPSR} 0x2
     # DSS=7 (8-bit frames), SCR=0
     Execute Command    sysbus.spi0 WriteDoubleWord ${SSPCR0} 0x7
