@@ -122,9 +122,16 @@ clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
 clocks:
     IRQ -> nvic0@30 | nvic1@30
 
+ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
+    address: 0x40108000;
+    clocks: clocks
+}
+
 timer0: Timers.RP2040Timer @ sysbus 0x400b0000 {
     address: 0x400b0000;
-    interruptRegistersOffset: 0x3c
+    interruptRegistersOffset: 0x3c;
+    ticks: ticks;
+    tickGenerator: 2
 }
 
 timer0:
@@ -135,7 +142,9 @@ timer0:
 
 timer1: Timers.RP2040Timer @ sysbus 0x400b8000 {
     address: 0x400b8000;
-    interruptRegistersOffset: 0x3c
+    interruptRegistersOffset: 0x3c;
+    ticks: ticks;
+    tickGenerator: 3
 }
 
 timer1:
@@ -155,11 +164,6 @@ uart1: UART.RP2040Uart @ sysbus 0x40078000
 
 uart1:
     IRQ -> nvic0@34
-
-ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
-    address: 0x40108000;
-    clocks: clocks
-}
 
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;

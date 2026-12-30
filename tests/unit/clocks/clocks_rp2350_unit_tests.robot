@@ -12,6 +12,8 @@ ${PLL_BASE}          0x40050000
 ${PLLUSB_BASE}       0x40058000
 ${WATCHDOG_BASE}     0x400d8000
 ${ROSC_BASE}         0x400e8000
+${TIMER0_BASE}       0x400b0000
+${TICKS_BASE}        0x40108000
 ${GPIO_BASE}         0x40028000
 ${CLOCKS_IRQ}        30
 ${XOSC_HZ}           12000000
@@ -275,6 +277,31 @@ Gpout Every Aux Source
     Gpout Frequency Should Be    0    ${XOSC_HZ}
     Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x9a0
     Gpout Frequency Should Be    0    ${XOSC_HZ}
+
+Timer Stands Still Without Tick
+    Prepare Clocks
+    ${before}=    Read Register    ${TIMER0_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER0_BASE}    0x28
+    Should Be Equal As Integers    ${before}    ${after}
+
+Timer Follows Ticks Timer0 Cycles
+    Prepare Clocks
+    # clk_ref from XOSC, TICKS Timer0: ENABLE, CYCLES = 12, so 1 MHz
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${TICKS_BASE}    0x18    1
+    Write Register    ${TICKS_BASE}    0x1c    12
+    ${before}=    Read Register    ${TIMER0_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER0_BASE}    0x28
+    Should Be True    800 < int("${after}", 0) - int("${before}", 0) < 1200
+    # CYCLES = 24: half the rate
+    Write Register    ${TICKS_BASE}    0x1c    24
+    ${before}=    Read Register    ${TIMER0_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER0_BASE}    0x28
+    Should Be True    300 < int("${after}", 0) - int("${before}", 0) < 700
 
 Watchdog Stands Still Without Tick
     Prepare Clocks

@@ -58,6 +58,31 @@ namespace Antmicro.Renode.Peripherals.Timers
             enabled = false;
             // TICKS of RP2350 generates nothing after reset, it reports the frequency when enabled
             tickStopped = ticks != null;
+            NotifyTick();
+        }
+
+        // Tick output for the system timer (RP2040): clk_ref / CYCLES while
+        // the tick generator is enabled, 0 otherwise. One tick per count;
+        // the RP2040-E1 doubling applies only to the watchdog counter.
+        public ulong TickFrequency => ticks == null && tickEnable.Value && cycles.Value != 0
+            ? clocks.ReferenceClockFrequency / cycles.Value : 0;
+
+        public void OnTickChange(Action<ulong> action)
+        {
+            tickSubscribers.Add(action);
+        }
+
+        private void NotifyTick()
+        {
+            if (ticks != null)
+            {
+                return;
+            }
+            var frequency = TickFrequency;
+            foreach (var subscriber in tickSubscribers)
+            {
+                subscriber(frequency);
+            }
         }
 
         private void UpdateTickFrequency(ulong frequency)
@@ -78,6 +103,7 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void UpdateTimerFrequency(long frequency)
         {
+            NotifyTick();
             if (cycles.Value == 0)
             {
                 this.Log(LogLevel.Debug, "Watchdog disabled due to lack of cycles configuration");
@@ -164,7 +190,8 @@ namespace Antmicro.Renode.Peripherals.Timers
                 .WithFlag(9, out tickEnable, name: "ENABLE")
                 .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => timer.Enabled, name: "RUNNING")
                 .WithValueField(11, 9, FieldMode.Read, valueProviderCallback: _ => 0, name: "COUNT")
-                .WithReservedBits(20, 12);
+                .WithReservedBits(20, 12)
+                .WithWriteCallback((_, __) => NotifyTick());
 
         }
 
@@ -222,6 +249,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private LimitTimer timer;
+        private readonly System.Collections.Generic.List<Action<ulong>> tickSubscribers = new System.Collections.Generic.List<Action<ulong>>();
         private IRPClocks clocks;
         private readonly RP2350Ticks ticks;
         private bool tickStopped;

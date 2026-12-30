@@ -12,6 +12,7 @@ ${PLL_BASE}          0x40028000
 ${PLLUSB_BASE}       0x4002c000
 ${ROSC_BASE}         0x40060000
 ${ADC_BASE}          0x4004c000
+${TIMER_BASE}        0x40054000
 ${WATCHDOG_BASE}     0x40058000
 ${GPIO_BASE}         0x40014000
 ${CLOCKS_IRQ}        17
@@ -895,6 +896,33 @@ C46 Fc0 Status Is Zero Without Measurement
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    1000
     Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0
+
+Timer Stands Still Without Tick
+    Prepare Clocks
+    # clk_ref from XOSC, tick generator of the watchdog disabled
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    ${before}=    Read Register    ${TIMER_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER_BASE}    0x28
+    Should Be Equal As Integers    ${before}    ${after}
+
+Timer Follows Watchdog Tick Cycles
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    # tick: ENABLE, CYCLES = 12, so 12 MHz / 12 = 1 MHz
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    ${before}=    Read Register    ${TIMER_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER_BASE}    0x28
+    Should Be True    800 < int("${after}", 0) - int("${before}", 0) < 1200
+    # CYCLES = 24: half the rate
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x218
+    ${before}=    Read Register    ${TIMER_BASE}    0x28
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Read Register    ${TIMER_BASE}    0x28
+    Should Be True    300 < int("${after}", 0) - int("${before}", 0) < 700
 
 Resus By Stopped Pll Until Source Is Changed
     Prepare Clocks
