@@ -10,7 +10,9 @@ ${WATCHDOG_BASE}     0x40058000
 ${PSM_BASE}          0x40010000
 ${PROC1}             16
 ${VECTOR_CODE}       0x10100000
-${HELLO_SERIAL_ELF}  ${CURDIR}/../../pico-examples/build/hello_world/serial/hello_serial.elf
+${HELLO_SERIAL}      ${CURDIR}/../../pico-examples/build/hello_world/serial/hello_serial
+# Wait loop of the USB boot code
+${USB_BOOT_PC}       0x2140
 
 *** Keywords ***
 Prepare Boot
@@ -27,7 +29,7 @@ Hold Csn Low
 
 Flash Boot Through Bootrom
     Prepare Boot
-    Execute Command    sysbus LoadELF @${HELLO_SERIAL_ELF}
+    Execute Command    sysbus LoadELF @${HELLO_SERIAL}.elf
     Execute Command    cpu0 VectorTableOffset 0x0
     Execute Command    cpu1 VectorTableOffset 0x0
     Execute Command    emulation RunFor "0.02"
@@ -37,7 +39,13 @@ Csn Held Low Reaches Usb Code
     Prepare Boot
     Hold Csn Low
     Execute Command    emulation RunFor "0.01"
-    Pc Should Be      cpu0    0x2140
+    Pc Should Be      cpu0    ${USB_BOOT_PC}
+
+Blank Flash Reaches Usb Code
+    # The bootrom tries to read boot2 for about 0.5 s before it gives up
+    Prepare Boot
+    Execute Command    emulation RunFor "0.7"
+    Pc Should Be      cpu0    ${USB_BOOT_PC}
 
 Vector Boot To Flash
     Prepare Boot
@@ -90,6 +98,7 @@ Core 1 Waits In The Bootrom
     Execute Command    cpu0 IsHalted true
     Execute Command    emulation RunFor "0.001"
     Pc Should Be      cpu1    0x182
+    Core 0 Should Have Received Zero
 
 Vector With Wrong Magic Is Ignored
     Prepare Boot
@@ -102,19 +111,19 @@ Vector With Wrong Magic Is Ignored
 Vector With Wrong Xor Is Ignored
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
-    Write Watchdog Vector With Xor    ${VECTOR_CODE}    0x12345678
+    Write Watchdog Vector    ${VECTOR_CODE}    xor=0x12345678
     Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
     Pc Should Not Be In Flash    cpu0
 
 Damaged Boot2 Does Not Boot
     Prepare Boot
-    Execute Command    sysbus LoadELF @${HELLO_SERIAL_ELF}
+    Execute Command    sysbus LoadELF @${HELLO_SERIAL}.elf
     Execute Command    sysbus WriteByte 0x10000000 0xff
     Execute Command    cpu0 VectorTableOffset 0x0
     Execute Command    cpu1 VectorTableOffset 0x0
-    Execute Command    emulation RunFor "0.02"
-    Pc Should Not Be In Flash    cpu0
+    Execute Command    emulation RunFor "0.7"
+    Pc Should Be      cpu0    ${USB_BOOT_PC}
 
 Psm Reset Values
     Prepare Boot
@@ -168,6 +177,7 @@ BT14 Psm Reset Of Core 1
     Set Core 1 Loop In Sram
     Reset Core 1 By Psm
     Pc Should Be In Bootrom    cpu1
+    Core 0 Should Have Received Zero
 
 BT15 Psm Done After Reset
     [Tags]    BT15    robot:skip-on-failure

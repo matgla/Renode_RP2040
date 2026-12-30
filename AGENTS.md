@@ -176,6 +176,7 @@ The project includes both C# unit tests and Renode-based unit tests with cross-p
 **Requirements:**
 - .NET 6.0+ SDK (for C# unit tests, tested on .NET 10)
 - Renode 1.17.1 (for Python unit tests)
+- pico-examples built for both chips (for `tests/unit/boot`): `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`
 
 **Quick start (all platforms):**
 ```bash

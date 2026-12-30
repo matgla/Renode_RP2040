@@ -2,7 +2,7 @@
 
 # Shared helpers for the boot suites. The chip-specific .robot file defines
 # ${WATCHDOG_BASE}, ${PSM_BASE} and ${PROC1} (the FRCE_OFF bit of core 1),
-# and ${HELLO_SERIAL_ELF}. Unlike in other suites the cores run here.
+# and ${HELLO_SERIAL}, the path of the example without its extension. Unlike in other suites the cores run here.
 
 Get Number
     [Arguments]        ${command}
@@ -52,16 +52,9 @@ Start Core From Bootrom
 Write Watchdog Vector
     # scratch 4: magic, scratch 5: (handler | 1) ^ 0x4ff83f2d,
     # scratch 6: SP, scratch 7: handler
-    [Arguments]        ${address}    ${magic}=0xb007c0d3
+    [Arguments]        ${address}    ${magic}=0xb007c0d3    ${xor}=${{ (${address} | 1) ^ 0x4ff83f2d }}
     Write Register     ${WATCHDOG_BASE}    0x1c    ${magic}
-    Write Register     ${WATCHDOG_BASE}    0x20    ${{ (${address} | 1) ^ 0x4ff83f2d }}
-    Write Register     ${WATCHDOG_BASE}    0x24    0x20040000
-    Write Register     ${WATCHDOG_BASE}    0x28    ${{ ${address} | 1 }}
-
-Write Watchdog Vector With Xor
-    [Arguments]        ${address}    ${xor_value}
-    Write Register     ${WATCHDOG_BASE}    0x1c    0xb007c0d3
-    Write Register     ${WATCHDOG_BASE}    0x20    ${xor_value}
+    Write Register     ${WATCHDOG_BASE}    0x20    ${xor}
     Write Register     ${WATCHDOG_BASE}    0x24    0x20040000
     Write Register     ${WATCHDOG_BASE}    0x28    ${{ ${address} | 1 }}
 
@@ -74,6 +67,13 @@ Bootrom Should Start Watchdog Vector
     Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
     Pc Should Be      cpu0    ${address}
+
+Core 0 Should Have Received Zero
+    # Core 1 sends 0 when it enters its wait loop in the bootrom, multicore_reset_core1 waits for it
+    ${status}=         Get Number    sysbus ReadDoubleWord 0xd0000050 sysbus.cpu0
+    Should Be True     ${status} & 1    FIFO of core 0 is empty
+    ${value}=          Get Number    sysbus ReadDoubleWord 0xd0000058 sysbus.cpu0
+    Should Be Equal As Integers    ${value}    0
 
 Set Core 1 Loop In Sram
     # vector table at 0x20010000: SP, then the loop at 0x20010010 (b .)

@@ -10,7 +10,7 @@ ${WATCHDOG_BASE}     0x400d8000
 ${PSM_BASE}          0x40018000
 ${PROC1}             24
 ${VECTOR_CODE}       0x10100000
-${HELLO_SERIAL_ELF}  ${CURDIR}/../../pico-examples/build_pico2/hello_world/serial/hello_serial.elf
+${HELLO_SERIAL}      ${CURDIR}/../../pico-examples/build_pico2/hello_world/serial/hello_serial
 
 *** Keywords ***
 Prepare Boot
@@ -59,6 +59,7 @@ Core 1 Should Wait In The Bootrom For A Launch
     Execute Command    cpu0 IsHalted true
     Execute Command    emulation RunFor "0.001"
     Core 1 Should Wait In The Bootrom
+    Core 0 Should Have Received Zero
 
 Core 1 Should Wait In The Bootrom After Machine Reset
     Prepare Boot
@@ -83,6 +84,15 @@ Bootrom Should Start A Watchdog Vector
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
     Bootrom Should Start Watchdog Vector    ${VECTOR_CODE}
 
+Watchdog Vector Boot Clears Scratch 4
+    Prepare Boot
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Watchdog Vector    ${VECTOR_CODE}
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    ${VECTOR_CODE}
+    Register Should Be    ${WATCHDOG_BASE}    0x1c    0
+
 Vector With Wrong Magic Is Ignored
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
@@ -94,7 +104,7 @@ Vector With Wrong Magic Is Ignored
 Vector With Wrong Xor Is Ignored
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
-    Write Watchdog Vector With Xor    ${VECTOR_CODE}    0x12345678
+    Write Watchdog Vector    ${VECTOR_CODE}    xor=0x12345678
     Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
     Pc Should Not Be In Flash    cpu0
@@ -131,7 +141,10 @@ BT3 Machine Reset After Watchdog Reboot Clears Reason And Scratch
 
 BT5 Core 0 From Address 0 Boots Flash
     [Tags]    BT5    robot:skip-on-failure
+    # The .bin file, because LoadELF damages the image (BT9)
     Prepare Boot
+    Execute Command    sysbus LoadBinary @${HELLO_SERIAL}.bin 0x10000000
+    Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
     Pc Should Be In Flash    cpu0
 
@@ -160,21 +173,26 @@ BT8 Bootram Aliases
 BT9 Loadelf Keeps Flash End
     [Tags]    BT9    robot:skip-on-failure
     Prepare Boot
-    Execute Command    sysbus LoadELF @${HELLO_SERIAL_ELF}
-    # .flash_end (IMAGE_DEF) at 0x10001e1c in the current build; the .bss
+    Execute Command    sysbus LoadELF @${HELLO_SERIAL}.elf
+    # .flash_end, the last IMAGE_DEF, is the last 20 bytes of the .bin file. The .bss
     # segment has the same physical address and file size 0
-    Register Should Be    0x10000000    0x01e1c    0xffffded3
+    ${image}=          Evaluate    open($HELLO_SERIAL + ".bin", "rb").read()
+    ${offset}=         Evaluate    hex(len($image) - 20)
+    ${expected}=       Evaluate    int.from_bytes($image[-20:-16], "little")
+    Should Be Equal As Integers    ${expected}    0xffffded3
+    Register Should Be    0x10000000    ${offset}    ${expected}
 
-BT11 Watchdog Vector Clears Scratch 4 From Flash Start
+BT11 Watchdog Vector Is Used With The Test Scripts
+    # prepare_rp2350.resc starts core 0 from flash, so a reboot skips the bootrom
     [Tags]    BT11    robot:skip-on-failure
-    Prepare Boot
-    Execute Command    sysbus.cpu0 InitVectorTableOffset 0x10000000
-    Execute Command    sysbus.cpu0 VectorTableOffset 0x10000000
+    Execute Command    $global.TEST_FILE=@${HELLO_SERIAL}.elf
+    Execute Command    include @${CURDIR}/../../prepare_rp2350.resc
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
     Write Watchdog Vector    ${VECTOR_CODE}
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.005"
     Register Should Be    ${WATCHDOG_BASE}    0x1c    0
+    Pc Should Be      cpu0    ${VECTOR_CODE}
 
 BT14 Psm Reset Of Core 1
     [Tags]    BT14    robot:skip-on-failure
@@ -182,3 +200,4 @@ BT14 Psm Reset Of Core 1
     Set Core 1 Loop In Sram
     Reset Core 1 By Psm
     Pc Should Be In Bootrom    cpu1
+    Core 0 Should Have Received Zero

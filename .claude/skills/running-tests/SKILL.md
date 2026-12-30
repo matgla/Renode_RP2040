@@ -40,6 +40,8 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 - The scripts in `scripts/` share one lock (`repo_lock.py`): a second one waits and prints what it
   waits for. Do not start them in parallel to save time. A direct `renode-test` or `dotnet build`
   does not take the lock.
+- `tests/unit/boot` loads `hello_serial` of both chips. In a fresh clone build it first:
+  `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`.
 - All Robot unit tests together have a 120 s limit, set in `run_unit_tests.py`.
 
 ## 4. Read the result
