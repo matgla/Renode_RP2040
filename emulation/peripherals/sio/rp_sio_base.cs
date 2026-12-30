@@ -27,6 +27,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             fifoStatus = new[] { new FifoStatus(), new FifoStatus() };
             spinlocks = new bool[NumberOfSpinlocks];
             fifoIrq = new[] { new GPIO(), new GPIO() };
+            for (var i = 0; i < validBitsByRegister.Length; ++i)
+            {
+                validBitsByRegister[i] = 0xffffffff;
+            }
         }
 
         public override void Reset()
@@ -71,8 +75,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // One OUT/OE block: Put, Set, Clear and Xor, stride bytes apart.
-        protected void DefineGpioRegisterBlock(long first, int stride, GpioRegister register, string name)
+        // validBits masks writes to the block, applied in WriteGpio.
+        protected void DefineGpioRegisterBlock(long first, int stride, GpioRegister register, string name, uint validBits)
         {
+            validBitsByRegister[(int)register] = validBits;
             var operations = new[] { GpioOperation.Put, GpioOperation.Set, GpioOperation.Clear, GpioOperation.Xor };
             var isHi = register == GpioRegister.OutHi || register == GpioRegister.OeHi;
             for (var i = 0; i < operations.Length; ++i)
@@ -117,6 +123,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void WriteGpio(GpioRegister register, GpioOperation operation, uint value)
         {
+            value &= validBitsByRegister[(int)register];
             switch (register)
             {
                 case GpioRegister.OutLo:
@@ -158,23 +165,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // HI GPIO bank: RP2350 keeps values without pins, RP2040 drives the QSPI bank.
-        protected virtual uint ReadGpioHiOut()
-        {
-            return 0;
-        }
-
-        protected virtual uint ReadGpioHiOe()
-        {
-            return 0;
-        }
-
-        protected virtual void WriteGpioHiOut(GpioOperation operation, uint value)
-        {
-        }
-
-        protected virtual void WriteGpioHiOe(GpioOperation operation, uint value)
-        {
-        }
+        protected abstract uint ReadGpioHiOut();
+        protected abstract uint ReadGpioHiOe();
+        protected abstract void WriteGpioHiOut(GpioOperation operation, uint value);
+        protected abstract void WriteGpioHiOe(GpioOperation operation, uint value);
 
         private void DefineFifoRegisters()
         {
@@ -320,6 +314,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected readonly FifoStatus[] fifoStatus;
         protected readonly bool[] spinlocks;
         protected readonly GPIO[] fifoIrq;
+        private readonly uint[] validBitsByRegister = new uint[(int)GpioRegister.InHi + 1];
         protected readonly object sync = new object();
 
         public enum GpioRegister

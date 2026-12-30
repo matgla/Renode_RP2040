@@ -26,10 +26,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             this.gpioQspi = gpioQspi;
             DefineCommonRegisters();
-            DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 4, GpioRegister.OutLo, "OUT");
-            DefineGpioRegisterBlock((long)Registers.GPIO_OE, 4, GpioRegister.OeLo, "OE");
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 4, GpioRegister.OutHi, "OUT");
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 4, GpioRegister.OeHi, "OE");
+            DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 4, GpioRegister.OutLo, "OUT", 0x3fffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_OE, 4, GpioRegister.OeLo, "OE", 0x3fffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 4, GpioRegister.OutHi, "OUT", 0x3f);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 4, GpioRegister.OeHi, "OE", 0x3f);
             DefineDividerRegisters();
             Reset();
         }
@@ -45,17 +45,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // HI GPIO bank: the 6 QSPI pins, 6 bits wide
         protected override uint ReadGpioHiOut()
         {
-            return gpioQspi.GetGpioStateBitmap() & 0x3f;
+            return gpioQspi.GetGpioStateBitmap();
         }
 
         protected override uint ReadGpioHiOe()
         {
-            return gpioQspi.GetOutputEnableBitmap() & 0x3f;
+            return gpioQspi.GetOutputEnableBitmap();
         }
 
         protected override void WriteGpioHiOut(GpioOperation operation, uint value)
         {
-            value &= 0x3f;
             switch (operation)
             {
                 case GpioOperation.Put: gpioQspi.SetGpioBitmap(value, RpGpioFunction.SIO); break;
@@ -67,7 +66,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override void WriteGpioHiOe(GpioOperation operation, uint value)
         {
-            value &= 0x3f;
             switch (operation)
             {
                 case GpioOperation.Put: gpioQspi.SetOutputEnableBitmap(value, RpGpioFunction.SIO); break;

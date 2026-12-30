@@ -23,10 +23,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             doorbells = new uint[NumberOfCores];
             DoorbellIRQ = new[] { new GPIO(), new GPIO() };
             DefineCommonRegisters();
-            DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 8, GpioRegister.OutLo, "OUT");
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 8, GpioRegister.OutHi, "OUT");
-            DefineGpioRegisterBlock((long)Registers.GPIO_OE, 8, GpioRegister.OeLo, "OE");
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 8, GpioRegister.OeHi, "OE");
+            DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 8, GpioRegister.OutLo, "OUT", 0xffffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 8, GpioRegister.OutHi, "OUT", 0xffffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_OE, 8, GpioRegister.OeLo, "OE", 0xffffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 8, GpioRegister.OeHi, "OE", 0xffffffff);
             DefineDoorbellRegisters();
 
             Registers.PERI_NONSEC.Define(this)
