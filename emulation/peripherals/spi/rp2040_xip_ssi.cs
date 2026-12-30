@@ -162,17 +162,20 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     public override void Reset()
     {
-      receiveBuffer.Clear();
-      transmitBuffer.Clear();
-      DmaTransmitDreq.Unset();
-      DmaStreamDreq.Unset();
       dreqThread.Stop();
       clockingThread.Stop();
+      DmaTransmitDreq.Unset();
+      DmaStreamDreq.Unset();
       rxDmaEnabled = false;
       txDmaEnabled = false;
 
       bytesToTransfer = 0;
-      ssiEnabled = false;
+      lock (transferLock)
+      {
+        receiveBuffer.Clear();
+        transmitBuffer.Clear();
+        ssiEnabled = false;
+      }
       commandBytesTransferred = 0;
 
       slaveEnabled.Value = false;
@@ -202,7 +205,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private ulong PeripheralDataRead()
     {
-      lock (receiveBuffer)
+      lock (transferLock)
       {
         if (receiveBuffer.TryDequeue(out var value))
         {
@@ -211,6 +214,15 @@ namespace Antmicro.Renode.Peripherals.SPI
         return 0;
       }
     }
+
+    private int CountOf(CircularBuffer<UInt32> buffer)
+    {
+      lock (transferLock)
+      {
+        return buffer.Count;
+      }
+    }
+
     private enum State
     {
       Wait,
@@ -225,14 +237,19 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void PeripheralDataWrite(ulong data)
     {
-      if (transmitBuffer.Count < 16)
+      lock (transferLock)
       {
-        transmitBuffer.Enqueue((uint)data);
-        if (ssiEnabled)
+        if (transmitBuffer.Count >= 16)
         {
-          clockingThread.Start();
+          return;
+        }
+        transmitBuffer.Enqueue((uint)data);
+        if (!ssiEnabled)
+        {
+          return;
         }
       }
+      clockingThread.Start();
     }
 
     void PushToReceiveFifo(uint data)
@@ -241,10 +258,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       {
         receiveBuffer.Enqueue(data);
       }
-      if (rxDmaEnabled)
-      {
-        DmaStreamDreq.Toggle();
-      }
+      ++receivedFrames;
     }
 
     uint WriteToDevice(uint data, int bits)
@@ -292,7 +306,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         return (int)waitCycles.Value / 2;
       }
     }
-    void ProcessReceive()
+    // Returns false when the clock is not needed anymore
+    bool ProcessReceive()
     {
       while (true)
       {
@@ -302,8 +317,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
               if (!transmitBuffer.TryDequeue(out var data))
               {
-                clockingThread.Stop();
-                return;
+                return false;
               }
 
               this.Log(LogLevel.Noisy, "Sending command from FIFO: {0:X}", data);
@@ -344,7 +358,7 @@ namespace Antmicro.Renode.Peripherals.SPI
               if (!transmitBuffer.TryDequeue(out var data))
               {
                 this.Log(LogLevel.Error, "Requested address transmission, but there is no data in FIFO");
-                return;
+                return true;
               }
 
               this.Log(LogLevel.Noisy, "Transmitting address bytes: {0:X}, size: {1}", data, addressBytes);
@@ -372,8 +386,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
               if (framesToTransfer <= 0)
               {
-                clockingThread.Stop();
-                return;
+                return false;
               }
 
               this.Log(LogLevel.Noisy, "Transmiting data frames left: {0}", framesToTransfer);
@@ -381,18 +394,14 @@ namespace Antmicro.Renode.Peripherals.SPI
               var freeReceiveSlots = 16 - receiveBuffer.Count;
               if (freeReceiveSlots <= 0)
               {
-                return;
+                return true;
               }
 
               var framesThisRound = Math.Min(framesToTransfer, freeReceiveSlots);
               PushReadFramesToReceiveFifo(framesThisRound);
               framesToTransfer -= framesThisRound;
 
-              if (framesToTransfer <= 0)
-              {
-                clockingThread.Stop();
-              }
-              return;
+              return framesToTransfer > 0;
             }
         }
       }
@@ -419,17 +428,34 @@ namespace Antmicro.Renode.Peripherals.SPI
     // It may be not 100% clock accurate with real HW, but should be good enough
     private void TransferClock()
     {
-      if (tmod.Value == 0)
+      bool clockNeeded = true;
+      int requests;
+      lock (transferLock)
       {
-        ProcessTransmit();
+        // SSI could be disabled after this tick was scheduled
+        if (!ssiEnabled)
+        {
+          return;
+        }
+        receivedFrames = 0;
+        if (tmod.Value == 0)
+        {
+          ProcessTransmit();
+        }
+        else if (tmod.Value == 3)
+        {
+          clockNeeded = ProcessReceive();
+        }
+        requests = rxDmaEnabled ? receivedFrames : 0;
       }
-      else if (tmod.Value == 1)
-      {
 
-      }
-      else if (tmod.Value == 3)
+      if (!clockNeeded)
       {
-        ProcessReceive();
+        clockingThread.Stop();
+      }
+      for (int i = 0; i < requests; ++i)
+      {
+        DmaStreamDreq.Toggle();
       }
     }
 
@@ -462,24 +488,33 @@ namespace Antmicro.Renode.Peripherals.SPI
             commandBytesTransferred = 0;
           }
 
-          if (ssiEnabled != value)
+          bool startClock = value && clockDivider.Value != 0;
+          lock (transferLock)
           {
+            if (ssiEnabled == value)
+            {
+              return;
+            }
             receiveBuffer.Clear();
             transmitBuffer.Clear();
             chipSelect.OnGPIO(0, value);
-            if (value && clockDivider.Value != 0)
+            if (startClock)
             {
               state = State.Instruction;
-              this.Log(LogLevel.Noisy, "Enabling clocking thread, transmission started");
-              clockingThread.Start();
             }
-            else
-            {
-              this.Log(LogLevel.Noisy, "Disabling clocking thread, transmission finished");
-              clockingThread.Stop();
-            }
+            ssiEnabled = value;
           }
-          ssiEnabled = value;
+
+          if (startClock)
+          {
+            this.Log(LogLevel.Noisy, "Enabling clocking thread, transmission started");
+            clockingThread.Start();
+          }
+          else
+          {
+            this.Log(LogLevel.Noisy, "Disabling clocking thread, transmission finished");
+            clockingThread.Stop();
+          }
         }, valueProviderCallback: _ => ssiEnabled, name: "ENABLED")
         .WithReservedBits(1, 31);
 
@@ -496,7 +531,10 @@ namespace Antmicro.Renode.Peripherals.SPI
           {
             commandBytesTransferred = 0;
           }
-          chipSelect.OnGPIO(0, value);
+          lock (transferLock)
+          {
+            chipSelect.OnGPIO(0, value);
+          }
         }, name: "CS")
         .WithReservedBits(1, 31);
 
@@ -516,22 +554,22 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithReservedBits(8, 24);
 
       Registers.TXFLR.Define(registers)
-        .WithValueField(0, 8, valueProviderCallback: _ => (byte)transmitBuffer.Count, name: "TXFTL")
+        .WithValueField(0, 8, valueProviderCallback: _ => (byte)CountOf(transmitBuffer), name: "TXFTL")
         .WithReservedBits(8, 24);
 
       Registers.RXFLR.Define(registers)
-        .WithValueField(0, 8, valueProviderCallback: _ => (byte)receiveBuffer.Count, name: "RXFTL")
+        .WithValueField(0, 8, valueProviderCallback: _ => (byte)CountOf(receiveBuffer), name: "RXFTL")
         .WithReservedBits(8, 24);
 
       Registers.SR.Define(registers)
         .WithFlag(0, out busy, name: "BUSY")
-        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => transmitBuffer.Count < 16,
+        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => CountOf(transmitBuffer) < 16,
             name: "TFNF")
-        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => transmitBuffer.Count == 0,
+        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => CountOf(transmitBuffer) == 0,
             name: "TFE")
-        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => receiveBuffer.Count > 0,
+        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => CountOf(receiveBuffer) > 0,
             name: "RFNE")
-        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => receiveBuffer.Count == 16,
+        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => CountOf(receiveBuffer) == 16,
             name: "RFF")
         .WithTaggedFlag("TXE", 5)
         .WithTaggedFlag("DCOL", 6)
@@ -665,6 +703,12 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private CircularBuffer<UInt32> receiveBuffer;
     private CircularBuffer<UInt32> transmitBuffer;
+
+    // TransferClock runs on the thread of any core, while another core accesses the registers.
+    // It is called with the lock of the clock source taken and DMA accesses the registers with its own lock taken,
+    // so clocking threads must not be changed and DREQs must not be signalled with this lock taken.
+    private readonly object transferLock = new object();
+    private int receivedFrames;
 
     private bool ssiEnabled;
     private IFlagRegisterField slaveEnabled;
