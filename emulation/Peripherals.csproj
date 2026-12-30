@@ -18,6 +18,7 @@
     <Compile Include="peripherals/clocks/rp2040_xosc.cs" />
     <Compile Include="peripherals/clocks/rp2040_rosc.cs" />
     <Compile Include="peripherals/clocks/rp2040_pll.cs" />
+    <Compile Include="peripherals/clocks/rp_clocks.cs" />
     <Compile Include="peripherals/clocks/rp2040_clocks.cs" />
     <Compile Include="peripherals/clocks/rp2350_clocks.cs" />
     
@@ -37,6 +38,7 @@
     
     <!-- Timer -->
     <Compile Include="peripherals/timer/rp2040_timer.cs" />
+    <Compile Include="peripherals/timer/rp2350_ticks.cs" />
     
     <!-- PIO -->
     <Compile Include="peripherals/pio/rp2040_pio.cs" />

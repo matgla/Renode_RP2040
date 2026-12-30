@@ -55,6 +55,3 @@
 - testcases/i2c/mpu6050_i2c/mpu6050_i2c.robot
 - testcases/i2c/pa1010d_i2c/pa1010d_i2c.robot
 - testcases/i2c/ssd1306_i2c/ssd1306_i2c.robot
-- testcases/rp2350/blink/blink.robot
-- testcases/rp2350/gpio/hello_gpio_irq/hello_gpio_irq.robot
-- testcases/rp2350/hello_world/serial/hello_serial.robot

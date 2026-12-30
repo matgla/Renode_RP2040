@@ -23,7 +23,7 @@ namespace Antmicro.Renode.Peripherals.I2C
     public class RP2040I2C : SimpleContainer<II2CPeripheral>, II2CPeripheral, IDoubleWordPeripheral,
         IProvidesRegisterCollection<DoubleWordRegisterCollection>, IKnownSize, IGPIOReceiver
     {
-        public RP2040I2C(IMachine machine, RP2040GPIO gpio, int id, RP2040Clocks clocks) : base(machine)
+        public RP2040I2C(IMachine machine, RP2040GPIO gpio, int id, IRPClocks clocks) : base(machine)
         {
             this.gpio = gpio;
             this.id = id;
@@ -1436,7 +1436,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         // Dependencies
         private readonly RP2040GPIO gpio;
         private readonly int id;
-        private readonly RP2040Clocks clocks;
+        private readonly IRPClocks clocks;
 
         // GPIO pins
         private readonly List<int> sdaPins;

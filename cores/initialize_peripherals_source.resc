@@ -28,10 +28,14 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RpGpioBase"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_gpio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040GPIO"
 include $ORIGIN/../emulation/peripherals/gpio/rp2350_gpio.cs
+include $ORIGIN/../emulation/peripherals/clocks/rp_clocks.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IRPClocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040Clocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp2350_clocks.cs
 include $ORIGIN/../emulation/peripherals/timer/rp2040_timer.cs
+include $ORIGIN/../emulation/peripherals/timer/rp2350_ticks.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Ticks"
 
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_pads.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040Pads"

@@ -19,6 +19,9 @@ namespace Antmicro.Renode.Peripherals.I2C
     /// 
     /// This sensor provides altitude (20-bit Q16.4 format) and temperature (12-bit Q8.4 format) data.
     /// Supports FIFO mode for storing up to 32 samples.
+    /// FIFO interrupt is signalled on INT1 or INT2 (CTRL_REG5) with polarity from CTRL_REG3,
+    /// active low by default. The FIFO is always full until drained, so the interrupt is
+    /// raised once the device is active and again after new data is set.
     /// </summary>
     public class MPL3115A2 : II2CPeripheral
     {
@@ -46,6 +49,9 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const byte CTRL_REG1_OST = 0x02;   // One-shot trigger
         private const byte CTRL_REG1_RST = 0x04;   // Software reset
         private const byte CTRL_REG1_ALT = 0x80;   // Altimeter/Barometer mode
+        private const byte CTRL_REG3_IPOL1 = 0x20; // INT1 active high
+        private const byte CTRL_REG3_IPOL2 = 0x02; // INT2 active high
+        private const byte INT_FIFO = 0x40;        // FIFO interrupt in CTRL_REG4/CTRL_REG5/INT_SOURCE
 
         // FIFO setup bits
         private const byte F_SETUP_F_MODE1 = 0x40; // FIFO circular buffer mode
@@ -59,8 +65,13 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             registers = new byte[256]; // Full register space
             fifoBuffer = new byte[FIFO_SIZE * DATA_BATCH_SIZE];
+            INT1 = new GPIO();
+            INT2 = new GPIO();
             Reset();
         }
+
+        public GPIO INT1 { get; }
+        public GPIO INT2 { get; }
 
         public void Reset()
         {
@@ -98,6 +109,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
             // Pre-fill FIFO with initial data
             FillFifoWithCurrentData();
+            UpdateInterruptPins();
         }
 
         #region II2CPeripheral Implementation
@@ -219,6 +231,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             // Reset state for next transaction
             isFirstWrite = true;
+            UpdateInterruptPins();
         }
 
         #endregion
@@ -233,6 +246,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             altitudeM = meters;
             FillFifoWithCurrentData();
+            UpdateInterruptPins();
         }
 
         /// <summary>
@@ -243,6 +257,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             temperatureC = celsius;
             FillFifoWithCurrentData();
+            UpdateInterruptPins();
         }
 
         /// <summary>
@@ -253,6 +268,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             altitudeM = altitudeMeters;
             temperatureC = temperatureCelsius;
             FillFifoWithCurrentData();
+            UpdateInterruptPins();
         }
 
         /// <summary>
@@ -408,6 +424,17 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             
             registers[REG_INT_SOURCE] = intSource;
+        }
+
+        private void UpdateInterruptPins()
+        {
+            var fifoInterrupt = IsActive() && (registers[REG_CTRL_REG4] & INT_FIFO) != 0
+                && IsFifoEnabled() && fifoCount >= FIFO_SIZE;
+            var routedToInt1 = (registers[REG_CTRL_REG5] & INT_FIFO) != 0;
+            var int1Asserted = fifoInterrupt && routedToInt1;
+            var int2Asserted = fifoInterrupt && !routedToInt1;
+            INT1.Set(int1Asserted == ((registers[REG_CTRL_REG3] & CTRL_REG3_IPOL1) != 0));
+            INT2.Set(int2Asserted == ((registers[REG_CTRL_REG3] & CTRL_REG3_IPOL2) != 0));
         }
 
         private byte ReadFifoByte()

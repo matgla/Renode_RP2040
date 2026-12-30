@@ -23,18 +23,19 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             this.gpio = gpio;
             this.numberOfPads = numberOfPads > 0 ? numberOfPads : gpio.NumberOfPins;
             this.hasIsolation = hasIsolation;
-            this.registers = CreateRegisters();
+            DefineRegisters();
             Reset();
         }
 
-        public void Reset()
+        public override void Reset()
         {
+            base.Reset();
             voltageSelect = false;
             PadsVoltage = 3.3;
             // implement
         }
 
-        private DoubleWordRegisterCollection CreateRegisters()
+        private void DefineRegisters()
         {
             var registersMap = new Dictionary<long, DoubleWordRegister>();
             registersMap[0] = new DoubleWordRegister(this)
@@ -119,26 +120,21 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 .WithTaggedFlag("OD", 7)
                 .WithReservedBits(8, 24);
 
-            return new DoubleWordRegisterCollection(this, registersMap);
+            // base RegistersCollection, so XOR/SET/CLEAR aliases reach these registers too
+            foreach (var register in registersMap)
+            {
+                RegistersCollection.AddRegister(register.Key, register.Value);
+            }
         }
 
 
-        public override uint ReadDoubleWord(long offset)
-        {
-            return registers.Read(offset);
-        }
 
-        public override void WriteDoubleWord(long offset, uint value)
-        {
-            registers.Write(offset, value);
-        }
 
         public double PadsVoltage { get; private set; }
 
         private readonly RpGpioBase gpio;
         private readonly int numberOfPads;
         private readonly bool hasIsolation;
-        private readonly DoubleWordRegisterCollection registers;
 
         private bool voltageSelect;
     }

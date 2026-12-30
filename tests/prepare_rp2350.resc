@@ -16,8 +16,9 @@ log "Loading firmware file"
 sysbus LoadELF $global.TEST_FILE
 
 # Bootrom flash boot path (OTP, QMI, image verification) is not modelled, so core 0
-# starts from the vector table of the flash image. Core 1 starts in the bootrom and
-# waits there to be launched, as it does on hardware.
+# starts from the vector table of the flash image, also after a reset (e.g. by watchdog).
+# Core 1 starts in the bootrom and waits there to be launched, as it does on hardware.
+sysbus.cpu0 InitVectorTableOffset 0x10000000
 sysbus.cpu0 VectorTableOffset 0x10000000
 sysbus.cpu1 VectorTableOffset 0x00000000
 

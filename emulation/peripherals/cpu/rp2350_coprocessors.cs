@@ -28,7 +28,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     //      arithmetic is not emulated yet and is reported as unhandled.
     // p7 - RCP (redundancy coprocessor): used by bootrom for glitch hardening. Canary and
     //      boolean checks always pass, canary reads return 0, salt is reported as
-    //      initialised as it is after bootrom boot.
+    //      initialised as it is after bootrom boot (core 1 waits for it before it
+    //      listens for the launch sequence).
     public class RP2350Coprocessors : IPeripheral
     {
         public RP2350Coprocessors(IMachine machine, CortexM cpu0, CortexM cpu1, RP2350SIO sio)
@@ -299,14 +300,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             var rt = (int)((secondHalfword >> 12) & 0xf);
+            var opc1 = (firstHalfword >> 5) & 0x7;
+            // MRC p7, #1, Rt, c0, c0, #0: salt status of the executing core as a boolean
+            // pattern, otherwise a canary value which can be anything as checks always pass
+            var value = opc1 == 1 ? RcpTrue : 0u;
             if (rt == 15)
             {
-                // MRC p7, #1, APSR_nzcv, c0, c0, #0: V set when salt is initialised
-                cpu.CPSR = (cpu.CPSR & ~ApsrFlagsMask) | ApsrOverflowFlag;
+                // APSR_nzcv destination, bits 31:28 of the value land in NZCV flags
+                cpu.CPSR = (cpu.CPSR & ~ApsrFlagsMask) | (value & ApsrFlagsMask);
                 return;
             }
-            // canary value, checks are not emulated so any value is fine
-            cpu.SetRegister(rt, 0);
+            cpu.SetRegister(rt, value);
         }
 
         private readonly IMachine machine;
@@ -328,6 +332,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint DcpCoprocessor = 4;
         private const uint RcpCoprocessor = 7;
         private const uint ApsrFlagsMask = 0xF0000000;
-        private const uint ApsrOverflowFlag = 1u << 28;
+        // RCP boolean true, salt of both cores is initialised after bootrom boot
+        private const uint RcpTrue = 0xa500a500;
     }
 }

@@ -69,7 +69,7 @@ namespace Antmicro.Renode.Peripherals.CPU
             return Path.GetFullPath(basepath + "/" + libraryName);
         }
 
-        public RP2040PIOCPU(string cpuType, IMachine machine, ulong address, GPIOPort.RP2040GPIO gpio, uint id, RP2040Clocks clocks,
+        public RP2040PIOCPU(string cpuType, IMachine machine, ulong address, GPIOPort.RP2040GPIO gpio, uint id, IRPClocks clocks,
             Endianess endianness = Endianess.LittleEndian, CpuBitness bitness = CpuBitness.Bits32)
             : base(id + 100, cpuType, machine, endianness, bitness)
         {

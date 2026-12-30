@@ -6,6 +6,9 @@
  * Distributed under the terms of the MIT License.
  */
 
+using System;
+using System.Collections.Generic;
+
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Peripherals.Bus;
@@ -14,8 +17,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Clock generators of RP2350: control/divider registers with glitchless mux
     // selection feedback, frequency counter and frequencies derived from XOSC and PLLs.
+    // Frequencies are derived on demand, subscribers are notified when a clock
+    // configuration or PLL write changes the frequency of the clock they watch.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
-    public class RP2350Clocks : RP2040PeripheralBase, IKnownSize
+    public class RP2350Clocks : RP2040PeripheralBase, IKnownSize, IRPClocks
     {
         public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address) : base(machine, address)
         {
@@ -26,13 +31,47 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ctrl = new IValueRegisterField[NumberOfClocks];
             enable = new IFlagRegisterField[NumberOfClocks];
             div = new IValueRegisterField[NumberOfClocks];
+            systemClock = new ClockWatcher(() => SystemClockFrequency);
+            referenceClock = new ClockWatcher(() => ReferenceClockFrequency);
+            peripheralClock = new ClockWatcher(() => PeripheralClockFrequency);
+            adcClock = new ClockWatcher(() => AdcClockFrequency);
+            usbClock = new ClockWatcher(() => UsbClockFrequency);
+            watchers = new[] { systemClock, referenceClock, peripheralClock, adcClock, usbClock };
             DefineRegisters();
+            pll.RegisterClient(NotifyClockChanges);
+            pllusb.RegisterClient(NotifyClockChanges);
         }
 
         public override void Reset()
         {
             base.Reset();
             IRQ.Unset();
+            NotifyClockChanges();
+        }
+
+        public void OnSystemClockChange(Action<long> action)
+        {
+            systemClock.Subscribe(action);
+        }
+
+        public void OnRefClockChange(Action<long> action)
+        {
+            referenceClock.Subscribe(action);
+        }
+
+        public void OnPeripheralChange(Action<long> action)
+        {
+            peripheralClock.Subscribe(action);
+        }
+
+        public void OnAdcChange(Action<long> action)
+        {
+            adcClock.Subscribe(action);
+        }
+
+        public void OnUsbChange(Action<long> action)
+        {
+            usbClock.Subscribe(action);
         }
 
         public long Size => 0x1000;
@@ -57,11 +96,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     .WithFlag(11, out enable[i], name: clock + "_CTRL_ENABLE")
                     .WithValueField(12, 16, name: clock + "_CTRL_PHASE_NUDGE_DC")
                     .WithFlag(28, FieldMode.Read, valueProviderCallback: _ => glitchless || enable[(int)clock].Value, name: clock + "_CTRL_ENABLED")
-                    .WithReservedBits(29, 3);
+                    .WithReservedBits(29, 3)
+                    .WithWriteCallback((_, __) => NotifyClockChanges());
 
                 // divisor 1.0 after reset
                 RegistersCollection.DefineRegister(i * 0xc + 0x4, resetValue: 0x10000)
-                    .WithValueField(0, 32, out div[i], name: clock + "_DIV");
+                    .WithValueField(0, 32, out div[i], name: clock + "_DIV")
+                    .WithWriteCallback((_, __) => NotifyClockChanges());
 
                 RegistersCollection.DefineRegister(i * 0xc + 0x8)
                     .WithValueField(0, 32, FieldMode.Read,
@@ -110,6 +151,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Registers.Ints.Define(this)
                 .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => interruptEnable.Value && interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
                 .WithReservedBits(1, 31);
+        }
+
+        private void NotifyClockChanges()
+        {
+            foreach (var watcher in watchers)
+            {
+                watcher.Update();
+            }
         }
 
         private void UpdateInterrupt()
@@ -205,11 +254,48 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private IValueRegisterField fc0Source;
         private IFlagRegisterField interruptEnable;
         private IFlagRegisterField interruptForce;
+        private readonly ClockWatcher systemClock;
+        private readonly ClockWatcher referenceClock;
+        private readonly ClockWatcher peripheralClock;
+        private readonly ClockWatcher adcClock;
+        private readonly ClockWatcher usbClock;
+        private readonly ClockWatcher[] watchers;
 
         private const int NumberOfClocks = 10;
         // nominal frequencies of not modelled oscillators
         private const ulong RoscFrequency = 11000000;
         private const ulong LposcFrequency = 32768;
+
+        private class ClockWatcher
+        {
+            public ClockWatcher(Func<ulong> frequency)
+            {
+                this.frequency = frequency;
+            }
+
+            public void Subscribe(Action<long> action)
+            {
+                subscribers.Add(action);
+            }
+
+            public void Update()
+            {
+                var current = frequency();
+                if (current == last)
+                {
+                    return;
+                }
+                last = current;
+                foreach (var subscriber in subscribers)
+                {
+                    subscriber((long)current);
+                }
+            }
+
+            private readonly Func<ulong> frequency;
+            private readonly List<Action<long>> subscribers = new List<Action<long>>();
+            private ulong last;
+        }
 
         private enum Clock
         {

@@ -16,7 +16,7 @@ using Antmicro.Renode.Peripherals.GPIOPort;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class RP2040Clocks : RP2040PeripheralBase, IKnownSize
+    public class RP2040Clocks : RP2040PeripheralBase, IKnownSize, IRPClocks
     {
         public RP2040Clocks(Machine machine, RP2040XOSC xosc, RP2040ROSC rosc, RP2040PLL pll, RP2040PLL pllusb, NVIC nvic0, NVIC nvic1, ulong address, RP2040GPIO gpio) : base(machine, address)
         {
@@ -1288,6 +1288,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint AdcClockFrequency { get; private set; }
         public uint RtcClockFrequency { get; private set; }
         public GPIO IRQ { get; private set; }
+
+        ulong IRPClocks.SystemClockFrequency => SystemClockFrequency;
+        ulong IRPClocks.PeripheralClockFrequency => PeripheralClockFrequency;
+        ulong IRPClocks.ReferenceClockFrequency => ReferenceClockFrequency;
+        ulong IRPClocks.AdcClockFrequency => AdcClockFrequency;
+        ulong IRPClocks.UsbClockFrequency => UsbClockFrequency;
 
         private RefClockSource refClockSource;
         private RefClockAuxSource refClockAuxSource;

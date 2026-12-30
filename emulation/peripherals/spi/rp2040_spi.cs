@@ -29,7 +29,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     public const ulong setAliasOffset = 0x2000;
     public const ulong clearAliasOffset = 0x3000;
 
-    public PL022(IMachine machine, RP2040GPIO gpio, int id, RP2040Clocks clocks, ulong address) : base(machine)
+    public PL022(IMachine machine, RP2040GPIO gpio, int id, IRPClocks clocks, ulong address) : base(machine)
     {
       this.id = id;
       this.gpio = gpio;
@@ -332,7 +332,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       transmitCounter = 16;
       transmitData = 0;
       receiveData = 0;
-      UpdateFrequency(clocks.PeripheralClockFrequency);
+      UpdateFrequency((long)clocks.PeripheralClockFrequency);
     }
 
     private void DefineRegisters()
@@ -495,6 +495,6 @@ namespace Antmicro.Renode.Peripherals.SPI
     }
     private ulong steps;
     private ulong periFrequency;
-    private RP2040Clocks clocks;
+    private IRPClocks clocks;
   }
 }

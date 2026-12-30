@@ -60,7 +60,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       return (uint)(systemClockFrequency / 2 / clockDivider.Value / (8 / GetBitWidth()));
     }
 
-    public RP2040XIPSSI(IMachine machine, ulong address, IGPIOReceiver chipSelect, RP2040Clocks clocks) : base(machine)
+    public RP2040XIPSSI(IMachine machine, ulong address, IGPIOReceiver chipSelect, IRPClocks clocks) : base(machine)
     {
       registers = new DoubleWordRegisterCollection(this);
       receiveBuffer = new CircularBuffer<UInt32>(16);
@@ -699,7 +699,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private int cyclesToWait;
     private int framesToTransfer;
 
-    private RP2040Clocks clocks;
+    private IRPClocks clocks;
     private enum Registers
     {
       CTRLR0 = 0x0,

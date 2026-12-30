@@ -48,7 +48,7 @@ jobs:
           export PATH=$PATH:/Applications/Renode.app/Contents/MacOS
           # Set PYTHONPATH so Renode can find installed Python packages
           export PYTHONPATH=$(python3 -c "import site; print(site.getsitepackages()[0])")
-          python3 ./tests/run_tests.py -r 3 -f tests/tests.yaml -j 0
+          python3 ./tests/run_tests.py -r 3 -f tests/tests.yaml -f tests/tests_rp2350.yaml -j 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

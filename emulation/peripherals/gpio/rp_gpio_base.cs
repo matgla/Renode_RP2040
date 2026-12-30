@@ -33,6 +33,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             ReevaluatePioActions = new List<Action<uint>>();
             pullDown = new bool[NumberOfPins];
             pullUp = new bool[NumberOfPins];
+            externallyDriven = new bool[NumberOfPins];
             outputEnableOverride = new OutputEnableOverride[NumberOfPins];
             forcedOutputDisableMap = new bool[NumberOfPins];
             outputOverride = new OutputOverride[NumberOfPins];
@@ -72,6 +73,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 peripheralDrive[i] = PeripheralDrive.None;
                 edgeLowState[i] = false;
                 edgeHighState[i] = false;
+                externallyDriven[i] = false;
 
                 for (int c = 0; c < numberOfCores; ++c)
                 {
@@ -169,6 +171,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private void SetPinAccordingToPulls(int pin)
         {
+            if (externallyDriven[pin])
+            {
+                return;
+            }
             if (pullDown[pin] == true)
             {
                 State[pin] = false;
@@ -486,8 +492,14 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPullDown(int pin, bool state)
         {
+            // pad register writes rewrite unchanged pulls, which must not override
+            // a level driven externally since the pull was enabled
+            if (pullDown[pin] == state)
+            {
+                return;
+            }
             pullDown[pin] = state;
-            if (state == true)
+            if (state == true && !externallyDriven[pin])
             {
                 State[pin] = false;
                 UpdateStateBitmap(pin, false);
@@ -497,8 +509,14 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPullUp(int pin, bool state)
         {
+            // pad register writes rewrite unchanged pulls, which must not override
+            // a level driven externally since the pull was enabled
+            if (pullUp[pin] == state)
+            {
+                return;
+            }
             pullUp[pin] = state;
-            if (state == true)
+            if (state == true && !externallyDriven[pin])
             {
                 State[pin] = true;
                 UpdateStateBitmap(pin, true);
@@ -771,6 +789,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public override void OnGPIO(int number, bool value)
         {
+            externallyDriven[number] = true;
             WritePin(number, value, GetFunction(number), true);
             base.OnGPIO(number, value);
         }
@@ -1003,6 +1022,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private readonly DoubleWordRegisterCollection registers;
         private bool[] pullDown;
         private bool[] pullUp;
+        // pin driven by a connected device, pulls are weaker and don't change its level
+        private bool[] externallyDriven;
         private enum OutputOverride
         {
             Peripheral = 0,
