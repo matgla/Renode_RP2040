@@ -722,7 +722,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     edgeLowState[pin] = true;
                 }
-                UpdateInterrupts();
+                // A level change can only affect the IRQ lines through the interrupts enabled for this pin
+                for (int c = 0; c < numberOfCores; ++c)
+                {
+                    if (PinInterruptBits(irqProc[c, pin]) != 0)
+                    {
+                        UpdateInterrupts();
+                        break;
+                    }
+                }
                 Connections[pin].Set(value);
             }
         }
