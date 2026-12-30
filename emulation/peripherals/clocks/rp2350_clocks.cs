@@ -27,6 +27,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong HstxClockFrequency => FrequencyOf("Hstx");
 
         protected override ulong RoscFrequency => 11000000;
+
+        protected override bool RoscEnabled => true;
         protected override ulong LposcFrequency => 32768;
 
         // DIV is treated as 16.16 fixed point with integer part 0 meaning

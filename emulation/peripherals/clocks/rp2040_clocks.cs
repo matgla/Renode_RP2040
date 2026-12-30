@@ -41,6 +41,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override ulong RoscFrequency => rosc.Frequency;
 
+        protected override bool RoscEnabled => rosc.Enabled;
+
         // No LPOSC source in the RP2040 clock table or FC0 sources.
         protected override ulong LposcFrequency => 0;
 

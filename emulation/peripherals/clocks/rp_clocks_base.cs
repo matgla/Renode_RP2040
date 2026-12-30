@@ -117,6 +117,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         protected abstract ulong RoscFrequency { get; }
+        protected abstract bool RoscEnabled { get; }
         protected abstract ulong LposcFrequency { get; }
 
         protected ulong FrequencyOf(string name)
@@ -279,9 +280,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 return; // GPIN inputs are not modelled yet
             }
-            if (AuxSourceFrequency(sys) == 0)
+            // A source is stopped when it gives no frequency, or when it is
+            // not enabled (PLL and XOSC still report a frequency until
+            // step 5 makes their output 0 when powered down)
+            if (AuxSourceFrequency(sys) == 0 || !SourceEnabled(clocks[sys].AuxSources[aux]))
             {
                 resused = true;
+            }
+        }
+
+        private bool SourceEnabled(ClockSource source)
+        {
+            switch (source)
+            {
+                case ClockSource.PllSys: return pll.PllEnabled();
+                case ClockSource.PllUsb: return pllusb.PllEnabled();
+                case ClockSource.Xosc: return xosc.Enabled;
+                case ClockSource.Rosc: return RoscEnabled;
+                default: return true;
             }
         }
 
