@@ -17,10 +17,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // SIO parts shared by RP2040 and RP2350: CPUID, GPIO, inter-core FIFOs and spinlocks.
     // Chip specific parts (GPIO register blocks, HI GPIO bank, doorbells) live in the derived classes.
-    public abstract class RpSioBase : RP2040PeripheralBase
+    // Hardware has no XOR/SET/CLEAR aliases, so this is a plain double-word peripheral:
+    // 8 and 16-bit accesses are replicated on all byte lanes of the aligned word (D3).
+    public abstract class RpSioBase : BasicDoubleWordPeripheral, IBytePeripheral, IWordPeripheral, IKnownSize
     {
-        protected RpSioBase(Machine machine, ulong address, RpGpioBase gpio, int fifoDepth) : base(machine, address)
+        protected RpSioBase(Machine machine, ulong address, RpGpioBase gpio, int fifoDepth) : base(machine)
         {
+            _ = address; // kept for the REPL, registration uses Size
             this.gpio = gpio;
             this.fifoDepth = fifoDepth;
             fifo = new[] { new Queue<uint>(), new Queue<uint>() };
@@ -53,6 +56,28 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     UpdateInterrupts(i);
                 }
             }
+        }
+
+        public long Size => 0x1000;
+
+        public byte ReadByte(long offset)
+        {
+            return (byte)(ReadDoubleWord(offset & ~3L) >> (int)((offset & 3) * 8));
+        }
+
+        public void WriteByte(long offset, byte value)
+        {
+            WriteDoubleWord(offset & ~3L, value * 0x01010101u);
+        }
+
+        public ushort ReadWord(long offset)
+        {
+            return (ushort)(ReadDoubleWord(offset & ~3L) >> (int)((offset & 2) * 8));
+        }
+
+        public void WriteWord(long offset, ushort value)
+        {
+            WriteDoubleWord(offset & ~3L, value * 0x00010001u);
         }
 
         protected int CurrentCore()

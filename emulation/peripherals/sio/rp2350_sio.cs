@@ -15,7 +15,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // RP2350 single-cycle IO: doorbells and PERI_NONSEC, the rest is in RpSioBase.
     // Not modelled: interpolators, TMDS encoder, RISC-V MTIME/soft IRQ, GPIO32-47 (RP2350B).
-    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350SIO : RpSioBase
     {
         public RP2350SIO(Machine machine, RP2350GPIO gpio, ulong address) : base(machine, address, gpio, 4)
@@ -50,6 +49,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             base.Reset();
+        }
+
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            // Erratum E2: a write to 0x180-0x1fc releases the spinlock 0x80 below,
+            // even where there is no register (the doorbell and PERI_NONSEC range).
+            if (offset >= 0x180 && offset < 0x200)
+            {
+                ReleaseSpinlock((int)(offset - 0x180) / 4);
+            }
+            base.WriteDoubleWord(offset, value);
         }
 
         public GPIO Core0FifoIRQ => fifoIrq[0];

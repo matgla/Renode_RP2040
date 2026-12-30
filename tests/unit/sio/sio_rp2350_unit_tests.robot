@@ -217,12 +217,12 @@ B21 PERI_NONSEC Per Core
     Peri Nonsec Per Core
 
 B22 Doorbell Write Releases Spinlock Below
-    [Tags]    B22    robot:skip-on-failure
+    [Tags]    B22
     Prepare SIO
     Doorbell Write Releases Spinlock Below
 
 B23 Alias Range Is Not Mapped
-    [Tags]    B23    robot:skip-on-failure
+    [Tags]    B23
     Prepare SIO
     Alias Range Not Mapped
 

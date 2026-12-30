@@ -222,11 +222,11 @@ B18 FIFO IRQ Reaches Both Cores
     Fifo Irq Reaches Both Cores
 
 B23 Alias Range Is Not Mapped
-    [Tags]    B23    robot:skip-on-failure
+    [Tags]    B23
     Prepare SIO
     Alias Range Not Mapped
 
 B24 Byte Write Replicates To All Lanes
-    [Tags]    B24    robot:skip-on-failure
+    [Tags]    B24
     Prepare SIO
     Byte Write Replicates To All Lanes

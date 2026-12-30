@@ -14,7 +14,6 @@ using Antmicro.Renode.Peripherals.GPIOPort;
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // RP2040 single-cycle IO: dividers and the QSPI GPIO bank, the rest is in RpSioBase.
-    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord)]
     public class RP2040SIO : RpSioBase
     {
         public RP2040SIO(Machine machine, RP2040GPIO gpio, RP2040GPIO gpioQspi, ulong address) : base(machine, address, gpio, 8)
