@@ -65,6 +65,9 @@ a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins.
 DMA transfers paced by a PIO are prepared before a batch of cycles: `piosim` gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
 The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.piocpu0 DmaStreams false` goes back to single transfers.
 
+A PIO that was never written sleeps: it doesn't take part in the synchronization of CPUs, which is expensive with a short quantum and few host cores.
+The first write to its registers wakes it up, `sysbus.piocpu0 Sleeping` shows the state.
+
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:
 > If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.

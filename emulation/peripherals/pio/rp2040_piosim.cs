@@ -150,6 +150,10 @@ namespace Antmicro.Renode.Peripherals.CPU
             set
             {
                 frequency = value;
+                lock (sleepLock)
+                {
+                    CatchUp();
+                }
                 uint newPerformance = (uint)Math.Max(1, value / 1000000);
                 this.PerformanceInMips = newPerformance;
                 this.Log(LogLevel.Debug, "Changing clock frequency to: {0} MIPS", newPerformance);
@@ -205,15 +209,82 @@ namespace Antmicro.Renode.Peripherals.CPU
             while ((uint)pins.Inputs != levels);
         }
 
-        // An unused PIO doesn't follow the pins and doesn't repeat DMA requests. Must be called without the lock of this PIO,
-        // because the pins have their own one
+        // An unused PIO sleeps, doesn't follow the pins and doesn't repeat DMA requests. Must be called without the lock of
+        // this PIO, because the pins have their own one
         private void MarkUsed()
+        {
+            if (used)
+            {
+                return;
+            }
+            lock (sleepLock)
+            {
+                CatchUp();
+                used = true;
+                if (sleeping && HasAnyHaltingCondition)
+                {
+                    // Renode enables the handle when the CPU is resumed, the time until then is not missed
+                    sleeping = false;
+                }
+                else if (sleeping)
+                {
+                    TimeHandle.DeferredEnabled = true;
+                    // Works at once when the emulation is stopped, otherwise at the end of the quantum
+                    TimeHandle.Latch();
+                    TimeHandle.Unlatch();
+                }
+            }
+            LoadInputs();
+        }
+
+        // Every CPU, even one without anything to do, has to be woken up and waited for in every quantum. A PIO that was never
+        // written leaves the synchronization at the end of the quantum
+        private void Sleep(uint steps)
+        {
+            sleeping = true;
+            simulatedUntil = TimeHandle.TotalElapsedTime + TimeInterval.FromCPUCycles(steps, PerformanceInMips, out _);
+            TimeHandle.DeferredEnabled = false;
+        }
+
+        // Number of cycles that passed while this PIO was sleeping
+        private uint TakeMissedCycles()
+        {
+            if (!sleeping)
+            {
+                return 0;
+            }
+            var now = TimeHandle.TotalElapsedTime;
+            if (now <= simulatedUntil)
+            {
+                return 0;
+            }
+            ulong missed = (now - simulatedUntil).ToCPUCycles(PerformanceInMips, out _);
+            simulatedUntil = now;
+            return (uint)Math.Min(missed, uint.MaxValue);
+        }
+
+        // Moves the cycle counter of a sleeping PIO to the current time, all blocks have to count the same cycles
+        private void CatchUp()
         {
             if (!used)
             {
-                used = true;
-                LoadInputs();
+                Advance(TakeMissedCycles());
             }
+        }
+
+        private void Advance(uint steps)
+        {
+            if (steps == 0)
+            {
+                return;
+            }
+            lock (this)
+            {
+                uint done = (uint)Math.Min(stepsAhead, steps);
+                stepsAhead -= done;
+                steps -= done;
+            }
+            Execute(steps);
         }
 
         public virtual uint ReadDoubleWord(long offset)
@@ -289,12 +360,19 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             get
             {
+                lock (sleepLock)
+                {
+                    CatchUp();
+                }
                 lock (this)
                 {
                     return PioCycle(pioId);
                 }
             }
         }
+
+        // An unused PIO doesn't take part in the synchronization of CPUs
+        public bool Sleeping => sleeping && !used;
 
         public IPioPins Pins => pins;
 
@@ -519,13 +597,19 @@ namespace Antmicro.Renode.Peripherals.CPU
             try
             {
                 uint steps = (uint)numberOfInstructionsToExecute;
-                uint done;
-                lock (this)
+                uint missed;
+                lock (sleepLock)
                 {
-                    done = (uint)Math.Min(stepsAhead, steps);
-                    stepsAhead -= done;
+                    missed = TakeMissedCycles();
+                    sleeping = false;
+                    if (!used && ExecutionMode == ExecutionMode.Continuous)
+                    {
+                        Sleep(steps);
+                    }
                 }
-                Execute(steps - done);
+                // After waking up these are the cycles from the first write to the end of its quantum
+                Advance(missed);
+                Advance(steps);
                 instructionsExecutedThisRound += steps;
             }
             catch (Exception)
@@ -579,6 +663,10 @@ namespace Antmicro.Renode.Peripherals.CPU
         private ulong stepsAhead;
         private uint interruptLines;
         private volatile bool used; // Written since the reset?
+        // Taken before the lock of this PIO
+        private readonly object sleepLock = new object();
+        private bool sleeping;
+        private TimeInterval simulatedUntil;
         private const uint FifoLevelRegister = 0x0c;
         private const uint TxFifoRegister = 0x10; // RX FIFOs follow
 
