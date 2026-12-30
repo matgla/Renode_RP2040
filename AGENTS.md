@@ -376,7 +376,7 @@ emulation SetGlobalQuantum "0.000001"
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)
 3. Add tests in `tests/testcases/`
 4. Run `./scripts/run_tests.sh` to verify
-5. Update README.md peripheral status table if needed
+5. Update `docs/peripherals.md` (and the short table in README.md) if needed
 
 ## License
 

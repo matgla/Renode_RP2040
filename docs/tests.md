@@ -79,22 +79,4 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [gpio/gpio_level_first](../tests/testcases/gpio/gpio_level_first) | ✅ | ✅ |
 | [multicore/sio_regression](../tests/testcases/multicore/sio_regression) | ✅ | — |
 
-## Not tested
-
-These examples have no enabled test. Many of them need a peripheral that is not simulated yet.
-
-| Category | Examples |
-| :--- | :--- |
-| dma | [channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) |
-| flash | [cache_perfctr](https://github.com/raspberrypi/pico-examples/tree/master/flash/cache_perfctr), [xip_stream](https://github.com/raspberrypi/pico-examples/tree/master/flash/xip_stream) |
-| gpio | [dht_sensor](https://github.com/raspberrypi/pico-examples/tree/master/gpio/dht_sensor) |
-| hello_world | [usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb) |
-| interp | [hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) |
-| pio | [apa102](https://github.com/raspberrypi/pico-examples/tree/master/pio/apa102), [hub75](https://github.com/raspberrypi/pico-examples/tree/master/pio/hub75), [ir_nec](https://github.com/raspberrypi/pico-examples/tree/master/pio/ir_nec), [logic_analyser](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser), [onewire](https://github.com/raspberrypi/pico-examples/tree/master/pio/onewire), [pwm](https://github.com/raspberrypi/pico-examples/tree/master/pio/pwm), [quadrature_encoder](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder), [squarewave](https://github.com/raspberrypi/pico-examples/tree/master/pio/squarewave), [st7789_lcd](https://github.com/raspberrypi/pico-examples/tree/master/pio/st7789_lcd), [uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx), [uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx), [ws2812](https://github.com/raspberrypi/pico-examples/tree/master/pio/ws2812) |
-| pwm | [hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm), [led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade), [measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) |
-| reset | [hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) |
-| rtc | [hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc), [rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm), [rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) |
-| spi | [bme280_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/bme280_spi), [max7219_32x8_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_32x8_spi), [max7219_8x7seg_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_8x7seg_spi), [mpu9250_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/mpu9250_spi), [spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma), [spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash), [spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) |
-| system | [hello_double_tap](https://github.com/raspberrypi/pico-examples/tree/master/system/hello_double_tap), [narrow_io_write](https://github.com/raspberrypi/pico-examples/tree/master/system/narrow_io_write), [unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) |
-| timer | [periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) |
-| usb | [device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device), [dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual), [host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) |
+Examples without a test are in [todo.md](todo.md).
