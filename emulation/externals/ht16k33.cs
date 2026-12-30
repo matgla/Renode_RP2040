@@ -69,8 +69,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             rowIntMode = false;
             
             currentRegister = 0;
-            isCommandPending = false;
-            pendingCommand = 0;
         }
 
         public void Write(byte[] data)
@@ -225,7 +223,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             // Reset state for next transaction
             currentRegister = 0;
-            isCommandPending = false;
         }
 
         /// <summary>
@@ -300,8 +297,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private byte[] intFlag;
         private List<byte[]> capturedWrites;
         private byte currentRegister;
-        private bool isCommandPending;
-        private byte pendingCommand;
         
         // Settings
         private bool oscillatorEnabled;

@@ -74,8 +74,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             usbClock.Subscribe(action);
         }
 
-        public long Size => 0x1000;
-
         public GPIO IRQ { get; }
 
         public ulong ReferenceClockFrequency => Divide(ReferenceSourceFrequency(), Clock.Ref);

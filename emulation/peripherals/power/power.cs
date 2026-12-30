@@ -7,7 +7,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public PowerOnInput(Machine machine)
         {
-            PowerOnLine = false;
             this.machine = machine;
             Reset();
         }
@@ -32,8 +31,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
         }
-
-        private readonly bool PowerOnLine;
     }
 
 }

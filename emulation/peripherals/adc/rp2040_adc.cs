@@ -141,7 +141,6 @@ namespace Antmicro.Renode.Peripherals.Analog
       fifoEnabled = false;
       fifoShift = false;
       fifoError = false;
-      fifoAssertDMA = false;
       fifoThreshold = 0;
       fifoOverflowed = false;
       fifoUnderflowed = false;
@@ -550,7 +549,6 @@ namespace Antmicro.Renode.Peripherals.Analog
     private bool fifoEnabled;
     private bool fifoShift;
     private bool fifoError;
-    private bool fifoAssertDMA;
     private byte fifoThreshold;
     private bool fifoUnderflowed;
     private bool fifoOverflowed;
@@ -567,7 +565,6 @@ namespace Antmicro.Renode.Peripherals.Analog
     private readonly IManagedThread samplingThread;
 
     private const int sampleTime = 96; // in cycles
-    private bool samplingStarted = false;
 
     private enum State
     {

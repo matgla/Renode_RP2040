@@ -22,7 +22,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private readonly List<byte> receivedData;
         private readonly Queue<byte> responseData;
         private readonly List<I2CTransaction> transactions;
-        private int readPosition;
         private bool finishTransmissionCalled;
 
         public MockI2CDevice(int address)
@@ -31,7 +30,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             receivedData = new List<byte>();
             responseData = new Queue<byte>();
             transactions = new List<I2CTransaction>();
-            readPosition = 0;
             finishTransmissionCalled = false;
         }
 
@@ -43,7 +41,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             receivedData.Clear();
             responseData.Clear();
             transactions.Clear();
-            readPosition = 0;
             finishTransmissionCalled = false;
         }
 
