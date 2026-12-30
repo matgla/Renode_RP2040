@@ -552,6 +552,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void AddInputs(uint levels, uint mask, uint latency)
         {
+            latency += InputLatency;
             var direct = mask & syncBypass;
             if(direct != 0) events.Enqueue(new InputEvent { When = cycle + latency - SynchronizerLatency, Mask = direct, Value = levels & direct }, true);
             var synchronized = mask & ~syncBypass;
@@ -588,6 +589,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // With immediate execution the SDK's pio_sm_drain_tx_fifo leaves the last word in the OSR and the pico-examples i2c program hangs.
         private const uint ExecLatency = 2;
         private const uint SynchronizerLatency = 2;
+        // A pin set by the program is visible to it after 4 cycles, 2 with the synchronizer bypassed. The output register and the
+        // synchronizer give 3 and 1, so there is one more register. Measured on RP2350 with tests/hardware/pio_questions
+        private const uint InputLatency = 1;
         private const int StreamStride = 258; // see IPioEngine.AttachStreams
         private readonly StateMachine[] sm = new StateMachine[SmCount];
         private readonly ushort[] instructions = new ushort[32];
