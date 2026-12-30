@@ -13,13 +13,13 @@ Use the helper below to profile a single Robot Framework test and collect:
 From the repository root:
 
 ```bash
-python3 tests/profile_test.py blink_simple
+python3 scripts/profile_test.py blink_simple
 ```
 
 You can also pass an explicit Robot test path:
 
 ```bash
-python3 tests/profile_test.py tests/testcases/pio/pio_blink/pio_blink.robot
+python3 scripts/profile_test.py tests/testcases/pio/pio_blink/pio_blink.robot
 ```
 
 ## Output

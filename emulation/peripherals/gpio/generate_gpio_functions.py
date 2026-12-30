@@ -138,7 +138,7 @@ def main():
     parser.add_argument(
         "--sdk",
         default=os.path.join(REPO_DIR, "tests", "pico-examples", "build", "_deps", "pico_sdk-src"),
-        help="pico-sdk checkout (default: the one fetched by tests/build_pico_examples.sh)",
+        help="pico-sdk checkout (default: the one fetched by scripts/build_pico_examples.sh)",
     )
     parser.add_argument(
         "--output",

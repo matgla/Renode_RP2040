@@ -81,7 +81,7 @@ You may use it inside your simulation scripts, look at `tests/prepare.resc` as a
 # RP2350 (Raspberry Pico 2) basic support
 
 RP2350A with Cortex-M33 cores is described in `cores/rp2350a.repl`, Raspberry Pico 2 board in `boards/raspberry_pico2.repl`.
-pico-examples built with `PICO_BOARD=pico2` (`tests/build_pico_examples.sh pico2`) run `hello_serial`, `blink`, `hello_gpio_irq`, `hello_multicore`, `multicore_runner`, `multicore_runner_queue`, `multicore_doorbell`, `hello_timer`, `timer_lowlevel`, `hello_divider`, `hello_48MHz` and `hello_watchdog`.
+pico-examples built with `PICO_BOARD=pico2` (`scripts/build_pico_examples.sh pico2`) run `hello_serial`, `blink`, `hello_gpio_irq`, `hello_multicore`, `multicore_runner`, `multicore_runner_queue`, `multicore_doorbell`, `hello_timer`, `timer_lowlevel`, `hello_divider`, `hello_48MHz` and `hello_watchdog`.
 
 ```
 (monitor) path add @repos/Renode_RP2040
@@ -175,7 +175,7 @@ Use this repository with stable Renode **1.17.1**.
 On Linux use `renode-1.17.1.linux-portable.tar.gz` (bundled runtime, used by CI).
 
 Building `Peripherals.dll` requires the .NET 10 SDK. The build looks for Renode assemblies in `RenodePath`
-(default `/opt/renode`); `run_tests.sh` derives it from the `renode` found on `PATH`, otherwise pass it explicitly:
+(default `/opt/renode`); `scripts/build_peripherals.sh` derives it from the `renode` found on `PATH`, otherwise pass it explicitly:
 
 ```bash
 dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode_1.17.1-portable
@@ -190,13 +190,13 @@ Tests require Python dependencies to be installed. The recommended way is to use
 
 ```bash
 # Setup virtual environment and install dependencies
-./setup_venv.sh
+./scripts/setup_venv.sh
 
 # Run tests
-./run_tests.sh
+./scripts/run_tests.sh
 
 # Run tests of one board only: rp2040, rp2350 or all (default)
-./run_tests.sh --board rp2350
+./scripts/run_tests.sh --board rp2350
 ```
 
 RP2040 tests are listed in `tests/tests.yaml`, RP2350 tests in `tests/tests_rp2350.yaml`.
@@ -214,8 +214,10 @@ source venv/bin/activate
 pip install -r tests/requirements.txt
 
 # Run tests
-./run_tests.sh
+./scripts/run_tests.sh
 ```
+
+Scripts in `scripts/` that build or run tests share one lock, so a second one started in the same checkout waits for the first.
 
 The test runner now builds `emulation/Peripherals.csproj` once at the start of a run and uses the precompiled DLL via `cores/initialize_peripherals.resc`. For live source compilation while developing peripherals, include `cores/initialize_peripherals_source.resc` explicitly.
 

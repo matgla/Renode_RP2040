@@ -17,8 +17,7 @@ or run `source ~/.bashrc`. With Renode 1.17.0 the DLL does not load and some I2C
 
 ## 2. Build the DLL after every change in emulation/
 
-    export RenodePath="$(dirname "$(readlink -f "$(command -v renode)")")"
-    dotnet build emulation/Peripherals.csproj -c Release
+    ./scripts/build_peripherals.sh     # takes RenodePath from the renode on PATH
 
 The Robot tests load `emulation/bin/Release/Peripherals.dll`. `run_unit_tests.py` does
 **not** rebuild it, so without this step you test the old code. A new .cs file must be
@@ -30,16 +29,17 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 |---|---|
 | One Robot suite | `renode-test tests/unit/sio/sio_rp2350_unit_tests.robot` |
 | Selected tests of a suite | `renode-test <suite>.robot -f "*Doorbell*"` |
-| All Robot unit tests, about 20 s | `python3 run_unit_tests.py -r` |
-| C# unit tests | `python3 run_unit_tests.py -c` |
-| All unit tests | `python3 run_unit_tests.py` |
-| Integration tests by name | `./run_single_test.sh blink --board rp2350` |
-| All integration tests | `./run_tests.sh --board rp2040` (or `rp2350`, `all`) |
+| All Robot unit tests, about 20 s | `python3 scripts/run_unit_tests.py -r` |
+| C# unit tests | `python3 scripts/run_unit_tests.py -c` |
+| All unit tests | `python3 scripts/run_unit_tests.py` |
+| Integration tests by name | `./scripts/run_single_test.sh blink --board rp2350` |
+| All integration tests | `./scripts/run_tests.sh --board rp2040` (or `rp2350`, `all`) |
 
 - The integration scripts build the DLL and pico-examples first. `--skip-build` skips both,
   use it only when the DLL is current.
-- `run_tests.sh` kills Renode processes running under dotnet when it exits, also ones it
-  did not start.
+- The scripts in `scripts/` share one lock (`repo_lock.py`): a second one waits and prints what it
+  waits for. Do not start them in parallel to save time. A direct `renode-test` or `dotnet build`
+  does not take the lock.
 - All Robot unit tests together have a 120 s limit, set in `run_unit_tests.py`.
 
 ## 4. Read the result
@@ -57,6 +57,6 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 1. The reproduction is in the repository, tagged, and fails for the right reason.
 2. Fix the model, rebuild the DLL, run the suite.
 3. Remove the `robot:skip-on-failure` tag in the same commit as the fix.
-4. Run `python3 run_unit_tests.py`, then the integration tests the plan lists.
+4. Run `python3 scripts/run_unit_tests.py`, then the integration tests the plan lists.
 
 Bugs not fixed yet: `grep -rn "skip-on-failure" tests/unit`

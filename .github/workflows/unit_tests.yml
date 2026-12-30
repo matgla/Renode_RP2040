@@ -44,7 +44,7 @@ jobs:
           export PATH=$PATH:$PWD/renode:$PWD/renode/tests
           # Set PYTHONPATH so Renode can find installed Python packages
           export PYTHONPATH=$(python3 -c "import site; print(site.getsitepackages()[0])")
-          python3 ./run_unit_tests.py -v
+          python3 ./scripts/run_unit_tests.py -v
 
       - uses: actions/upload-artifact@v4
         if: always()

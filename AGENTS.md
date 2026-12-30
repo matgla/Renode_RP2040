@@ -97,8 +97,6 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 │   │   └── i2c/              # I2C unit tests (Python/IronPython)
 │   ├── pico-examples/        # Pico SDK examples (cloned)
 │   ├── pico_examples_patches/# Patches for pico-examples
-│   ├── build_pico_examples.sh# Build script for examples
-│   ├── run_tests.py          # Parallel test runner
 │   ├── tests.yaml            # RP2040 test list
 │   ├── tests_rp2350.yaml     # RP2350 test list
 │   └── requirements.txt      # Python dependencies
@@ -109,8 +107,18 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 ├── images/                    # Documentation images
 ├── logs/                      # Log output directory
 ├── snapshots/                 # Emulation snapshots
-├── run_firmware.resc         # Quick firmware execution script
-└── setup_venv.sh             # Virtual environment setup
+├── scripts/                   # Build and test scripts, only one runs at a time (repo_lock.py)
+│   ├── setup_venv.sh         # Virtual environment setup
+│   ├── build_peripherals.sh  # Builds Peripherals.dll
+│   ├── build_pico_examples.sh# Build script for examples
+│   ├── run_tests.sh          # Builds and runs integration tests
+│   ├── run_single_test.sh    # The same for tests matching a pattern
+│   ├── run_tests_quick.sh    # Smoke tests
+│   ├── run_tests.py          # Parallel test runner used by the scripts above
+│   ├── run_unit_tests.py     # C# and Renode unit tests (.sh and .bat wrappers)
+│   ├── profile_test.py       # Profiling of one test
+│   └── repo_lock.py          # Lock shared by the scripts
+└── run_firmware.resc         # Quick firmware execution script
 ```
 
 ## Build and Test Commands
@@ -126,7 +134,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 
 ```bash
 # Setup Python virtual environment and install dependencies
-./setup_venv.sh
+./scripts/setup_venv.sh
 
 # Or manually:
 python3 -m venv venv
@@ -140,7 +148,7 @@ Tests use a precompiled peripherals DLL by default and build it once per run. Yo
 
 ```bash
 # Build the peripherals DLL (one time). RenodePath points at the directory containing
-# Infrastructure.dll (default /opt/renode; run_tests.sh derives it from `renode` on PATH)
+# Infrastructure.dll (default /opt/renode; scripts/build_peripherals.sh derives it from `renode` on PATH)
 dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode
 
 # The DLL will be created at:
@@ -153,19 +161,19 @@ dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/reno
 
 ```bash
 # Run all tests (builds pico-examples and runs test suite)
-./run_tests.sh
+./scripts/run_tests.sh
 
 # Run tests of one board only: rp2040, rp2350 or all (default)
-./run_tests.sh --board rp2350
+./scripts/run_tests.sh --board rp2350
 
 # Run tests matching a pattern
-./run_single_test.sh blink --board rp2040
+./scripts/run_single_test.sh blink --board rp2040
 
 # Run with custom renode-test path
-python3 tests/run_tests.py -r 3 -f tests/tests.yaml -f tests/tests_rp2350.yaml -e /path/to/renode-test
+python3 scripts/run_tests.py -r 3 -f tests/tests.yaml -f tests/tests_rp2350.yaml -e /path/to/renode-test
 
 # Run with specific thread count
-python3 tests/run_tests.py -j 4
+python3 scripts/run_tests.py -j 4
 ```
 
 ### Running Unit Tests
@@ -179,29 +187,29 @@ The project includes both C# unit tests and Renode-based unit tests with cross-p
 **Quick start (all platforms):**
 ```bash
 # Run all unit tests
-python run_unit_tests.py
+python scripts/run_unit_tests.py
 
 # Or on Linux/macOS:
-./run_unit_tests.sh
+./scripts/run_unit_tests.sh
 
 # Or on Windows:
-run_unit_tests.bat
+scripts\run_unit_tests.bat
 ```
 
 **Run only C# unit tests:**
 ```bash
-python run_unit_tests.py -c
+python scripts/run_unit_tests.py -c
 ```
 
 **Run only Renode Python tests:**
 ```bash
-python run_unit_tests.py -r
+python scripts/run_unit_tests.py -r
 ```
 
 **Additional options:**
 ```bash
-python run_unit_tests.py -v          # Verbose output
-python run_unit_tests.py -h          # Show all options
+python scripts/run_unit_tests.py -v          # Verbose output
+python scripts/run_unit_tests.py -h          # Show all options
 ```
 
 See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentation on I2C unit testing.
@@ -345,7 +353,7 @@ emulation SetGlobalQuantum "0.000001"
 - Renode raises NOCP UsageFault for unknown coprocessors. `RP2350Coprocessors` scans memories on start and emulates RCP (p7), GPIO (p0) and DCP (p4) instructions with address hooks; pre-opcode hooks can't skip instructions.
 - Core 0 starts from the flash image vector table (`InitVectorTableOffset`/`VectorTableOffset 0x10000000`, so watchdog reboots also start from flash), bootrom flash boot is not modelled. Core 1 waits in the bootrom until RCP salt is reported initialised (`mrc p7, #1, APSR_nzcv` returns RCP boolean true, N and C set), then follows the SDK FIFO launch sequence.
 - Peripherals shared between chips take `IRPClocks` (implemented by `RP2040Clocks` and `RP2350Clocks`) instead of a concrete clocks class. RP2350 watchdog is `RP2040Watchdog` with `ticks: ticks` (`RP2350Ticks`, no TICK register, no RP2040-E1 doubling).
-- Examples are built by `tests/build_pico_examples.sh pico2` into `tests/pico-examples/build_pico2`, tests live in `tests/testcases/rp2350`, include `tests/prepare_rp2350.resc` and are listed in `tests/tests_rp2350.yaml`.
+- Examples are built by `scripts/build_pico_examples.sh pico2` into `tests/pico-examples/build_pico2`, tests live in `tests/testcases/rp2350`, include `tests/prepare_rp2350.resc` and are listed in `tests/tests_rp2350.yaml`.
 
 ## Common Issues
 
@@ -359,7 +367,7 @@ emulation SetGlobalQuantum "0.000001"
 1. Modify C# peripherals in `emulation/peripherals/`
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)
 3. Add tests in `tests/testcases/`
-4. Run `./run_tests.sh` to verify
+4. Run `./scripts/run_tests.sh` to verify
 5. Update README.md peripheral status table if needed
 
 ## License

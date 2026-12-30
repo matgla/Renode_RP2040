@@ -1,17 +1,19 @@
 #!/bin/bash
 
 # Run a single test or tests matching a pattern
-# Usage: ./run_single_test.sh <test_name_or_pattern> [--skip-build] [--board rp2040|rp2350|all]
+# Usage: ./scripts/run_single_test.sh <test_name_or_pattern> [--skip-build] [--board rp2040|rp2350|all]
 # Examples:
-#   ./run_single_test.sh blink
-#   ./run_single_test.sh dma
-#   ./run_single_test.sh blink --skip-build
-#   ./run_single_test.sh blink --board rp2350
+#   ./scripts/run_single_test.sh blink
+#   ./scripts/run_single_test.sh dma
+#   ./scripts/run_single_test.sh blink --skip-build
+#   ./scripts/run_single_test.sh blink --board rp2350
 
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV_DIR="$SCRIPT_DIR/venv"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ARGS=("$@")
+VENV_DIR="$REPO_DIR/venv"
 VENV_PYTHON="$VENV_DIR/bin/python3"
 
 if [ $# -lt 1 ]; then
@@ -66,6 +68,12 @@ case "$BOARD" in
         ;;
 esac
 
+# Only one script may use this checkout at a time, see repo_lock.py
+if ! [ "${RENODE_RP2040_LOCK_HELD:-}" -ef "$REPO_DIR" ]; then
+    exec python3 "$SCRIPT_DIR/repo_lock.py" -- "$BASH" "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "${ARGS[@]}"
+fi
+cd "$REPO_DIR"
+
 # Check if virtual environment exists
 if [ -d "$VENV_DIR" ] && [ -f "$VENV_PYTHON" ]; then
     source "$VENV_DIR/bin/activate"
@@ -76,17 +84,16 @@ fi
 
 # Build unless skipped
 if [ "$SKIP_BUILD" -eq 0 ]; then
-    echo "Building RP2040 peripherals DLL"
-    dotnet build ./emulation/Peripherals.csproj -c Release
+    ./scripts/build_peripherals.sh
     for example_board in "${EXAMPLE_BOARDS[@]}"; do
-        ./tests/build_pico_examples.sh "$example_board"
+        ./scripts/build_pico_examples.sh "$example_board"
     done
 else
     echo "Skipping DLL and pico-examples build (--skip-build specified)"
 fi
 
 # Find matching tests
-OUTPUT_DIR="${SCRIPT_DIR}/output"
+OUTPUT_DIR="$REPO_DIR/output"
 mkdir -p "$OUTPUT_DIR"
 
 # Search for matching tests
@@ -118,4 +125,4 @@ echo "Found $NUM_TESTS matching test(s):"
 echo "$MATCHING_TESTS"
 echo ""
 
-$PYTHON_CMD -u ./tests/run_tests.py -r 1 -f "$TEMP_TEST_LIST" -o "$OUTPUT_DIR" -j 1
+$PYTHON_CMD -u ./scripts/run_tests.py -r 1 -f "$TEMP_TEST_LIST" -o "$OUTPUT_DIR" -j 1
