@@ -1,5 +1,5 @@
 /**
- * rp2040_native_pio_pins.cs
+ * rp2040_pio_pins.cs
  *
  * Copyright (c) 2026 OyasanBa2 (GitHub: oyasan2-ba2)
  *
@@ -7,7 +7,7 @@
  */
 
 //
-// Connects RP2040NativePIO to the GPIO and clock models of this repository.
+// Connects RP2040ManagedPio to the GPIO and clock models of this repository.
 //
 using System.Collections.Generic;
 
@@ -16,9 +16,9 @@ using Antmicro.Renode.Peripherals.GPIOPort;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class RP2040NativePIOPins : IPioPins
+    public class RP2040PioPins : IPioPins
     {
-        public RP2040NativePIOPins(RP2040GPIO gpio, IRPClocks clocks)
+        public RP2040PioPins(RP2040GPIO gpio, IRPClocks clocks)
         {
             this.gpio = gpio;
             this.clocks = clocks;
@@ -28,7 +28,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
         }
 
-        public void Attach(RP2040NativePIO pio, int id)
+        public void Attach(RP2040ManagedPio pio, int id)
         {
             var source = new Source { Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
             sources[id] = source;

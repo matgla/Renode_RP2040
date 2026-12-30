@@ -1,4 +1,4 @@
-using "../cores/rp2040_native_pio.repl"
+using "../cores/rp2040_managed_pio.repl"
 
 led: Miscellaneous.LED @ gpio 25
 

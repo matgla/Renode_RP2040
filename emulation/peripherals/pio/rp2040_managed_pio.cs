@@ -1,5 +1,5 @@
 /**
- * rp2040_native_pio.cs
+ * rp2040_managed_pio.cs
  *
  * Copyright (c) 2026 OyasanBa2 (GitHub: oyasan2-ba2)
  *
@@ -38,7 +38,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         // Called once from the PIO constructor. The pin side then calls pio.OnPinChanged on the same thread for every input change,
         // pio.CatchUp before the CPU reads the pins if the PIO has to be up to date, and sets pio.Frequency when the clock changes.
-        void Attach(RP2040NativePIO pio, int id);
+        void Attach(RP2040ManagedPio pio, int id);
 
         // All output levels and output enables of the PIO. Called when they change and when the PIO is reset
         void Drive(int id, ulong levels, ulong enables);
@@ -58,9 +58,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         ulong GetRequestTotal(int line);
     }
 
-    public class RP2040NativePIO : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource
+    public class RP2040ManagedPio : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource
     {
-        public RP2040NativePIO(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000, uint syncPeriodUs = 10)
+        public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000, uint syncPeriodUs = 10)
         {
             this.machine = machine;
             this.pins = pins;
@@ -630,7 +630,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private class StateMachine
         {
-            public StateMachine(RP2040NativePIO parent, int index) { p = parent; Index = index; }
+            public StateMachine(RP2040ManagedPio parent, int index) { p = parent; Index = index; }
 
             public void Reset()
             {
@@ -1020,7 +1020,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public ulong TxTaken, RxAdded; // totals for IDataRequestSource
             public readonly Queue<uint> Tx = new Queue<uint>(8), Rx = new Queue<uint>(8);
 
-            private readonly RP2040NativePIO p;
+            private readonly RP2040ManagedPio p;
             private uint clkdiv, exec, shift, pin, x, y, osr, isr, sideMask, sideValue, loopPc;
             private ulong div = 256;
             public ulong ForcedAt = ulong.MaxValue;

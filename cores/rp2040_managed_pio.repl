@@ -2,7 +2,7 @@ using "./rp2040_base.repl"
 
 // PIO written in C#, without libpiosim. See "How PIO simulation works" in README.md
 
-pio0: Miscellaneous.RP2040NativePIO @ sysbus 0x50200000
+pio0: Miscellaneous.RP2040ManagedPio @ sysbus 0x50200000
     address: 0x50200000
     id: 0
     pins: pioPins
@@ -10,7 +10,7 @@ pio0: Miscellaneous.RP2040NativePIO @ sysbus 0x50200000
     IRQ1 -> nvic0@8 | nvic1@8
     [0-7] -> dma@[0-7]
 
-pio1: Miscellaneous.RP2040NativePIO @ sysbus 0x50300000
+pio1: Miscellaneous.RP2040ManagedPio @ sysbus 0x50300000
     address: 0x50300000
     id: 1
     pins: pioPins
@@ -18,6 +18,6 @@ pio1: Miscellaneous.RP2040NativePIO @ sysbus 0x50300000
     IRQ1 -> nvic0@10 | nvic1@10
     [0-7] -> dma@[8-15]
 
-pioPins: Miscellaneous.RP2040NativePIOPins @ none
+pioPins: Miscellaneous.RP2040PioPins @ none
     gpio: gpio
     clocks: clocks

@@ -12,7 +12,7 @@ ${EXAMPLES}     ${CURDIR}/../../../pico-examples/build/pio
 Load Example
     [Arguments]                 ${path}  @{connections}
     Execute Command             $global.TEST_FILE=@${EXAMPLES}/${path}.elf
-    Execute Command             include @${CURDIR}/native_pio.resc
+    Execute Command             include @${CURDIR}/managed_pio.resc
     FOR  ${connection}  IN  @{connections}
         Execute Command         machine LoadPlatformDescriptionFromString "gpio: { ${connection} }"
     END

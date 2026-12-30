@@ -53,14 +53,14 @@ PIO is implemented as external simulator written in C++: `piosim` directory. Dec
 Due to that PIO is modelled as additional CPU.
 Renode executes more than 1 step at once on given CPU, so manual synchronization is necessary in some cases, like interworking between SPI and PIO.
 
-## Native PIO (optional)
+## Managed PIO (optional)
 
-There is also a PIO written in C# (`RP2040NativePIO`), which needs no external library. It is not used by default. To use it, load the board with another platform file:
+There is also a PIO written in C# (`RP2040ManagedPio`), which needs no external library. It is not used by default. To use it, load the board with another platform file:
 ```
-(monitor) $platform_file=@boards/raspberry_pico_native_pio.repl
+(monitor) $platform_file=@boards/raspberry_pico_managed_pio.repl
 (monitor) include @boards/initialize_raspberry_pico.resc
 ```
-For a custom board, use `cores/rp2040_native_pio.repl` instead of `cores/rp2040.repl`.
+For a custom board, use `cores/rp2040_managed_pio.repl` instead of `cores/rp2040.repl`.
 
 It supports the IRQ and DMA requests of the PIO. Instructions are executed with exact clock numbers inside the model, but other peripherals see a pin change only when the PIO catches up with the virtual time: on a register access, on an input change, and every 10 us (`syncPeriodUs`), limited by the global quantum. The order of the changes is kept.
 

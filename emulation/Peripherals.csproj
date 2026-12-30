@@ -44,8 +44,8 @@
     
     <!-- PIO -->
     <Compile Include="peripherals/pio/rp2040_pio.cs" />
-    <Compile Include="peripherals/pio/rp2040_native_pio.cs" />
-    <Compile Include="peripherals/pio/rp2040_native_pio_pins.cs" />
+    <Compile Include="peripherals/pio/rp2040_managed_pio.cs" />
+    <Compile Include="peripherals/pio/rp2040_pio_pins.cs" />
     
     <!-- SPI -->
     <Compile Include="peripherals/spi/rp2040_spi.cs" />
