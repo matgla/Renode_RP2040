@@ -1,4 +1,5 @@
 *** Settings ***
+Resource        boot_common.resource
 Resource        ../../common.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
@@ -6,17 +7,14 @@ Test Timeout    60 seconds
 
 *** Variables ***
 ${WATCHDOG_BASE}     0x400d8000
+${PSM_BASE}          0x40018000
+${PROC1}             24
 ${VECTOR_CODE}       0x10100000
+${HELLO_SERIAL_ELF}  ${CURDIR}/../../pico-examples/build_pico2/hello_world/serial/hello_serial.elf
 
 *** Keywords ***
 Prepare Boot
     Execute Command    include @${CURDIR}/boot_rp2350_unit_tests.resc
-
-Get Number
-    [Arguments]        ${command}
-    ${text}=           Execute Command    ${command}
-    ${value}=          Convert To Integer    ${text.strip()}
-    RETURN             ${value}
 
 IDAU Of Core Should Be Configured
     [Arguments]        ${cpu}
@@ -38,6 +36,8 @@ Core 1 Should Wait In The Bootrom
     Should Be True     ${after} - ${before} < 1000    core 1 executed ${after} - ${before} instructions in 1 ms
 
 *** Test Cases ***
+# --- Behaviour that is already right ---
+
 Should Load Bootrom Of Stepping A4
     Prepare Boot
     ${version}=        Get Number    sysbus ReadByte 0x13
@@ -81,11 +81,104 @@ Bootrom Should Start A Watchdog Vector
     # The way out of the bootrom is a branch through the Secure gateways, it needs the IDAU
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
-    Execute Command    sysbus WriteDoubleWord ${{ ${WATCHDOG_BASE} + 0x1c }} 0xb007c0d3
-    Execute Command    sysbus WriteDoubleWord ${{ ${WATCHDOG_BASE} + 0x20 }} ${{ (${VECTOR_CODE} | 1) ^ 0x4ff83f2d }}
-    Execute Command    sysbus WriteDoubleWord ${{ ${WATCHDOG_BASE} + 0x24 }} 0x20040000
-    Execute Command    sysbus WriteDoubleWord ${{ ${WATCHDOG_BASE} + 0x28 }} ${{ ${VECTOR_CODE} | 1 }}
-    Execute Command    cpu0 VectorTableOffset 0x0
+    Bootrom Should Start Watchdog Vector    ${VECTOR_CODE}
+
+Vector With Wrong Magic Is Ignored
+    Prepare Boot
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Watchdog Vector    ${VECTOR_CODE}    0xdeadbeef
+    Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
-    ${pc}=             Get Number    cpu0 PC
-    Should Be Equal As Integers    ${pc}    ${VECTOR_CODE}
+    Pc Should Not Be In Flash    cpu0
+
+Vector With Wrong Xor Is Ignored
+    Prepare Boot
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Watchdog Vector With Xor    ${VECTOR_CODE}    0x12345678
+    Start Core From Bootrom
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Not Be In Flash    cpu0
+
+Watchdog Reboot Twice Keeps Scratch 0
+    Prepare Boot
+    Write Register     ${WATCHDOG_BASE}    0x0c    0x11111111
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.001"
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.001"
+    Register Should Be    ${WATCHDOG_BASE}    0x08    2
+    Register Should Be    ${WATCHDOG_BASE}    0x0c    0x11111111
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+
+BT3 Machine Reset Clears Scratch
+    [Tags]    BT3    robot:skip-on-failure
+    Prepare Boot
+    Write Register     ${WATCHDOG_BASE}    0x18    0x20040000
+    Execute Command    machine Reset
+    Register Should Be    ${WATCHDOG_BASE}    0x18    0
+
+BT3 Machine Reset After Watchdog Reboot Clears Reason And Scratch
+    [Tags]    BT3    robot:skip-on-failure
+    Prepare Boot
+    Write Register     ${WATCHDOG_BASE}    0x18    0x20040000
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.001"
+    Register Should Be    ${WATCHDOG_BASE}    0x08    2
+    Execute Command    machine Reset
+    Register Should Be    ${WATCHDOG_BASE}    0x08    0
+    Register Should Be    ${WATCHDOG_BASE}    0x18    0
+
+BT5 Core 0 From Address 0 Boots Flash
+    [Tags]    BT5    robot:skip-on-failure
+    Prepare Boot
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be In Flash    cpu0
+
+BT6 Gpio Hi In Bit 27 Is Set
+    [Tags]    BT6    robot:skip-on-failure
+    Prepare Boot
+    ${value}=          Execute Command    sysbus ReadDoubleWord 0xd0000008 sysbus.cpu0
+    ${bit}=            Evaluate    (int("${value.strip()}", 0) >> 27) & 1
+    Should Be Equal As Integers    ${bit}    1
+
+BT7 Untranslated Flash Window Matches Flash
+    [Tags]    BT7    robot:skip-on-failure
+    Prepare Boot
+    Write Register     0x10000000    0x00000    0x12345678
+    ${value}=          Execute Command    sysbus ReadDoubleWord 0x1c000000
+    Should Be Equal As Integers    ${value.strip()}    0x12345678
+
+BT8 Bootram Aliases
+    [Tags]    BT8    robot:skip-on-failure
+    Prepare Boot
+    # write 1 as a halfword to the XOR alias of 0x400e035c, read it back
+    Execute Command    sysbus WriteWord 0x400e235c 1
+    ${value}=          Execute Command    sysbus ReadDoubleWord 0x400e035c
+    Should Be Equal As Integers    ${value.strip()}    1
+
+BT9 Loadelf Keeps Flash End
+    [Tags]    BT9    robot:skip-on-failure
+    Prepare Boot
+    Execute Command    sysbus LoadELF @${HELLO_SERIAL_ELF}
+    # .flash_end (IMAGE_DEF) at 0x10001e1c in the current build; the .bss
+    # segment has the same physical address and file size 0
+    Register Should Be    0x10000000    0x01e1c    0xffffded3
+
+BT11 Watchdog Vector Clears Scratch 4 From Flash Start
+    [Tags]    BT11    robot:skip-on-failure
+    Prepare Boot
+    Execute Command    sysbus.cpu0 InitVectorTableOffset 0x10000000
+    Execute Command    sysbus.cpu0 VectorTableOffset 0x10000000
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Watchdog Vector    ${VECTOR_CODE}
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.005"
+    Register Should Be    ${WATCHDOG_BASE}    0x1c    0
+
+BT14 Psm Reset Of Core 1
+    [Tags]    BT14    robot:skip-on-failure
+    Prepare Boot
+    Set Core 1 Loop In Sram
+    Reset Core 1 By Psm
+    Pc Should Be In Bootrom    cpu1

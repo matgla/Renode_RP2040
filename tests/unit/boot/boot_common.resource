@@ -1,0 +1,96 @@
+*** Keywords ***
+
+# Shared helpers for the boot suites. The chip-specific .robot file defines
+# ${WATCHDOG_BASE}, ${PSM_BASE} and ${PROC1} (the FRCE_OFF bit of core 1),
+# and ${HELLO_SERIAL_ELF}. Unlike in other suites the cores run here.
+
+Get Number
+    [Arguments]        ${command}
+    ${text}=           Execute Command    ${command}
+    ${value}=          Convert To Integer    ${text.strip()}
+    RETURN             ${value}
+
+Read Register
+    [Arguments]        ${base}    ${offset}
+    ${address}=        Evaluate    hex(int("${base}", 0) + int("${offset}", 0))
+    ${value}=          Execute Command    sysbus ReadDoubleWord ${address}
+    RETURN             ${value.strip()}
+
+Write Register
+    [Arguments]        ${base}    ${offset}    ${value}
+    ${address}=        Evaluate    hex(int("${base}", 0) + int("${offset}", 0))
+    Execute Command    sysbus WriteDoubleWord ${address} ${value}
+
+Register Should Be
+    [Arguments]        ${base}    ${offset}    ${expected}
+    ${value}=          Read Register    ${base}    ${offset}
+    Should Be Equal As Integers    ${value}    ${expected}
+
+Pc Should Be
+    [Arguments]        ${cpu}    ${expected}
+    ${pc}=             Get Number    ${cpu} PC
+    Should Be Equal As Integers    ${pc}    ${expected}
+
+Pc Should Be In Flash
+    [Arguments]        ${cpu}
+    ${pc}=             Get Number    ${cpu} PC
+    Should Be True     0x10000000 <= ${pc} < 0x11000000    ${cpu} is at ${pc}
+
+Pc Should Be In Bootrom
+    [Arguments]        ${cpu}
+    ${pc}=             Get Number    ${cpu} PC
+    Should Be True     ${pc} < 0x8000    ${cpu} is at ${pc}
+
+Pc Should Not Be In Flash
+    [Arguments]        ${cpu}
+    ${pc}=             Get Number    ${cpu} PC
+    Should Be True     ${pc} < 0x10000000    ${cpu} is at ${pc}
+
+Start Core From Bootrom
+    Execute Command    cpu0 VectorTableOffset 0x0
+
+Write Watchdog Vector
+    # scratch 4: magic, scratch 5: (handler | 1) ^ 0x4ff83f2d,
+    # scratch 6: SP, scratch 7: handler
+    [Arguments]        ${address}    ${magic}=0xb007c0d3
+    Write Register     ${WATCHDOG_BASE}    0x1c    ${magic}
+    Write Register     ${WATCHDOG_BASE}    0x20    ${{ (${address} | 1) ^ 0x4ff83f2d }}
+    Write Register     ${WATCHDOG_BASE}    0x24    0x20040000
+    Write Register     ${WATCHDOG_BASE}    0x28    ${{ ${address} | 1 }}
+
+Write Watchdog Vector With Xor
+    [Arguments]        ${address}    ${xor_value}
+    Write Register     ${WATCHDOG_BASE}    0x1c    0xb007c0d3
+    Write Register     ${WATCHDOG_BASE}    0x20    ${xor_value}
+    Write Register     ${WATCHDOG_BASE}    0x24    0x20040000
+    Write Register     ${WATCHDOG_BASE}    0x28    ${{ ${address} | 1 }}
+
+Reboot By Watchdog
+    Write Register     ${WATCHDOG_BASE}    0x00    0x80000000
+
+Bootrom Should Start Watchdog Vector
+    [Arguments]        ${address}
+    Write Watchdog Vector    ${address}
+    Start Core From Bootrom
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    ${address}
+
+Set Core 1 Loop In Sram
+    # vector table at 0x20010000: SP, then the loop at 0x20010010 (b .)
+    Execute Command    sysbus WriteDoubleWord 0x20010000 0x20042000
+    Execute Command    sysbus WriteDoubleWord 0x20010004 0x20010011
+    Execute Command    sysbus WriteDoubleWord 0x20010010 0xe7fe
+    Execute Command    sysbus.cpu1 VectorTableOffset 0x20010000
+    Execute Command    cpu0 IsHalted true
+    Execute Command    emulation RunFor "0.001"
+    Pc Should Be      cpu1    0x20010010
+
+Reset Core 1 By Psm
+    # FRCE_OFF PROC1: set through the SET alias, then clear through the
+    # CLEAR alias, which resets the core and starts it from the bootrom
+    ${bit}=           Evaluate    1 << int("${PROC1}", 0)
+    ${set_alias}=     Evaluate    hex(int("${PSM_BASE}", 0) + 0x2004)
+    ${clear_alias}=   Evaluate    hex(int("${PSM_BASE}", 0) + 0x3004)
+    Execute Command   sysbus WriteDoubleWord ${set_alias} ${bit}
+    Execute Command   sysbus WriteDoubleWord ${clear_alias} ${bit}
+    Execute Command   emulation RunFor "0.001"

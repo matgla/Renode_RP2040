@@ -1,0 +1,9 @@
+# Boot Unit Test Setup for Renode (RP2040)
+# Unlike in other unit suites the cores run the real bootrom here.
+
+$machine_name="boot_rp2040_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+
+emulation SetGlobalQuantum "0.00001"
