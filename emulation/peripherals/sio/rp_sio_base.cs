@@ -54,10 +54,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if ((gpioOe[0] & bit) != 0)
                 {
                     gpio.SetOutputEnableBitset(bit, RpGpioFunction.SIO);
-                    // Drive the stored level, clear first so the set signals OperationDone last
                     if ((gpioOut[0] & bit) != 0)
                     {
-                        gpio.ClearGpioBitset(bit, RpGpioFunction.SIO);
                         gpio.SetGpioBitset(bit, RpGpioFunction.SIO);
                     }
                     else
@@ -81,6 +79,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 gpioOut[1] = 0;
                 gpioOe[0] = 0;
                 gpioOe[1] = 0;
+                gpio.ClearOutputEnableBitset(gpio.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
                 for (var i = 0; i < NumberOfCores; ++i)
                 {
                     fifo[i].Clear();
@@ -201,7 +200,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // The GPIO coprocessor does not go through the bus, so both cores can be here at once
             lock (sync)
             {
-                var newValue = Apply(values[bank], operation, value);
+                var oldValue = values[bank];
+                var newValue = Apply(oldValue, operation, value);
                 values[bank] = newValue;
 
                 // Put drives every pin again, the pin may differ from the previously stored value
@@ -221,10 +221,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         gpio.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
                         gpio.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
                         // A pin whose OE goes to 1 takes its stored OUT level
-                        var driveClear = ~gpioOut[bank] & setMask;
-                        var driveSet = gpioOut[bank] & setMask;
-                        gpio.ClearGpioBitset(driveClear, RpGpioFunction.SIO);
-                        gpio.SetGpioBitset(driveSet, RpGpioFunction.SIO);
+                        var enabled = setMask & ~oldValue;
+                        if (enabled != 0)
+                        {
+                            gpio.ClearGpioBitset(~gpioOut[bank] & enabled, RpGpioFunction.SIO);
+                            gpio.SetGpioBitset(gpioOut[bank] & enabled, RpGpioFunction.SIO);
+                        }
                     }
                     else
                     {

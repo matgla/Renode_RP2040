@@ -377,3 +377,15 @@ GPIO Coprocessor Keeps Writes Of Both Cores
         ${lost}=    Execute Command    cpu${core} GetRegister 6
         Should Be Equal As Integers    ${lost.strip()}    0
     END
+
+Selecting SIO Function Does Not Pulse High Pin
+    Prepare SIO
+    Selecting Sio Does Not Pulse High Pin
+
+GPIO_OE Write Signals OperationDone Only When It Enables Pins
+    Prepare SIO
+    Operation Done Only When Oe Enables Pins
+
+Reset Disables Outputs Of SIO Pins Only
+    Prepare SIO
+    Reset Disables Sio Outputs Only

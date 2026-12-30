@@ -257,3 +257,36 @@ GPIO_OE Repeated Put Enables Output Again
 GPIO_OUT Put Signals OperationDone After All Pins Change
     Prepare SIO
     Operation Done Comes After All Pins Change
+
+Selecting SIO Function Does Not Pulse High Pin
+    Prepare SIO
+    Selecting Sio Does Not Pulse High Pin
+
+GPIO_OE Write Signals OperationDone Only When It Enables Pins
+    Prepare SIO
+    Operation Done Only When Oe Enables Pins
+
+Reset Disables Outputs Of SIO Pins Only
+    Prepare SIO
+    Reset Disables Sio Outputs Only
+
+I2C Keeps Output Of Pin Moved To SIO
+    # GPIO 4 is SDA of I2C0 and then goes straight to SIO, as in gpio_init()
+    Prepare SIO
+    Select Pin Function    0x40014024    3
+    Select Pin Function    ${GPIO_CTRL_5}    3
+    Select Pin Function    0x40014024    5
+    Write SIO As Core    0    ${OE_SET}    0x10
+    Write SIO As Core    0    ${OUT_SET}    0x10
+    # master write with STOP to address 0x42, there is no such device
+    Execute Command    sysbus WriteDoubleWord 0x4004406c 0
+    Execute Command    sysbus WriteDoubleWord 0x40044000 0x63
+    Execute Command    sysbus WriteDoubleWord 0x40044004 0x42
+    Execute Command    sysbus WriteDoubleWord 0x4004406c 1
+    Execute Command    sysbus WriteDoubleWord 0x40044010 0x2aa
+    Execute Command    emulation RunFor "0.01"
+    # IC_TX_ABRT_SOURCE: the transfer ended with a NACK of the address
+    ${abort}=    Execute Command    sysbus ReadDoubleWord 0x40044080
+    Should Be Equal As Integers    ${abort.strip()}    0x1
+    Write SIO As Core    0    ${OUT_CLR}    0x10
+    Gpio In Bits Should Be    0x10    0

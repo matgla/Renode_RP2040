@@ -633,3 +633,42 @@ Operation Done Comes After All Pins Change
         ${expected}=    Evaluate    str([${value}])
         Should Be Equal    ${seen.strip()}    ${expected}
     END
+
+Selecting Sio Does Not Pulse High Pin
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    Write SIO As Core    0    ${OUT}    0x20
+    # the pin keeps its level with another function
+    Select Pin Function    ${GPIO_CTRL_5}    2
+    Gpio In Bits Should Be    0x20    0x20
+    Execute Command    python "levels = []; monitor.Machine['sysbus.gpio'].GetGpio(5).AddStateChangedHook(lambda state: levels.append(state)); del levels[:]"
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    ${levels}=    Execute Command    python "print(levels)"
+    Should Be Equal    ${levels.strip()}    []
+    Gpio In Bits Should Be    0x20    0x20
+
+Operation Done Only When Oe Enables Pins
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Execute Command    python "seen = []; monitor.Machine['sysbus.gpio'].OperationDone.AddStateChangedHook(lambda state: seen.append(1)); del seen[:]"
+    # pin 5 is enabled, enabled again, disabled; pin 6 does not have the SIO function
+    FOR    ${register}    ${value}    ${expected}    IN
+    ...    OE_SET    0x20    1
+    ...    OE_SET    0x20    1
+    ...    OE_CLR    0x20    1
+    ...    OE_SET    0x40    1
+    ...    OE_SET    0x20    2
+        Write SIO As Core    0    ${${register}}    ${value}
+        ${count}=    Execute Command    python "print(len(seen))"
+        Should Be Equal As Integers    ${count.strip()}    ${expected}
+    END
+
+Reset Disables Sio Outputs Only
+    # pin 6 has the UART function, its output does not depend on SIO
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Select Pin Function    ${GPIO_CTRL_6}    2
+    Write SIO As Core    0    ${OE}    0x20
+    ${enabled}=    Execute Command    sysbus.gpio GetOutputEnableBitmap
+    Should Be Equal As Integers    ${enabled.strip()}    0x60
+    Reset SIO
+    ${enabled}=    Execute Command    sysbus.gpio GetOutputEnableBitmap
+    Should Be Equal As Integers    ${enabled.strip()}    0x40
