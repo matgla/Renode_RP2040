@@ -158,6 +158,17 @@ inside renode console:
 ```
 and open localhost:8080 in your web browser.
 
+[`raspberry_clock.repl`](./raspberry_clock.repl) is an example of a custom board for the GUI: a Raspberry Pico with a LED, a button and a 4-digit 7-segment display.
+Start Renode from the root of the repository:
+```
+(monitor) $global.FIRMWARE=@your_firmware.elf
+(monitor) $platform_file=@raspberry_clock.repl
+(monitor) include @run_firmware.resc
+(rasbperry_pico) startVisualization 8080
+(rasbperry_pico) start
+```
+Use `pause` before `stopVisualization`.
+
 Layouts are defined by user and can be saved in JSON file with `save` button inside `layout` section.
 
 Loading is supported from website or with `visualizationLoadLayout @path_to_file` command.
