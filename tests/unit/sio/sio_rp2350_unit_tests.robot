@@ -45,10 +45,55 @@ ${GPIO_CTRL_5}         0x4002802c
 ${GPIO_CTRL_6}         0x40028034
 ${GPIO_OUT_BYTE_EXPECTED}  0xa5a5a5a5
 
+# CRm of GPIO coprocessor instructions
+${CP_OUT}              0
+${CP_HI_OUT}           1
+${CP_OE}               4
+${CP_HI_OE}            5
+${CP_IN}               8
+${CP_HI_IN}            9
+
 *** Keywords ***
 
 Prepare SIO
     Execute Command    include @${CURDIR}/sio_rp2350_unit_tests.resc
+
+Execute Coprocessor Instruction
+    # Runs one 32-bit instruction on core 0, from SRAM. The emulation has to run,
+    # RP2350Coprocessors uses hooks on executed addresses.
+    # It is followed by a loop of nop and branch. After "b ." alone the core sleeps and
+    # does not start again from a new PC.
+    [Arguments]    ${first_halfword}    ${second_halfword}
+    Execute Command    sysbus WriteWord 0x20001000 ${first_halfword}
+    Execute Command    sysbus WriteWord 0x20001002 ${second_halfword}
+    Execute Command    sysbus WriteWord 0x20001004 0xbf00
+    Execute Command    sysbus WriteWord 0x20001006 0xe7fd
+    Execute Command    cpu0 PC 0x20001000
+    Execute Command    cpu0 IsHalted false
+    Execute Command    emulation RunFor "0.0001"
+    Execute Command    cpu0 IsHalted true
+    # the core is in the loop, so the instruction did not fault
+    ${pc}=    Execute Command    cpu0 PC
+    Should Be True    int("${pc.strip()}", 0) in (0x20001004, 0x20001006)
+
+Gpio Coprocessor Write
+    # mcr p0, #opc1, r0, c0, crm. Opc1 is 0-3 for put, xor, set, clr of the register,
+    # 5-7 for xor, set, clr of the pin with number in r0
+    [Arguments]    ${opc1}    ${crm}    ${value}
+    Execute Command    cpu0 SetRegister 0 ${value}
+    ${first}=     Evaluate    hex(0xee00 | (${opc1} << 5))
+    ${second}=    Evaluate    hex(0x0010 | ${crm})
+    Execute Coprocessor Instruction    ${first}    ${second}
+
+Gpio Coprocessor Bits Should Be
+    # mrc p0, #0, r1, c0, crm
+    [Arguments]    ${crm}    ${mask}    ${expected}
+    Execute Command    cpu0 SetRegister 1 0xdeadbeef
+    ${second}=    Evaluate    hex(0x1010 | ${crm})
+    Execute Coprocessor Instruction    0xee10    ${second}
+    ${value}=    Execute Command    cpu0 GetRegister 1
+    ${bits}=    Evaluate    int("${value.strip()}", 0) & ${mask}
+    Should Be Equal As Integers    ${bits}    ${expected}
 
 *** Test Cases ***
 
@@ -245,3 +290,44 @@ B24 Narrow Writes Release Spinlock
     [Tags]    B24
     Prepare SIO
     Narrow Writes Release Spinlock
+
+GPIO Coprocessor Accesses Low Bank
+    Prepare SIO
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Gpio Coprocessor Write    2    ${CP_OE}    0x20
+    Gpio Coprocessor Bits Should Be    ${CP_OE}    0xff    0x20
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x20
+    # put, xor, set, clr of the register, then xor, clr, set of pin 5
+    FOR    ${opc1}    ${value}    ${expected}    IN
+    ...    0    0x20    0x20
+    ...    1    0x20    0x00
+    ...    2    0x20    0x20
+    ...    3    0x20    0x00
+    ...    5    5       0x20
+    ...    7    5       0x00
+    ...    6    5       0x20
+        Gpio Coprocessor Write    ${opc1}    ${CP_OUT}    ${value}
+        Gpio Coprocessor Bits Should Be    ${CP_OUT}    0xff    ${expected}
+        Gpio Coprocessor Bits Should Be    ${CP_IN}    0xff    ${expected}
+        SIO Register Bits Should Be    0    ${OUT}    0xff    ${expected}
+    END
+    Gpio Coprocessor Write    3    ${CP_OE}    0x20
+    Gpio Coprocessor Bits Should Be    ${CP_OE}    0xff    0
+
+GPIO Coprocessor Accesses High Bank
+    # reserved bits 23:16 are masked (B20) and GPIO_HI_IN is 0 (B19), as on the bus
+    Prepare SIO
+    FOR    ${crm}    ${offset}    IN
+    ...    ${CP_HI_OUT}    ${HI_OUT}
+    ...    ${CP_HI_OE}     ${HI_OE}
+        FOR    ${opc1}    ${value}    ${expected}    IN
+        ...    0    0xffffffff    0xff00ffff
+        ...    1    0xffffffff    0x00000000
+        ...    2    0xffffffff    0xff00ffff
+        ...    3    0x00ff00ff    0xff00ff00
+            Gpio Coprocessor Write    ${opc1}    ${crm}    ${value}
+            Gpio Coprocessor Bits Should Be    ${crm}    0xffffffff    ${expected}
+            SIO Register Should Be    0    ${offset}    ${expected}
+            Gpio Coprocessor Bits Should Be    ${CP_HI_IN}    0xffffffff    0
+        END
+    END
