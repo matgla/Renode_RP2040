@@ -339,7 +339,7 @@ public class RP2040XXX : RP2040PeripheralBase, IRP2040Peripheral
 - FIFO_ST `WOF`/`ROE`: on RP2350 a write of any value clears both, measured with `tests/hardware/sio_questions`. RP2040 is not measured and stays write-one-to-clear as in its register table (the datasheet text says "writing any value").
 - Unsettled by the datasheets, kept as documented assumptions of RP2040: a calculation with divisor 0 leaves QUOTIENT and REMAINDER unchanged, and `0x80000000 / -1` gives quotient `0x80000000`, remainder 0 (via 64-bit division in `sio_base.cs`). Every operand write starts a calculation, so "unchanged" means the result of the last operand write with a non-zero divisor: after 1000003/1000, writing dividend 10 and then divisor 0 gives quotient 0, remainder 10 (10/1000).
 - Still not modelled: RP2350 interpolators, TMDS, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` (GPIO32-47, USB, QSPI: `GPIO_HI_IN` reads 0, HI writes are stored only). Divider calculation is immediate, not the datasheet's 8-cycle timing.
-- Limitation of the split between SIO and `RpGpioBase`: a level written to OUT while the output is off does not reach the pin when the output is turned on only by `OEOVER` (= 3), or when `OEOVER` = 1 inverts the output enable. Turning it on with `GPIO_OE` or by selecting the SIO function does apply the level.
+- `RpGpioBase` keeps the last level written by the selected function (`peripheralLevel`), also while the output is off, and applies OUTOVER, OEOVER and pad OD to it. A peripheral must not read its own output back from the pin, OUTOVER may change it. All pin state is guarded by `lock (State)`; function change callbacks run without it, because SIO takes its own lock first.
 
 ### Emulation Accuracy
 

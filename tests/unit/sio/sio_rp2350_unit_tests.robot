@@ -41,6 +41,9 @@ ${Core1FifoIRQ}        Core1FifoIRQ
 ${Core0DoorbellIRQ}    Core0DoorbellIRQ
 ${Core1DoorbellIRQ}    Core1DoorbellIRQ
 
+${PAD_5}               0x40038018
+${OUTOVER_BIT}         12
+${OEOVER_BIT}          14
 ${GPIO_CTRL_5}         0x4002802c
 ${GPIO_CTRL_6}         0x40028034
 ${GPIO_OUT_BYTE_EXPECTED}  0xa5a5a5a5
@@ -389,3 +392,19 @@ GPIO_OE Write Signals OperationDone Only When It Enables Pins
 Reset Disables Outputs Of SIO Pins Only
     Prepare SIO
     Reset Disables Sio Outputs Only
+
+OUTOVER And OEOVER Act On SIO OUT And OE
+    Prepare SIO
+    Overrides Act On Sio Out And Oe
+
+GPIO_OUT Written With Pad OD Set Appears After OD Is Cleared
+    Prepare SIO
+    Level Written With Pad Output Disabled Appears Later
+
+Reset Clears Level Of SIO Pins
+    Prepare SIO
+    Reset Clears Level Of Sio Pins
+
+Pins Changed By Two Threads Are Not Lost
+    Prepare SIO
+    Pins Changed By Two Threads Are Not Lost

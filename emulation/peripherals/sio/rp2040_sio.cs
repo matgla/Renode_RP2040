@@ -38,14 +38,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             base.Reset();
             gpioQspi.ClearOutputEnableBitset(gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
+            gpioQspi.ClearGpioBitset(gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
             for (var i = 0; i < NumberOfCores; ++i)
             {
                 divider[i].Reset();
             }
         }
 
-        // A QSPI pin that gets the SIO function takes the stored HI OE and, if
-        // it is 1, the stored HI OUT level, like the low bank in RpSioBase.
+        // A QSPI pin that gets the SIO function takes the stored HI OE and the
+        // stored HI OUT level, like the low bank in RpSioBase.
         private void OnQspiFunctionChange(int pin, RpGpioFunction function)
         {
             if (function != RpGpioFunction.SIO || pin >= 6)
@@ -58,18 +59,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if ((gpioOe[1] & bit) != 0)
                 {
                     gpioQspi.SetOutputEnableBitset(bit, RpGpioFunction.SIO);
-                    if ((gpioOut[1] & bit) != 0)
-                    {
-                        gpioQspi.SetGpioBitset(bit, RpGpioFunction.SIO);
-                    }
-                    else
-                    {
-                        gpioQspi.ClearGpioBitset(bit, RpGpioFunction.SIO);
-                    }
                 }
                 else
                 {
                     gpioQspi.ClearOutputEnableBitset(bit, RpGpioFunction.SIO);
+                }
+                // Also with OE = 0, OEOVER or OE may turn the output on later
+                if ((gpioOut[1] & bit) != 0)
+                {
+                    gpioQspi.SetGpioBitset(bit, RpGpioFunction.SIO);
+                }
+                else
+                {
+                    gpioQspi.ClearGpioBitset(bit, RpGpioFunction.SIO);
                 }
             }
         }

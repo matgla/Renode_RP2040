@@ -725,3 +725,70 @@ Reset Disables Sio Outputs Only
     Reset SIO
     ${enabled}=    Execute Command    sysbus.gpio GetOutputEnableBitmap
     Should Be Equal As Integers    ${enabled.strip()}    0x40
+
+Pin Level From Table
+    [Documentation]    Level of a pin with the default pull-down, all four values of both overrides
+    [Arguments]    ${pin_out}    ${pin_oe}    ${outover}    ${oeover}
+    ${level}=    Evaluate    0x20 if [${pin_oe}, 1 - ${pin_oe}, 0, 1][${oeover}] and [${pin_out}, 1 - ${pin_out}, 0, 1][${outover}] else 0
+    RETURN    ${level}
+
+Overrides Act On Sio Out And Oe
+    # combinations of OUTOVER, OEOVER, OUT and OE
+    FOR    ${i}    IN RANGE    64
+        ${pin_out}=        Evaluate    ${i} & 1
+        ${pin_oe}=         Evaluate    (${i} >> 1) & 1
+        ${outover}=    Evaluate    (${i} >> 2) & 3
+        ${oeover}=     Evaluate    ${i} >> 4
+        ${ctrl}=       Evaluate    hex(5 | (${outover} << ${OUTOVER_BIT}) | (${oeover} << ${OEOVER_BIT}))
+        Select Pin Function    ${GPIO_CTRL_5}    5
+        Write SIO As Core    0    ${OUT}    0
+        Write SIO As Core    0    ${OE}    0x20
+
+        # overrides written after OUT and OE
+        ${value}=    Evaluate    hex(${pin_oe} << 5)
+        Write SIO As Core    0    ${OE}    ${value}
+        ${value}=    Evaluate    hex(${pin_out} << 5)
+        Write SIO As Core    0    ${OUT}    ${value}
+        Select Pin Function    ${GPIO_CTRL_5}    ${ctrl}
+        ${level}=    Pin Level From Table    ${pin_out}    ${pin_oe}    ${outover}    ${oeover}
+        Run Keyword And Continue On Failure    Gpio In Bits Should Be    0x20    ${level}
+
+        # OUT written with the overrides in place
+        ${pin_out}=    Evaluate    1 - ${pin_out}
+        Write SIO As Core    0    ${OUT_XOR}    0x20
+        ${level}=    Pin Level From Table    ${pin_out}    ${pin_oe}    ${outover}    ${oeover}
+        Run Keyword And Continue On Failure    Gpio In Bits Should Be    0x20    ${level}
+
+        # an output turned on by OE
+        ${pin_oe}=    Evaluate    1 - ${pin_oe}
+        Write SIO As Core    0    ${OE_XOR}    0x20
+        ${on}=    Evaluate    [${pin_oe}, 1 - ${pin_oe}, 0, 1][${oeover}]
+        ${level}=    Pin Level From Table    ${pin_out}    ${pin_oe}    ${outover}    ${oeover}
+        IF    ${on}    Run Keyword And Continue On Failure    Gpio In Bits Should Be    0x20    ${level}
+    END
+
+Level Written With Pad Output Disabled Appears Later
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    # OD, pull-down enabled
+    Execute Command    sysbus WriteDoubleWord ${PAD_5} 0xd6
+    Write SIO As Core    0    ${OUT}    0x20
+    Gpio In Bits Should Be    0x20    0
+    Execute Command    sysbus WriteDoubleWord ${PAD_5} 0x56
+    Gpio In Bits Should Be    0x20    0x20
+    Execute Command    sysbus WriteDoubleWord ${PAD_5} 0xd6
+    Gpio In Bits Should Be    0x20    0
+
+Reset Clears Level Of Sio Pins
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    Write SIO As Core    0    ${OUT}    0x20
+    Reset SIO
+    ${ctrl}=    Evaluate    hex(5 | (3 << ${OEOVER_BIT}))
+    Select Pin Function    ${GPIO_CTRL_5}    ${ctrl}
+    Gpio In Bits Should Be    0x20    0
+
+Pins Changed By Two Threads Are Not Lost
+    Execute Command    include @${CURDIR}/gpio_race.py
+    ${result}=    Execute Command    gpio_race
+    Should Be Equal    ${result.strip()}    lost 0

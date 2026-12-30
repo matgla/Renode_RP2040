@@ -35,6 +35,9 @@ ${DIV_CSR}             0x78
 ${Core0FifoIRQ}        Core0IRQ
 ${Core1FifoIRQ}        Core1IRQ
 
+${PAD_5}               0x4001c018
+${OUTOVER_BIT}         8
+${OEOVER_BIT}          12
 ${GPIO_CTRL_5}         0x4001402c
 ${GPIO_CTRL_6}         0x40014034
 ${GPIO_OUT_BYTE_EXPECTED}  0x25a5a5a5
@@ -295,3 +298,19 @@ I2C Keeps Output Of Pin Moved To SIO
     Should Be Equal As Integers    ${abort.strip()}    0x1
     Write SIO As Core    0    ${OUT_CLR}    0x10
     Gpio In Bits Should Be    0x10    0
+
+OUTOVER And OEOVER Act On SIO OUT And OE
+    Prepare SIO
+    Overrides Act On Sio Out And Oe
+
+GPIO_OUT Written With Pad OD Set Appears After OD Is Cleared
+    Prepare SIO
+    Level Written With Pad Output Disabled Appears Later
+
+Reset Clears Level Of SIO Pins
+    Prepare SIO
+    Reset Clears Level Of Sio Pins
+
+Pins Changed By Two Threads Are Not Lost
+    Prepare SIO
+    Pins Changed By Two Threads Are Not Lost

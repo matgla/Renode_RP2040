@@ -69,6 +69,27 @@ SPI0 Function Lands On The Datasheet Pins
     GPIO Register Bits Should Be    ${INTR0}    ${GPIO5_EDGE_HIGH}    ${GPIO5_EDGE_HIGH}
     GPIO Register Bits Should Be    ${INTR0}    ${GPIO4_EDGE_HIGH}    0
 
+SPI0 Transfer Completes With Overridden Clock Pin
+    [Documentation]    OUTOVER of GPIO18 (SPI0 SCK): 1 inverts, 2 and 3 force the pin. The transfer does not depend on it.
+    FOR    ${outover}    IN    0    1    2    3
+        Execute Command    Clear
+        Prepare GPIO
+        ${ctrl}=    Evaluate    hex(${FUNC_SPI} | (${outover} << 8))
+        Execute Command    sysbus.gpio WriteDoubleWord 0x94 ${ctrl}
+        Execute Command    sysbus.gpio WriteDoubleWord ${INTR0} 0xFFFFFFFF
+        # loopback mode, 8 bits
+        Execute Command    sysbus.spi0 WriteDoubleWord 0x10 0x2
+        Execute Command    sysbus.spi0 WriteDoubleWord 0x00 0x7
+        Execute Command    sysbus.spi0 WriteDoubleWord 0x04 0x3
+        Execute Command    sysbus.spi0 WriteDoubleWord 0x08 0xA5
+        Execute Command    emulation RunFor "0.001"
+        ${received}=    Execute Command    sysbus.spi0 ReadDoubleWord 0x08
+        Should Be Equal As Integers    ${received.strip()}    0xA5    OUTOVER ${outover}
+        # GPIO5 is looped back from SCK, it sees edges only if the pin is not forced
+        ${edges}=    Set Variable If    ${outover} < 2    ${GPIO5_EDGE_LOW}    0
+        GPIO Register Bits Should Be    ${INTR0}    ${GPIO5_EDGE_LOW}    ${edges}
+    END
+
 INTR Shows Raw Events And Clears Only Edges
     Prepare GPIO
     Execute Command    sysbus.gpio WriteDoubleWord ${INTR0} 0xFFFFFFFF

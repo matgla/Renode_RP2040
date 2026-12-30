@@ -40,8 +40,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             gpio.SubscribeOnFunctionChange(OnFunctionChange);
         }
 
-        // A pin that gets the SIO function takes the stored OE and, if it is 1,
-        // the stored OUT level. Called from RpGpioBase, which has already set
+        // A pin that gets the SIO function takes the stored OE and the stored OUT
+        // level. Called from RpGpioBase, which has already set
         // peripheralOutputEnable to its reset value.
         private void OnFunctionChange(int pin, RpGpioFunction function)
         {
@@ -55,18 +55,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if ((gpioOe[0] & bit) != 0)
                 {
                     gpio.SetOutputEnableBitset(bit, RpGpioFunction.SIO);
-                    if ((gpioOut[0] & bit) != 0)
-                    {
-                        gpio.SetGpioBitset(bit, RpGpioFunction.SIO);
-                    }
-                    else
-                    {
-                        gpio.ClearGpioBitset(bit, RpGpioFunction.SIO);
-                    }
                 }
                 else
                 {
                     gpio.ClearOutputEnableBitset(bit, RpGpioFunction.SIO);
+                }
+                // Also with OE = 0, OEOVER or OE may turn the output on later
+                if ((gpioOut[0] & bit) != 0)
+                {
+                    gpio.SetGpioBitset(bit, RpGpioFunction.SIO);
+                }
+                else
+                {
+                    gpio.ClearGpioBitset(bit, RpGpioFunction.SIO);
                 }
             }
         }
@@ -81,6 +82,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 gpioOe[0] = 0;
                 gpioOe[1] = 0;
                 gpio.ClearOutputEnableBitset(gpio.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
+                gpio.ClearGpioBitset(gpio.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
                 for (var i = 0; i < NumberOfCores; ++i)
                 {
                     fifo[i].Clear();
