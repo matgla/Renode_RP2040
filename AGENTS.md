@@ -212,6 +212,15 @@ python scripts/run_unit_tests.py -v          # Verbose output
 python scripts/run_unit_tests.py -h          # Show all options
 ```
 
+### Running the PIO Benchmark
+
+```bash
+python3 benchmarks/run_benchmarks.py                     # All scenarios, host time / virtual time
+python3 benchmarks/run_benchmarks.py bus -b /other/tree  # Compare with another built tree
+```
+
+Scenarios and models are defined in `benchmarks/run_benchmarks.py`, `benchmarks/scenario.py` runs inside Renode. Don't run anything else at the same time.
+
 See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentation on I2C unit testing.
 
 ### Using the Simulation

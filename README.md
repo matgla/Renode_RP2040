@@ -226,6 +226,25 @@ Scripts in `scripts/` that build or run tests share one lock, so a second one st
 
 The test runner now builds `emulation/Peripherals.csproj` once at the start of a run and uses the precompiled DLL via `cores/initialize_peripherals.resc`. For live source compilation while developing peripherals, include `cores/initialize_peripherals_source.resc` explicitly.
 
+## PIO Benchmark
+
+`benchmarks/run_benchmarks.py` measures how many times slower than real time the PIO models run, lower is better. It needs built pico-examples and `Peripherals.dll`.
+
+```bash
+# All scenarios
+python3 benchmarks/run_benchmarks.py
+
+# Only the scenarios with these names, compared with another built tree
+python3 benchmarks/run_benchmarks.py clock_30mhz bus -b /path/to/other/Renode_RP2040
+```
+
+Every scenario also checks that the pins (or UART) work, a broken model fails instead of being fast.
+
+In CI a pull request is compared with `main` on the same machine, the table is in the summary of the workflow run. A slowdown over 20% is only a warning.
+Results of `main` are collected with charts on the `benchmark-history` branch.
+
+Models are listed in `MODELS`. A model is skipped as long as its board file doesn't exist, so `managed` starts to be measured when `boards/raspberry_pico_managed_pio.repl` is added.
+
 ## ADC
 | Example | Passed |
 | :---: | :---:    |
