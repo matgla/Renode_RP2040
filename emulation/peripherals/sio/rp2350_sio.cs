@@ -81,7 +81,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
         }
 
-        protected override void DriveGpioHiOe(uint setMask, uint clearMask)
+        protected override void DriveGpioHiOe(uint setMask, uint clearMask, uint enabledMask)
         {
         }
 

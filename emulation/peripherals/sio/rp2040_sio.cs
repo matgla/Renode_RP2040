@@ -24,6 +24,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 divider[i] = new Divider();
             }
             this.gpioQspi = gpioQspi;
+            gpioQspi.SubscribeOnFunctionChange(OnQspiFunctionChange);
             DefineCommonRegisters();
             DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 4, GpioRegister.OutLo, "OUT", 0x3fffffff);
             DefineGpioRegisterBlock((long)Registers.GPIO_OE, 4, GpioRegister.OeLo, "OE", 0x3fffffff);
@@ -36,9 +37,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public override void Reset()
         {
             base.Reset();
+            gpioQspi.ClearOutputEnableBitset(gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
             for (var i = 0; i < NumberOfCores; ++i)
             {
                 divider[i].Reset();
+            }
+        }
+
+        // A QSPI pin that gets the SIO function takes the stored HI OE and, if
+        // it is 1, the stored HI OUT level, like the low bank in RpSioBase.
+        private void OnQspiFunctionChange(int pin, RpGpioFunction function)
+        {
+            if (function != RpGpioFunction.SIO || pin >= 6)
+            {
+                return;
+            }
+            lock (sync)
+            {
+                var bit = 1u << pin;
+                if ((gpioOe[1] & bit) != 0)
+                {
+                    gpioQspi.SetOutputEnableBitset(bit, RpGpioFunction.SIO);
+                    if ((gpioOut[1] & bit) != 0)
+                    {
+                        gpioQspi.SetGpioBitset(bit, RpGpioFunction.SIO);
+                    }
+                    else
+                    {
+                        gpioQspi.ClearGpioBitset(bit, RpGpioFunction.SIO);
+                    }
+                }
+                else
+                {
+                    gpioQspi.ClearOutputEnableBitset(bit, RpGpioFunction.SIO);
+                }
             }
         }
 
@@ -53,15 +85,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override void DriveGpioHiOut(uint setMask, uint clearMask)
         {
+            // Only pins with the SIO function are driven, like the low bank;
+            // XIP pins (SS, SD0-3, SCLK) keep their own level.
+            var sioPins = (uint)gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO);
             // SetGpioBitset signals OperationDone, so it has to be the last one
-            gpioQspi.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
-            gpioQspi.SetGpioBitset(setMask, RpGpioFunction.SIO);
+            gpioQspi.ClearGpioBitset(clearMask & sioPins, RpGpioFunction.SIO);
+            gpioQspi.SetGpioBitset(setMask & sioPins, RpGpioFunction.SIO);
         }
 
-        protected override void DriveGpioHiOe(uint setMask, uint clearMask)
+        protected override void DriveGpioHiOe(uint setMask, uint clearMask, uint enabledMask)
         {
             gpioQspi.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
             gpioQspi.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
+            // A pin whose OE goes to 1 takes its stored HI OUT level
+            var sioPins = (uint)gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO);
+            var enabled = enabledMask & sioPins;
+            if (enabled != 0)
+            {
+                gpioQspi.ClearGpioBitset(~gpioOut[1] & enabled, RpGpioFunction.SIO);
+                gpioQspi.SetGpioBitset(gpioOut[1] & enabled, RpGpioFunction.SIO);
+            }
         }
 
         private void DefineDividerRegisters()

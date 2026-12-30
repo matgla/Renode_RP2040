@@ -216,6 +216,11 @@ B17 GPIO_HI_OE Width Is Six Bits
     Prepare SIO
     Hi Oe Width
 
+B17 QSPI Funcsel Selects SIO Or XIP
+    [Tags]    B17
+    Prepare SIO
+    Qspi Hi Out And Oe Follow Funcsel
+
 B18 FIFO IRQ Reaches Both Cores
     [Tags]    B18
     Prepare SIO

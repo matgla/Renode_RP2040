@@ -237,7 +237,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 else if (isOe)
                 {
-                    DriveGpioHiOe(setMask, clearMask);
+                    DriveGpioHiOe(setMask, clearMask, setMask & ~oldValue);
                 }
                 else
                 {
@@ -260,7 +260,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // HI GPIO bank: RP2350 keeps values without pins, RP2040 drives the QSPI bank.
         protected abstract uint ReadGpioHiIn();
         protected abstract void DriveGpioHiOut(uint setMask, uint clearMask);
-        protected abstract void DriveGpioHiOe(uint setMask, uint clearMask);
+        // enabledMask: pins whose OE goes 0 -> 1, they take the stored OUT level
+        protected abstract void DriveGpioHiOe(uint setMask, uint clearMask, uint enabledMask);
 
         private void DefineFifoRegisters()
         {

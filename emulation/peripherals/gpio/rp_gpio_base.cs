@@ -166,12 +166,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private RpGpioFunction GetFunction(int pin, int select)
         {
-            // temporary check for QSPI GPIO, provide this by flag
-            if (NumberOfPins == 6)
-            {
-                return RpGpioFunction.NONE;
-            }
-
             if (pin >= pinMapping.GetLength(0) || select >= pinMapping.GetLength(1))
             {
                 return RpGpioFunction.NONE;

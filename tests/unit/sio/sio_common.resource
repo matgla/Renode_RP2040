@@ -499,6 +499,43 @@ Hi Oe Width
     Write SIO As Core    0    ${HI_OE}    0xffffffff
     SIO Register Should Be    0    ${HI_OE}    0x3f
 
+# QSPI pins (RP2040 only): CTRL of pin n is 0x40018004 + 8*n, FUNCSEL 0 = XIP,
+# 5 = SIO, 0x1f = NULL. HI_IN is SIO offset 0x08, bit n is QSPI pin n.
+Qspi Hi Out And Oe Follow Funcsel
+    # SS (pin 1) starts high from the QSPI pads; XIP must keep it that way
+    Select Pin Function    0x4001800c    0
+    Write SIO As Core    0    ${HI_OE}    0x3f
+    Write SIO As Core    0    ${HI_OUT}    0
+    SIO Register Bits Should Be    0    0x08    0x2    0x2
+    # pin 0 with XIP must not be driven either
+    Select Pin Function    0x40018004    0
+    Write SIO As Core    0    ${HI_OE}    0x1
+    Write SIO As Core    0    ${HI_OUT}    0x1
+    SIO Register Bits Should Be    0    0x08    0x1    0x0
+    # pin 0 with SIO is driven by HI_OE and HI_OUT
+    Select Pin Function    0x40018004    5
+    Write SIO As Core    0    ${HI_OE}    0x1
+    Write SIO As Core    0    ${HI_OUT}    0x1
+    SIO Register Bits Should Be    0    0x08    0x1    0x1
+    Write SIO As Core    0    ${HI_OUT}    0
+    SIO Register Bits Should Be    0    0x08    0x1    0x0
+    # values stored before the pin gets the SIO function are applied then
+    Write SIO As Core    0    ${HI_OE}    0x4
+    Write SIO As Core    0    ${HI_OUT}    0x4
+    Select Pin Function    0x40018014    5
+    SIO Register Bits Should Be    0    0x08    0x4    0x4
+    # HI_OUT stored while OE is 0 reaches the pin when OE goes to 1
+    Write SIO As Core    0    ${HI_OUT}    0x8
+    Select Pin Function    0x4001801c    5
+    SIO Register Bits Should Be    0    0x08    0x8    0x0
+    Write SIO As Core    0    ${HI_OE}    0x8
+    SIO Register Bits Should Be    0    0x08    0x8    0x8
+    # NULL (0x1f) drives nothing
+    Select Pin Function    0x40018024    0x1f
+    Write SIO As Core    0    ${HI_OE}    0x10
+    Write SIO As Core    0    ${HI_OUT}    0x10
+    SIO Register Bits Should Be    0    0x08    0x10    0x0
+
 Nvic Pending Bit Should Be
     [Arguments]    ${core}    ${irq}    ${expected}
     ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu${core}
