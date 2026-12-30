@@ -83,6 +83,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public ulong AdcClockFrequency => Frequency(indexByName["Adc"]);
         public ulong UsbClockFrequency => Frequency(indexByName["Usb"]);
 
+        public ulong GpoutClockFrequency(int id) => Frequency(indexByName["Gpout" + id]);
+
         public void OnSystemClockChange(Action<long> action)
         {
             watchersByName["Sys"].Subscribe(action);

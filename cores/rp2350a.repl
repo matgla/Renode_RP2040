@@ -109,7 +109,8 @@ clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
     pllusb: pll_usb;
     nvic0: nvic0;
     nvic1: nvic1;
-    address: 0x40010000
+    address: 0x40010000;
+    gpio: gpio
 }
 
 clocks:

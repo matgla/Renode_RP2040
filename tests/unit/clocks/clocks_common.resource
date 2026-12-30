@@ -36,6 +36,11 @@ Clock Frequency Is
     ${value}=    Execute Command    sysbus.clocks ${property}
     RETURN    ${value.strip()}
 
+Gpout Frequency Should Be
+    [Arguments]    ${id}    ${expected}
+    ${value}=    Execute Command    sysbus.clocks GpoutClockFrequency ${id}
+    Should Be Equal As Integers    ${value.strip()}    ${expected}
+
 Nvic Frequency Should Be
     [Arguments]    ${core}    ${expected}
     ${value}=    Execute Command    sysbus.nvic${core} Frequency

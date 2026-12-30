@@ -299,6 +299,40 @@ Gpout Toggles Pin
     ${count}=    Execute Command    python "print(len(levels))"
     Should Be True    int("${count.strip()}") > 0
 
+Gpout Every Aux Source
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x100
+    # AUXSRC 0..10: PllSys, None, None, PllUsb, Rosc, Xosc, Sys, Usb, Adc, Rtc, Ref
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x800
+    Gpout Frequency Should Be    0    125000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x820
+    Gpout Frequency Should Be    0    0
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x840
+    Gpout Frequency Should Be    0    0
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x860
+    Gpout Frequency Should Be    0    48000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x880
+    Gpout Frequency Should Be    0    ${ROSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8c0
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8e0
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x900
+    Gpout Frequency Should Be    0    48000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x920
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x940
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 C1 Peri Auxsrc 3 Is ROSC And 4 Is XOSC
@@ -463,7 +497,7 @@ C15 Gpout Fractional Divider Changes Frequency
     Should Be True    1.23 < int("${int_count.strip()}") / int("${frac_count.strip()}") < 1.27
 
 C16 Gpout Does Not Drive Pin Of Other Function
-    [Tags]    robot:skip-on-failure    C16
+    [Tags]    C16
     Prepare Clocks
     Enable XOSC
     Select Pin Function    21    8

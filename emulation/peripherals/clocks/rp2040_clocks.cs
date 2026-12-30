@@ -8,7 +8,6 @@
 
 using System;
 using Antmicro.Renode.Core;
-using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.IRQControllers;
 using Antmicro.Renode.Peripherals.GPIOPort;
 
@@ -23,18 +22,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x78, en1Mask: 0x7fff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x11)
         {
             this.rosc = rosc;
-            this.gpio = gpio;
-            gpio.SubscribeOnFunctionChange(UpdateGpioMapping);
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
             xosc.RegisterClient(NotifyClockChanges);
             rosc.RegisterClient(NotifyClockChanges);
             DefineRegisters();
-            gpout = new GPOUTControl[numberOfGPOUTs];
-            gpoutPins = new int[numberOfGPOUTs];
+            gpout = new RpClockOutput[numberOfGPOUTs];
             for (int i = 0; i < numberOfGPOUTs; ++i)
             {
-                gpoutPins[i] = -1;
+                var id = i;
+                gpout[i] = new RpClockOutput(machine, gpio, id, () => FrequencyOf("Gpout" + id));
             }
             Reset();
         }
@@ -57,47 +54,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             for (int i = 0; i < numberOfGPOUTs; ++i)
             {
-                ReconfigureGpout(i);
-            }
-        }
-
-        private void UpdateGpioMapping(int id, RpGpioFunction function)
-        {
-            this.Log(LogLevel.Info, "Update of GPIO mapping for pin: {0} function: {1}", id, function);
-            switch (function)
-            {
-                case RpGpioFunction.CLOCK_GPOUT0: gpoutPins[0] = id; break;
-                case RpGpioFunction.CLOCK_GPOUT1: gpoutPins[1] = id; break;
-                case RpGpioFunction.CLOCK_GPOUT2: gpoutPins[2] = id; break;
-                case RpGpioFunction.CLOCK_GPOUT3: gpoutPins[3] = id; break;
-            }
-        }
-
-        private void ReconfigureGpout(int id)
-        {
-            var thread = gpout[id].thread;
-            thread?.Stop();
-            // 0 when ENABLE is 0, KILL is 1, or the source is stopped or not modelled (GPIN)
-            ulong frequency = FrequencyOf("Gpout" + id);
-            if (frequency == 0)
-            {
-                return;
-            }
-            if (thread == null)
-            {
-                thread = machine.ObtainManagedThread(() => GpoutStep(id), 1, name: "GPOUT" + id);
-                gpout[id].thread = thread;
-            }
-            this.Log(LogLevel.Debug, "Setting GPOUT{0} frequency: {1}", id, frequency);
-            thread.Frequency = (uint)frequency << 1;
-            thread.Start();
-        }
-
-        private void GpoutStep(int id)
-        {
-            if (gpoutPins[id] != -1)
-            {
-                this.gpio.TogglePin(gpoutPins[id]);
+                gpout[i].Update();
             }
         }
 
@@ -146,13 +103,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         };
 
         private const int numberOfGPOUTs = 4;
-        private struct GPOUTControl
-        {
-            public IManagedThread thread;
-        }
-        private GPOUTControl[] gpout;
-        private int[] gpoutPins;
+        private RpClockOutput[] gpout;
         private RP2040ROSC rosc;
-        private RP2040GPIO gpio;
     }
 }

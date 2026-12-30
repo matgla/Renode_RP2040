@@ -32,6 +32,8 @@ include $ORIGIN/../emulation/peripherals/clocks/rp_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IRPClocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp_clocks_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpClocksBase"
+include $ORIGIN/../emulation/peripherals/clocks/rp_clock_output.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpClockOutput"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040Clocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp2350_clocks.cs

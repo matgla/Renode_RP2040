@@ -6,9 +6,11 @@
  * Distributed under the terms of the MIT License.
  */
 
+using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.IRQControllers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -19,14 +21,35 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350Clocks : RpClocksBase
     {
-        public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address, NVIC nvic0 = null, NVIC nvic1 = null) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
+        public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address, NVIC nvic0 = null, NVIC nvic1 = null, RpGpioBase gpio = null) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
         {
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
             xosc.RegisterClient(NotifyClockChanges);
             DefineRegisters();
             DefineDftclkRegisters();
+            if (gpio != null)
+            {
+                gpout = new RpClockOutput[numberOfGPOUTs];
+                for (int i = 0; i < numberOfGPOUTs; ++i)
+                {
+                    var id = i;
+                    gpout[i] = new RpClockOutput(machine, gpio, id, () => FrequencyOf("Gpout" + id));
+                }
+            }
             Reset();
+        }
+
+        protected override void OnClockChanged()
+        {
+            if (gpout == null)
+            {
+                return;
+            }
+            for (int i = 0; i < numberOfGPOUTs; ++i)
+            {
+                gpout[i].Update();
+            }
         }
 
         // DFTCLK_*_CTRL at 0x78-0x80: a 2-bit SRC, stored only.
@@ -83,6 +106,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
                 ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 16, divIntBits: 4, divZeroValue: 1ul << 4),
         };
+
+        private const int numberOfGPOUTs = 4;
+        private RpClockOutput[] gpout;
 
         private static readonly ClockSource[] Fc0Sources =
         {

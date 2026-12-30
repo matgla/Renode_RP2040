@@ -202,6 +202,59 @@ Xor Set Clear Aliases Of Sys Ctrl
     Execute Command    sysbus WriteDoubleWord 0x4001103c 0x01
     Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x00
 
+Gpout Toggles Pin
+    Prepare Clocks
+    Enable XOSC
+    # On RP2350 GPIO21 select 9 is CLOCK_GPOUT0, AUXSRC 6 is XOSC
+    Select Pin Function    21    9
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x10000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8c0
+    Start Pin Change Count    21
+    Execute Command    emulation RunFor "0.01"
+    ${count}=    Execute Command    python "print(len(levels))"
+    Should Be True    int("${count.strip()}") > 0
+
+Gpout Every Aux Source
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x800
+    Write Register    ${CLOCKS_BASE}    ${HSTX_CTRL}    0x800
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x10000
+    # AUXSRC 0..13: PllSys, None, None, PllUsb, PllUsb, Rosc, Xosc, Lposc, Sys, Usb, Adc, Ref, Peri, Hstx
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x800
+    Gpout Frequency Should Be    0    125000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x820
+    Gpout Frequency Should Be    0    0
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x840
+    Gpout Frequency Should Be    0    0
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x860
+    Gpout Frequency Should Be    0    48000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x880
+    Gpout Frequency Should Be    0    48000000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Gpout Frequency Should Be    0    ${ROSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8c0
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8e0
+    Gpout Frequency Should Be    0    32768
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x900
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x920
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x940
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x960
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x980
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x9a0
+    Gpout Frequency Should Be    0    ${XOSC_HZ}
+
 Watchdog Stands Still Without Tick
     Prepare Clocks
     FOR    ${reset}    IN    ${False}    ${True}

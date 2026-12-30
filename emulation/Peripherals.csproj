@@ -22,6 +22,7 @@
     <Compile Include="peripherals/clocks/rp2040_pll.cs" />
     <Compile Include="peripherals/clocks/rp_clocks.cs" />
     <Compile Include="peripherals/clocks/rp_clocks_base.cs" />
+    <Compile Include="peripherals/clocks/rp_clock_output.cs" />
     <Compile Include="peripherals/clocks/rp2040_clocks.cs" />
     <Compile Include="peripherals/clocks/rp2350_clocks.cs" />
     
