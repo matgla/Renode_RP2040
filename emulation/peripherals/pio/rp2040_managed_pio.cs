@@ -40,7 +40,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // pio.CatchUp before the CPU reads the pins if the PIO has to be up to date, and sets pio.Frequency when the clock changes.
         void Attach(RP2040ManagedPio pio, int id);
 
-        // All output levels and output enables of the PIO. Called when they change and when the PIO is reset
+        // All output levels and output enables of the PIO. Called on every write of the levels, even if they stay the same,
+        // when an enable changes and when a reset clears them
         void Drive(int id, ulong levels, ulong enables);
 
         // Current input levels
@@ -92,9 +93,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 Array.Clear(instructions, 0, instructions.Length);
                 foreach(var s in sm) s.Reset();
-                irqFlags = 0; fdebug = 0; syncBypass = 0; padOut = 0; padOe = 0;
+                irqFlags = 0; fdebug = 0; syncBypass = 0;
                 forcedCpu = null;
-                pins.Drive(id, 0, 0);
+                if((padOut | padOe) != 0) pins.Drive(id, 0, 0);
+                padOut = 0; padOe = 0;
                 inte0 = inte1 = intf0 = intf1 = 0;
                 events.Clear();
                 syncTimer.Enabled = false;
@@ -566,9 +568,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var newOut = padOut & ~levelMask | levelValue & levelMask;
             var newOe = padOe & ~dirMask | dirValue & dirMask;
-            if(newOut == padOut && newOe == padOe) return;
+            var changed = newOut != padOut || newOe != padOe;
+            if(!changed && levelMask == 0) return;
             padOut = newOut; padOe = newOe;
-            trace?.WriteLine($"{cycle} {padOut:x8} {padOe:x8}");
+            if(changed) trace?.WriteLine($"{cycle} {padOut:x8} {padOe:x8}");
             pins.Drive(id, padOut, padOe);
         }
 

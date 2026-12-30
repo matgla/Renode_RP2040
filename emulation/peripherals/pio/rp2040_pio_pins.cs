@@ -64,6 +64,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
                 }
             }
+            // Tells parallel devices that all pins of this write are up to date. Skipped without a listener, a program can write its pins on every clock
+            if(gpio.OperationDone.IsConnected)
+            {
+                gpio.OperationDone.Toggle();
+            }
         }
 
         public ulong Inputs => gpio.GetGpioStateBitmap();
