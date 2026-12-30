@@ -1,4 +1,5 @@
 - testcases/rp2350/blink/blink.robot
+- testcases/rp2350/clocks/detached_clk_peri/detached_clk_peri.robot
 - testcases/rp2350/clocks/hello_48MHz/hello_48MHz.robot
 - testcases/rp2350/divider/hello_divider/hello_divider.robot
 - testcases/rp2350/gpio/hello_gpio_irq/hello_gpio_irq.robot
