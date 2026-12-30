@@ -575,7 +575,7 @@ C39 Resus Irq Reaches Both Cores
     Nvic Pending Bit Should Be    1    ${CLOCKS_IRQ}    1
 
 C40 Adc Keeps Converting After Frequency Change
-    [Tags]    robot:skip-on-failure    C40
+    [Tags]    C40
     Prepare Clocks
     Set Pll 48MHz    ${PLLUSB_BASE}
     Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
@@ -590,6 +590,37 @@ C40 Adc Keeps Converting After Frequency Change
         Execute Command    sysbus ReadDoubleWord 0x4004c00c
     END
     Write Register    ${CLOCKS_BASE}    ${ADC_DIV}    0x200
+    Execute Command    emulation RunFor "0.05"
+    ${after}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
+    ${after_level}=    Evaluate    (int("${after.strip()}", 0) >> 16) & 0xf
+    Should Be True    ${after_level} > 0
+
+C40 Adc Pauses At Zero Frequency And Resumes
+    [Tags]    C40
+    Prepare Clocks
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    Write Register    ${ADC_BASE}    0x00    0x09
+    Write Register    ${ADC_BASE}    0x08    0x01
+    Execute Command    emulation RunFor "0.05"
+    ${before}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
+    ${before_level}=    Evaluate    (int("${before.strip()}", 0) >> 16) & 0xf
+    Should Be True    ${before_level} > 0
+    # drain the FIFO, then clk_adc to 0 (PLL USB FBDIV_INT = 0) must pause it
+    FOR    ${i}    IN RANGE    8
+        Execute Command    sysbus ReadDoubleWord 0x4004c00c
+    END
+    Write Register    ${PLLUSB_BASE}    0x08    0
+    Write Register    ${PLLUSB_BASE}    0x04    0x04
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    Execute Command    emulation RunFor "0.05"
+    ${paused}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
+    ${paused_level}=    Evaluate    (int("${paused.strip()}", 0) >> 16) & 0xf
+    Should Be Equal As Integers    ${paused_level}    0
+    # restoring the frequency must resume conversions
+    Write Register    ${PLLUSB_BASE}    0x08    100
+    Write Register    ${PLLUSB_BASE}    0x04    0x04
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
     Execute Command    emulation RunFor "0.05"
     ${after}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
     ${after_level}=    Evaluate    (int("${after.strip()}", 0) >> 16) & 0xf
