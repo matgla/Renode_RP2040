@@ -18,8 +18,14 @@ ${OE}                  0x30
 ${OE_SET}              0x38
 ${OE_CLR}              0x40
 ${OE_XOR}              0x48
-${HI_OUT}             0x14
-${HI_OE}              0x34
+${HI_OUT}              0x14
+${HI_OUT_SET}          0x1c
+${HI_OUT_CLR}          0x24
+${HI_OUT_XOR}          0x2c
+${HI_OE}               0x34
+${HI_OE_SET}           0x3c
+${HI_OE_CLR}           0x44
+${HI_OE_XOR}           0x4c
 ${FIFO_ST}             0x50
 ${FIFO_WR}             0x54
 ${FIFO_RD}             0x58
@@ -90,9 +96,33 @@ GPIO_HI_OUT And GPIO_HI_OE Keep Values And Change No Pin
     Prepare SIO
     Hi Out And Hi Oe Keep Values And Change No Pin
 
+GPIO_HI_OUT And GPIO_HI_OE Set Clear Xor
+    Prepare SIO
+    Hi Out And Hi Oe Set Clear Xor
+
+Doorbell OUT_CLR Clears Selected Bits Of Other Core Only
+    Prepare SIO
+    Doorbell Out Clr Clears Selected Bits Of Other Core Only
+
+Reset Clears Doorbells
+    Prepare SIO
+    Reset Clears Doorbells
+
 Reset Clears FIFO Spinlocks And Flags
     Prepare SIO
     Reset Clears Fifo Spinlocks And Flags
+
+B1 Spinlock Second Read By Same Core Returns Zero
+    Prepare SIO
+    Spinlock Second Read By Same Core Returns Zero
+
+B2 Spinlock Write From Other Core Releases
+    Prepare SIO
+    Spinlock Write From Other Core Releases
+
+B9 SPINLOCK_ST Shows Locked And Does Not Lock
+    Prepare SIO
+    Spinlock Status Shows Locked And Does Not Lock
 
 B3 FIFO Holds Depth Words
     Prepare SIO

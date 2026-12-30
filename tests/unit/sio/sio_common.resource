@@ -130,25 +130,33 @@ Empty Fifo Read Sets Roe On Reader Only
     Fifo Status Bits Should Be    0    0x8    0x0
 
 Gpio Out And Oe Set Clear Xor
+    # pin 6 stays high (output) all the time, operations on pin 5 must not change it
     Select Pin Function    ${GPIO_CTRL_5}    5
-    Write SIO As Core    0    ${OUT_SET}    0x20
-    Gpio In Bits Should Be    0x20    0x20
-    Write SIO As Core    0    ${OUT_CLR}    0x20
-    Gpio In Bits Should Be    0x20    0x0
-    Write SIO As Core    0    ${OUT_XOR}    0x20
-    Gpio In Bits Should Be    0x20    0x20
-    Write SIO As Core    0    ${OUT_XOR}    0x20
-    Gpio In Bits Should Be    0x20    0x0
-    Gpio In Bits Should Be    0xdf    0x0
-
+    Select Pin Function    ${GPIO_CTRL_6}    5
+    Write SIO As Core    0    ${OE_SET}    0x40
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x40
     Write SIO As Core    0    ${OE_SET}    0x20
-    SIO Register Bits Should Be    0    ${OE}    0x20    0x20
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x60
     Write SIO As Core    0    ${OE_CLR}    0x20
-    SIO Register Bits Should Be    0    ${OE}    0x20    0x0
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x40
     Write SIO As Core    0    ${OE_XOR}    0x20
-    SIO Register Bits Should Be    0    ${OE}    0x20    0x20
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x60
     Write SIO As Core    0    ${OE_XOR}    0x20
-    SIO Register Bits Should Be    0    ${OE}    0x20    0x0
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x40
+
+    # OUT reaches the pin only with OE set
+    Write SIO As Core    0    ${OE_SET}    0x20
+    SIO Register Bits Should Be    0    ${OE}    0xff    0x60
+    Write SIO As Core    0    ${OUT_SET}    0x40
+    Gpio In Bits Should Be    0xff    0x40
+    Write SIO As Core    0    ${OUT_SET}    0x20
+    Gpio In Bits Should Be    0xff    0x60
+    Write SIO As Core    0    ${OUT_CLR}    0x20
+    Gpio In Bits Should Be    0xff    0x40
+    Write SIO As Core    0    ${OUT_XOR}    0x20
+    Gpio In Bits Should Be    0xff    0x60
+    Write SIO As Core    0    ${OUT_XOR}    0x20
+    Gpio In Bits Should Be    0xff    0x40
 
 Byte Read Of Spinlock Claims It Once
     ${first}=    Read SIO Byte As Core    0    0x100
@@ -174,6 +182,37 @@ Doorbells Do Not Change Fifo Irq
     Fifo IRQ Should Be    ${Core0FifoIRQ}    False
     Fifo IRQ Should Be    ${Core1FifoIRQ}    False
 
+Doorbell Out Clr Clears Selected Bits Of Other Core Only
+    Write SIO As Core    0    ${DOORBELL_OUT_SET}    0x3
+    Write SIO As Core    0    ${DOORBELL_IN_SET}    0x3
+    Write SIO As Core    0    ${DOORBELL_OUT_CLR}    0x1
+    SIO Register Should Be    1    ${DOORBELL_IN_SET}    0x2
+    SIO Register Should Be    0    ${DOORBELL_IN_SET}    0x3
+    Fifo IRQ Should Be    ${Core1DoorbellIRQ}    True
+    Write SIO As Core    0    ${DOORBELL_OUT_CLR}    0x2
+    Fifo IRQ Should Be    ${Core1DoorbellIRQ}    False
+    Fifo IRQ Should Be    ${Core0DoorbellIRQ}    True
+
+Reset Clears Doorbells
+    Write SIO As Core    0    ${DOORBELL_OUT_SET}    0x1
+    Write SIO As Core    0    ${DOORBELL_IN_SET}    0x1
+    Reset SIO
+    FOR    ${core}    IN    0    1
+        SIO Register Should Be    ${core}    ${DOORBELL_IN_SET}    0
+        Fifo IRQ Should Be    Core${core}DoorbellIRQ    False
+    END
+
+Hi Out And Hi Oe Set Clear Xor
+    FOR    ${register}    IN    HI_OUT    HI_OE
+        Write SIO As Core    0    ${${register}}    0x5
+        Write SIO As Core    0    ${${register}_SET}    0x2
+        SIO Register Should Be    0    ${${register}}    0x7
+        Write SIO As Core    0    ${${register}_CLR}    0x1
+        SIO Register Should Be    0    ${${register}}    0x6
+        Write SIO As Core    0    ${${register}_XOR}    0x3
+        SIO Register Should Be    0    ${${register}}    0x5
+    END
+
 Hi Out And Hi Oe Keep Values And Change No Pin
     Write SIO As Core    0    ${HI_OUT}    0x1
     Gpio In Bits Should Be    0x1    0x0
@@ -182,11 +221,18 @@ Hi Out And Hi Oe Keep Values And Change No Pin
     SIO Register Should Be    0    ${HI_OE}    0x1
 
 Reset Clears Fifo Spinlocks And Flags
-    Fifo Write    0    0x2a
+    # core 1 gets ROE from an empty read, core 0 gets WOF from an overflow
+    Fifo Read    1
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    Write Fifo Words    0    ${count}    0x2a
+    Fifo Status Bits Should Be    1    0x8    0x8
+    Fifo Status Bits Should Be    0    0x4    0x4
     Spinlock Should Be    0    0    0x1
     Reset SIO
+    Fifo Status Should Be    0    0x2
     Fifo Status Should Be    1    0x2
     Spinlock Should Be    0    0    0x1
+    Fifo IRQ Should Be    ${Core0FifoIRQ}    False
     Fifo IRQ Should Be    ${Core1FifoIRQ}    False
     # reading the empty FIFO sets ROE, so it comes last
     ${value}=    Fifo Read    1
@@ -391,6 +437,8 @@ Out Does Not Drive Pin With Oe Zero
 
 Out Does Not Drive Pin Of Other Function
     Select Pin Function    ${GPIO_CTRL_6}    4
+    # OE is set, so only the pin function can keep OUT away from the pin
+    Write SIO As Core    0    ${OE_SET}    0x40
     Write SIO As Core    0    ${OUT_SET}    0x40
     Gpio In Bits Should Be    0x40    0x0
 
@@ -448,12 +496,12 @@ Quotient Write Sets Ready And Dirty
 Divider Reset
     Write SIO As Core    0    ${DIV_UDIVIDEND}    100
     Write SIO As Core    0    ${DIV_UDIVISOR}    7
-    # CSR first: reading QUOTIENT clears DIRTY
+    # QUOTIENT is not read before the reset, it would clear DIRTY
     SIO Register Should Be    0    ${DIV_CSR}    0x3
-    SIO Register Should Be    0    ${DIV_QUOTIENT}    14
     Reset SIO
     SIO Register Should Be    0    ${DIV_CSR}    0x1
     SIO Register Should Be    0    ${DIV_QUOTIENT}    0
+    SIO Register Should Be    0    ${DIV_REMAINDER}    0
 
 Hi In Is Zero
     Write SIO As Core    0    ${HI_OUT}    0xffffffff
