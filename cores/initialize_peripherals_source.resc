@@ -55,6 +55,8 @@ include $ORIGIN/../emulation/peripherals/spi/rp2040_xip_ssi.cs
 include $ORIGIN/../emulation/peripherals/sio/sio_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.FifoStatus"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.Divider"
+include $ORIGIN/../emulation/peripherals/sio/rp_sio_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpSioBase"
 include $ORIGIN/../emulation/peripherals/sio/rp2040_sio.cs
 include $ORIGIN/../emulation/peripherals/sio/rp2350_sio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350SIO"

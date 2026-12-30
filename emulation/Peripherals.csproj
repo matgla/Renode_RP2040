@@ -51,6 +51,7 @@
     
     <!-- SIO -->
     <Compile Include="peripherals/sio/sio_base.cs" />
+    <Compile Include="peripherals/sio/rp_sio_base.cs" />
     <Compile Include="peripherals/sio/rp2040_sio.cs" />
     <Compile Include="peripherals/sio/rp2350_sio.cs" />
     
