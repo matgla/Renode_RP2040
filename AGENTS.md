@@ -11,7 +11,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | Peripheral | RP2040 | RP2350 | Notes |
 |------------|--------|--------|-------|
 | **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
-| **SIO** | 🟡 Partial | 🟡 Partial | Multicore, dividers partially supported |
+| **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
 | **DMA** | 🟢 Full | 🔴 None | Ringing and control blocks supported |
 | **Clocks** | 🟡 Partial | 🟢 Full | RP2040: mostly stubs with tree propagation |
@@ -331,6 +331,13 @@ public class RP2040XXX : RP2040PeripheralBase, IRP2040Peripheral
     }
 }
 ```
+
+### SIO
+
+- `RpSioBase` (`emulation/peripherals/sio/rp_sio_base.cs`) holds what both chips share: CPUID, GPIO, inter-core FIFOs (depth 8 on RP2040, 4 on RP2350), spinlocks and stored OUT/OE values. `RP2040SIO` adds per-core dividers and the 6-pin QSPI HI bank; `RP2350SIO` adds doorbells, per-core `PERI_NONSEC` (inert: interpolators/TMDS are not modelled) and erratum E2 (writes to `0x180-0x1fc` release the spinlock `0x80` below).
+- SIO is a plain double-word peripheral: hardware has no XOR/SET/CLEAR aliases, and 8/16-bit accesses replicate the value on all byte lanes. RP2040 FIFO interrupts 15/16 reach both cores.
+- Unsettled by the datasheets, kept as documented assumptions: divide by zero keeps the previous result, and `0x80000000 / -1` gives quotient `0x80000000`, remainder 0 (via 64-bit division in `sio_base.cs`); FIFO_ST `WOF`/`ROE` are write-one-to-clear (register table, not the "writing any value" prose).
+- Still not modelled: RP2350 interpolators, TMDS, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` (GPIO32-47, USB, QSPI: `GPIO_HI_IN` reads 0, HI writes are stored only). Divider calculation is immediate, not the datasheet's 8-cycle timing.
 
 ### Emulation Accuracy
 

@@ -265,6 +265,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void DefineFifoRegisters()
         {
+            // WOF/ROE are write-one-to-clear (register table), although the datasheet
+            // prose says writing any value clears them (Q2, unsettled).
             // each core reads from its own FIFO and writes to the other core's one
             Registers.FIFO_ST.Define(this)
                 .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => { lock (sync) { return fifo[CurrentCore()].Count != 0; } }, name: "VLD")
