@@ -230,3 +230,18 @@ B24 Byte Write Replicates To All Lanes
     [Tags]    B24
     Prepare SIO
     Byte Write Replicates To All Lanes
+
+B24 Narrow FIFO Writes Push One Replicated Word
+    [Tags]    B24
+    Prepare SIO
+    Narrow Fifo Writes Push One Replicated Word
+
+B24 Narrow FIFO Reads Pop One Word
+    [Tags]    B24
+    Prepare SIO
+    Narrow Fifo Reads Pop One Word
+
+B24 Narrow Writes Release Spinlock
+    [Tags]    B24
+    Prepare SIO
+    Narrow Writes Release Spinlock

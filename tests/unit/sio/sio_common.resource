@@ -26,6 +26,17 @@ Write SIO Byte As Core
     ${address}=    Evaluate    hex(0xd0000000 + int("${offset}", 0))
     Execute Command    sysbus WriteByte ${address} ${value} sysbus.cpu${core}
 
+Read SIO Half Word As Core
+    [Arguments]    ${core}    ${offset}
+    ${address}=    Evaluate    hex(0xd0000000 + int("${offset}", 0))
+    ${value}=      Execute Command    sysbus ReadWord ${address} sysbus.cpu${core}
+    RETURN    ${value.strip()}
+
+Write SIO Half Word As Core
+    [Arguments]    ${core}    ${offset}    ${value}
+    ${address}=    Evaluate    hex(0xd0000000 + int("${offset}", 0))
+    Execute Command    sysbus WriteWord ${address} ${value} sysbus.cpu${core}
+
 SIO Register Should Be
     [Arguments]    ${core}    ${offset}    ${expected}
     ${value}=    Read SIO As Core    ${core}    ${offset}
@@ -387,6 +398,48 @@ Fifo Status Write From Receiver Keeps Writer Wof
 Byte Write Replicates To All Lanes
     Write SIO Byte As Core    0    ${OUT}    0xa5
     SIO Register Should Be    0    ${OUT}    ${GPIO_OUT_BYTE_EXPECTED}
+
+Narrow Fifo Writes Push One Replicated Word
+    # FIFO_ST of the reader is RDY only (0x2) after the read, so one word was pushed
+    FOR    ${lane}    IN RANGE    4
+        ${offset}=    Evaluate    hex(${FIFO_WR} + ${lane})
+        Write SIO Byte As Core    0    ${offset}    0x5a
+        SIO Register Should Be    1    ${FIFO_RD}    0x5a5a5a5a
+        Fifo Status Should Be    1    0x2
+    END
+    FOR    ${lane}    IN    0    2
+        ${offset}=    Evaluate    hex(${FIFO_WR} + ${lane})
+        Write SIO Half Word As Core    0    ${offset}    0x1234
+        SIO Register Should Be    1    ${FIFO_RD}    0x12341234
+        Fifo Status Should Be    1    0x2
+    END
+
+Narrow Fifo Reads Pop One Word
+    # a second pop would set ROE (0x8)
+    FOR    ${lane}    IN RANGE    4
+        ${offset}=    Evaluate    hex(${FIFO_RD} + ${lane})
+        ${expected}=    Evaluate    (0x44332211 >> (8 * ${lane})) & 0xff
+        Fifo Write    0    0x44332211
+        ${value}=    Read SIO Byte As Core    1    ${offset}
+        Should Be Equal As Integers    ${value}    ${expected}
+        Fifo Status Should Be    1    0x2
+    END
+    FOR    ${lane}    IN    0    2
+        ${offset}=    Evaluate    hex(${FIFO_RD} + ${lane})
+        ${expected}=    Evaluate    (0x44332211 >> (8 * ${lane})) & 0xffff
+        Fifo Write    0    0x44332211
+        ${value}=    Read SIO Half Word As Core    1    ${offset}
+        Should Be Equal As Integers    ${value}    ${expected}
+        Fifo Status Should Be    1    0x2
+    END
+
+Narrow Writes Release Spinlock
+    Spinlock Should Be    0    0    0x1
+    Write SIO Byte As Core    0    0x103    0
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0
+    Spinlock Should Be    0    0    0x1
+    Write SIO Half Word As Core    0    0x102    0
+    SIO Register Should Be    0    ${SPINLOCK_ST}    0
 
 Alias Range Not Mapped
     Execute Command    sysbus WriteDoubleWord 0xd0002010 0x40 sysbus.cpu0
