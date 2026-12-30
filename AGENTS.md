@@ -1,35 +1,44 @@
-# Renode RP2040 Simulation - Agent Guide
+# Renode RP2040 and RP2350 Simulation - Agent Guide
 
 ## Project Overview
 
-This repository contains a **RP2040 MCU simulation** for the [Renode](https://github.com/renode/renode) emulation framework. It provides a complete simulation of the Raspberry Pi RP2040 microcontroller, including support for various peripherals, multicore execution, and PIO (Programmable I/O) simulation.
+This repository contains a **RP2040 MCU simulation** for the [Renode](https://github.com/renode/renode) emulation framework. It provides a complete simulation of the Raspberry Pi RP2040 microcontroller, including support for various peripherals, multicore execution, and PIO (Programmable I/O) simulation. RP2350 (RP2350A, Cortex-M33 cores) has basic support.
 
-**Project Status**: Work in progress (WIP) and currently frozen due to lack of time. Some peripherals may contain bugs or incomplete implementations.
+**Project Status**: Work in progress (WIP). Some peripherals may contain bugs or incomplete implementations.
 
 ### Supported Peripherals
 
-| Peripheral | Status | Notes |
-|------------|--------|-------|
-| **SIO** | 🟡 Partial | Multicore, dividers partially supported |
-| **IRQ** | 🟡 Partial | Propagation from some peripherals implemented |
-| **DMA** | 🟢 Full | Ringing and control blocks supported |
-| **Clocks** | 🟡 Partial | Mostly stubs with tree propagation |
-| **GPIO** | 🟢 Full | Pins manipulation with interrupts |
-| **XOSC** | 🟢 Full | Crystal oscillator |
-| **ROSC** | 🟢 Full | Ring oscillator |
-| **PLL** | 🟢 Full | System and USB PLL |
-| **PIO** | 🟡 Partial | External C++ simulator, manual sync needed |
-| **UART** | 🟢 Full | PL011-based with DREQ generation |
-| **SPI** | 🟡 Partial | Master mode only, clock config not supported |
-| **Timers** | 🟡 Partial | Alarms implemented |
-| **Watchdog** | 🟢 Full | With LimitTimer tick generator |
-| **ADC** | 🟡 Partial | Implemented, RESD files not verified |
-| **SSI/XIP** | 🟡 Partial | XIP support/caches stubbed |
-| **Resets** | 🟢 Full | Device resetting works |
-| **I2C** | 🟢 Full | Master mode, interrupts, DMA support |
-| **USB** | 🔴 None | Not implemented |
-| **PWM** | 🔴 None | Not implemented |
-| **RTC** | 🟢 External | PCF8523 I2C device simulator |
+| Peripheral | RP2040 | RP2350 | Notes |
+|------------|--------|--------|-------|
+| **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
+| **SIO** | 🟡 Partial | 🟡 Partial | Multicore, dividers partially supported |
+| **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
+| **DMA** | 🟢 Full | 🔴 None | Ringing and control blocks supported |
+| **Clocks** | 🟡 Partial | 🟢 Full | RP2040: mostly stubs with tree propagation |
+| **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
+| **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator |
+| **ROSC** | 🟢 Full | 🔴 None | Ring oscillator |
+| **PLL** | 🟢 Full | 🟢 Full | System and USB PLL |
+| **SysConfig** | 🔴 None | 🔴 None |  |
+| **SysInfo** | 🔴 None | 🔴 None |  |
+| **PIO** | 🟡 Partial | 🔴 None | External C++ simulator, manual sync needed |
+| **USB** | 🔴 None | 🔴 None | Not implemented |
+| **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
+| **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
+| **I2C** | 🟢 Full | 🔴 None | Master mode, interrupts, DMA support |
+| **PWM** | 🔴 None | 🔴 None | Not implemented |
+| **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented |
+| **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
+| **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
+| **ADC** | 🟡 Partial | 🔴 None | Implemented, RESD files not verified |
+| **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
+| **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
+| **Resets** | 🟢 Full | 🟡 Partial | Device resetting works on RP2040, RP2350 only reports RESET_DONE |
+| **PSM** | 🟡 Partial | 🔴 None |  |
+| **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
+| **TICKS** | — | 🟢 Full | RP2350 tick generators |
+| **RISC-V cores (Hazard3)** | — | 🔴 None |  |
+| **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | 🔴 None |  |
 
 ## Technology Stack
 
@@ -52,7 +61,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 │   └── rp2040/
 ├── cores/                     # MCU core definitions
 │   ├── rp2040.repl           # RP2040 peripheral description
-│   ├── rp2350a.repl          # RP2350A peripheral description (early support)
+│   ├── rp2350a.repl          # RP2350A peripheral description (basic support)
 │   ├── initialize_peripherals.resc     # Peripheral loading script (DLL mode)
 │   ├── initialize_peripherals_source.resc # Source-mode peripheral loader
 │   └── load_peripherals.py   # DLL loader helper script

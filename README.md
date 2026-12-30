@@ -1,45 +1,51 @@
-# Renode RP2040 Simulation (**WIP** and **Frozen (lack of time)**)
+# Renode RP2040 and RP2350 Simulation (**WIP**)
 
 > [!CAUTION]
-> **_work in progress_** - it may contains bugs or incorrect simulators behaviour.
+> **_work in progress_** - it may contain bugs or incorrect simulators behaviour.
 
-This repository contains RP2040 MCU simulation description for [Renode](https://github.com/renode/renode).
-Currently supported peripherals described in peripherals section.
+This repository contains RP2040 MCU simulation description for [Renode](https://github.com/renode/renode), with **basic support for RP2350** (Arm Cortex-M33 cores).
+Currently supported peripherals are described in the [peripherals section](#supported-peripherals-and-hardware).
 
-It is a framework to build your own board level simulations that uses RP2040.
-There is predefined Raspberry Pico board description in: 'boards/raspberry_pico.repl'
+It is a framework to build your own board level simulations that use RP2040 or RP2350.
+There are predefined board descriptions:
+- Raspberry Pico (RP2040): `boards/raspberry_pico.repl`
+- Raspberry Pico 2 (RP2350A): `boards/raspberry_pico2.repl`
 
 # Supported Peripherals And Hardware
 
-|    Peripheral   |  Supported    | Known Limitations  |
-|       :---:     |     :---:     |       :---:        |
-|    **SIO**      |      $${\color{yellow}✓}$$       | Partially supported (multicore, dividers), limitations to be filled when known                 |
-| **IRQ**  | $${\color{yellow}✓}$$ | Propagation from some peripherals is implemented |
-| **DMA**  | $${\color{green}✓}$$  | DMA implemented with ringing and control blocks support |
-| **Clocks** | $${\color{yellow}✓}$$ | Clocks are mostly just stubs, but with tree propagation, but virtual time is always correct |
-| **GPIO** | $${\color{green}✓}$$ | Pins manipulation implemented, with interrupts support. PIO may needs to be manually reevaluated due to CPU emulation (it's not step by step). Look for RP2040_SPI (PL022) peripheral as an example. Statuses may not be adequate to simplify simulation for now. |
-| **XOSC** |  $${\color{green}✓}$$  | |
-| **ROSC** | $${\color{green}✓}$$  | |
-| **PLL** | $${\color{green}✓}$$  | |
-| **SysConfig** | $${\color{red}✗}$$  | |
-| **SysInfo** | $${\color{red}✗}$$  | |
-| **PIO** |  $${\color{yellow}✓}$$  | Manual reevaluation may be neccessary to synchronize PIO together with actions on MCU. IRQ and DMA not yet supported |
-| **USB** | $${\color{red}✗}$$  |  |
-| **UART** | $${\color{green}✓}$$  | Reimplemented PL011 to support DREQ generation for DMA and PIO interworking (in the future, not done yet) |
-| **SPI** |  $${\color{yellow}✓}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
-| **I2C** |  $${\color{green}✓}$$  | Master mode, interrupts, DMA support |
-| **PWM** |  $${\color{red}✗}$$  |  |
-| **Timers** | $${\color{yellow}✓}$$  | Alarms implemented, but not all registers |
-| **Watchdog** | $${\color{green}✓}$$  | fully implemented, but tick generator is stubbed with just LimitTimer |
-| **RTC** | $${\color{red}✗}$$  | |
-| **ADC** | $${\color{yellow}✓}$$  | Implemented, but RESD files were not verified. Resets and IRQs to be checked and to be added in all cases. |
-| **SSI** | $${\color{yellow}✓}$$  | Implemented, XIP support/caches are stubbed. Resets/IRQs/DMA requests to be filled |
-| **XIP** | $${\color{yellow}✓}$$  | Partially implemented, bootrom correctly starts firmware |
-| **Resets** | $${\color{green}✓}$$  | Device resetting works, added to support watchdog fully |
-| **PSM** | $${\color{yellow}✓}$$  | Just a stub, doesn't reset anything, but model states |
+$${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $${\color{red}✗}$$ not supported, — not present in the chip
 
-
-
+|    Peripheral   |  RP2040  |  RP2350  | Known Limitations  |
+|       :---:     |  :---:   |  :---:   |       :---:        |
+| **Boot** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: the real bootrom is loaded, but its flash boot path (OTP, QMI, image verification) is not modelled. Core 0 starts from the vector table of the flash image (also after a watchdog reboot), core 1 waits in the bootrom and is launched with the SDK FIFO handshake |
+| **SIO** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2040: multicore and dividers, limitations to be filled when known. RP2350: CPUID, GPIO, FIFOs, spinlocks and doorbells; no interpolators, TMDS encoder and RISC-V timer |
+| **IRQ** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Propagation from some peripherals is implemented |
+| **DMA** | $${\color{green}✓}$$ | $${\color{red}✗}$$ | DMA implemented with ringing and control blocks support |
+| **Clocks** | $${\color{yellow}✓}$$ | $${\color{green}✓}$$ | RP2040: mostly just stubs, but with tree propagation, virtual time is always correct |
+| **GPIO** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | Pins manipulation implemented, with interrupts support. PIO may need to be manually reevaluated due to CPU emulation (it's not step by step). Look for RP2040_SPI (PL022) peripheral as an example. Statuses may not be adequate to simplify simulation for now. RP2350: GPIO30-47 (RP2350B) not supported |
+| **XOSC** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
+| **ROSC** | $${\color{green}✓}$$ | $${\color{red}✗}$$ |  |
+| **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
+| **SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **SysInfo** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Manual reevaluation may be necessary to synchronize PIO together with actions on MCU. IRQ and DMA not yet supported |
+| **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **UART** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Reimplemented PL011 to support DREQ generation for DMA and PIO interworking (in the future, not done yet) |
+| **SPI** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
+| **I2C** | $${\color{green}✓}$$ | $${\color{red}✗}$$ | Master mode, interrupts, DMA support |
+| **PWM** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **Timers** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Alarms implemented, but not all registers. RP2350: TIMER0 and TIMER1 |
+| **Watchdog** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | RP2040: tick generator is stubbed with just LimitTimer. RP2350: counts ticks of the TICKS block, scratch registers and reboot reason are kept over reboot |
+| **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
+| **ADC** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Implemented, but RESD files were not verified. Resets and IRQs to be checked and to be added in all cases. |
+| **SSI** | $${\color{yellow}✓}$$ | — | Implemented, XIP support/caches are stubbed. Resets/IRQs/DMA requests to be filled. RP2350 has QMI instead |
+| **XIP** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2040: partially implemented, bootrom correctly starts firmware. RP2350: flash is plain mapped memory, no cache |
+| **Resets** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2040: device resetting works, added to support watchdog fully. RP2350: RESET_DONE reports all peripherals ready |
+| **PSM** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Just a stub, doesn't reset anything, but model states |
+| **Coprocessors** | — | $${\color{yellow}✓}$$ | Not implemented by Renode, so emulated with CPU hooks (`RP2350Coprocessors`). RCP (p7) checks always pass and salt is reported as initialised, GPIO coprocessor (p0) is fully emulated, double coprocessor (p4) arithmetic is not emulated yet |
+| **TICKS** | — | $${\color{green}✓}$$ | Tick generators, COUNT is not modelled |
+| **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only Cortex-M33 cores are simulated |
+| **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | $${\color{red}✗}$$ |  |
 
 # How PIO simulation works
 
@@ -72,7 +78,7 @@ hello_serial.elf
 
 You may use it inside your simulation scripts, look at `tests/prepare.resc` as an example.
 
-# RP2350 (Raspberry Pico 2) support (early)
+# RP2350 (Raspberry Pico 2) basic support
 
 RP2350A with Cortex-M33 cores is described in `cores/rp2350a.repl`, Raspberry Pico 2 board in `boards/raspberry_pico2.repl`.
 pico-examples built with `PICO_BOARD=pico2` (`tests/build_pico_examples.sh pico2`) run `hello_serial`, `blink`, `hello_gpio_irq`, `hello_multicore`, `multicore_runner`, `multicore_runner_queue`, `multicore_doorbell`, `hello_timer`, `timer_lowlevel`, `hello_divider`, `hello_48MHz` and `hello_watchdog`.
@@ -87,20 +93,7 @@ pico-examples built with `PICO_BOARD=pico2` (`tests/build_pico_examples.sh pico2
 (raspberry_pico_2) start
 ```
 
-How it works and current limitations:
-
-|    Peripheral   |  Status  | Notes |
-|       :---:     |  :---:   | :---: |
-| **Boot** | $${\color{yellow}✓}$$ | Real bootrom is loaded, but its flash boot path (OTP, QMI, image verification) is not modelled: core 0 starts from the vector table of the flash image (also after watchdog reboot), core 1 waits in the bootrom and is launched with the SDK FIFO handshake |
-| **Coprocessors** | $${\color{yellow}✓}$$ | Renode doesn't implement RP2350 coprocessors, they are emulated with CPU hooks (`RP2350Coprocessors`): RCP (p7) checks always pass and salt is reported as initialised, GPIO coprocessor (p0) is fully emulated, double coprocessor (p4) arithmetic is not emulated yet |
-| **SIO** | $${\color{yellow}✓}$$ | CPUID, GPIO, FIFOs, spinlocks, doorbells. No interpolators, TMDS, RISC-V timer |
-| **GPIO/Pads** | $${\color{yellow}✓}$$ | IO_BANK0 and PADS_BANK0 with RP2350 layout, GPIO30-47 (RP2350B) not supported |
-| **Clocks/XOSC/PLL** | $${\color{green}✓}$$ | |
-| **Timers** | $${\color{yellow}✓}$$ | TIMER0/1, same limitations as on RP2040 |
-| **Watchdog/Ticks** | $${\color{green}✓}$$ | Watchdog counts ticks of the TICKS block WATCHDOG generator, scratch registers and reboot reason are kept over reboot |
-| **UART** | $${\color{green}✓}$$ | UART0/1 |
-| **Resets** | $${\color{yellow}✓}$$ | RESET_DONE reports all peripherals ready |
-| **Others** | $${\color{red}✗}$$ | DMA, PIO, SPI, I2C, ADC, PWM, USB, HSTX, QMI, OTP, POWMAN, TRNG, SHA256 |
+Supported peripherals and limitations are listed in the [peripherals section](#supported-peripherals-and-hardware).
 
 # How to define own board
 Raspberry Pico configuration may be extended to configure board connections.
@@ -292,17 +285,17 @@ The test runner now builds `emulation/Peripherals.csproj` once at the start of a
 | :---: | :---:    |
 | [bmp280_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bmp280_i2c) | $${\color{green}✓}$$ |
 | [bus_scan](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bus_scan) | $${\color{green}✓}$$ |
-| [ht16k33_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ht16k33_i2c) | $${\color{red}✗}$$ |
-| [lcd_1602_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lcd_1602_i2c) | $${\color{red}✗}$$ |
-| [lis3dh_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lis3dh_i2c) | $${\color{red}✗}$$ |
-| [mpc9808_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mcp9808_i2c) | $${\color{red}✗}$$ |
-| [mma8451_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mma8451_i2c) | $${\color{red}✗}$$ |
-| [mpl3115a2_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpl3115a2_i2c) | $${\color{red}✗}$$ |
-| [mpu6050_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpu6050_i2c) | $${\color{red}✗}$$ |
-| [pa1010d_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pa1010d_i2c) | $${\color{red}✗}$$ |
+| [ht16k33_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ht16k33_i2c) | $${\color{green}✓}$$ |
+| [lcd_1602_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lcd_1602_i2c) | $${\color{green}✓}$$ |
+| [lis3dh_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lis3dh_i2c) | $${\color{green}✓}$$ |
+| [mpc9808_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mcp9808_i2c) | $${\color{green}✓}$$ |
+| [mma8451_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mma8451_i2c) | $${\color{green}✓}$$ |
+| [mpl3115a2_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpl3115a2_i2c) | $${\color{green}✓}$$ |
+| [mpu6050_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpu6050_i2c) | $${\color{green}✓}$$ |
+| [pa1010d_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pa1010d_i2c) | $${\color{green}✓}$$ |
 | [pcf8523_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pcf8523_i2c) | $${\color{green}✓}$$ |
-| [slave_mem_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/slave_mem_i2c) | $${\color{red}✗}$$ |
-| [ssd1306_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ssd1306_i2c) | $${\color{red}✗}$$ |
+| [slave_mem_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/slave_mem_i2c) | $${\color{green}✓}$$ |
+| [ssd1306_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ssd1306_i2c) | $${\color{green}✓}$$ |
 
 ## Interp
 
