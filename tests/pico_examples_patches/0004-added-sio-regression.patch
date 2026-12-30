@@ -1,13 +1,13 @@
-From 9dacb9977c0b85c572368ab453dee1a67d480328 Mon Sep 17 00:00:00 2001
+From 2afce0da2f0fbf04212c4f83e326fea0fca0c25a Mon Sep 17 00:00:00 2001
 From: Mateusz Stadnik <matgla@live.com>
 Date: Wed, 30 Dec 2026 12:23:35 +0100
 Subject: [PATCH] added sio_regression example
 
 ---
  multicore/CMakeLists.txt                  |   1 +
- multicore/sio_regression/CMakeLists.txt   |  14 ++
- multicore/sio_regression/sio_regression.c | 162 ++++++++++++++++++++++
- 3 files changed, 177 insertions(+)
+ multicore/sio_regression/CMakeLists.txt   |  15 ++
+ multicore/sio_regression/sio_regression.c | 230 ++++++++++++++++++++++
+ 3 files changed, 246 insertions(+)
  create mode 100644 multicore/sio_regression/CMakeLists.txt
  create mode 100644 multicore/sio_regression/sio_regression.c
 
@@ -25,10 +25,10 @@ index 3364082..b530844 100644
  endif()
 diff --git a/multicore/sio_regression/CMakeLists.txt b/multicore/sio_regression/CMakeLists.txt
 new file mode 100644
-index 0000000..b4fd727
+index 0000000..f18283f
 --- /dev/null
 +++ b/multicore/sio_regression/CMakeLists.txt
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +add_executable(sio_regression
 +        sio_regression.c
 +        )
@@ -36,6 +36,7 @@ index 0000000..b4fd727
 +target_link_libraries(sio_regression
 +        pico_multicore
 +        pico_stdlib
++        hardware_divider
 +        hardware_sync)
 +
 +# create map/bin/hex file etc.
@@ -45,10 +46,10 @@ index 0000000..b4fd727
 +example_auto_set_url(sio_regression)
 diff --git a/multicore/sio_regression/sio_regression.c b/multicore/sio_regression/sio_regression.c
 new file mode 100644
-index 0000000..86546a5
+index 0000000..c7ed083
 --- /dev/null
 +++ b/multicore/sio_regression/sio_regression.c
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,230 @@
 +/**
 + * Copyright (c) 2026 Mateusz Stadnik
 + *
@@ -56,13 +57,15 @@ index 0000000..86546a5
 + */
 +
 +// Regression checks for the RP2040 SIO, one line per check on UART.
-+// Covers spinlocks (B1, B2), FIFO depth (B3), FIFO IRQ after draining (B4)
-+// and the divider operand type / DIRTY handling (B10, B11).
++// Covers spinlocks (B1, B2), FIFO depth (B3), FIFO IRQ after draining (B4),
++// WOF and ROE (B5, B6, B7) and the divider DIRTY / operand type (B10, B11).
 +// The division checks fail until the divider is fixed.
++// No timeouts are used: a lost word must give a FAIL line, not a hang.
 +
 +#include <stdio.h>
 +#include "pico/stdlib.h"
 +#include "pico/multicore.h"
++#include "hardware/divider.h"
 +#include "hardware/irq.h"
 +#include "hardware/sync.h"
 +#include "hardware/structs/sio.h"
@@ -74,21 +77,37 @@ index 0000000..86546a5
 +#define TOKEN_DONE_SPINLOCK 10
 +#define TOKEN_DONE_FIFO_DEPTH 20
 +#define TOKEN_ACK_FIFO_DEPTH 21
++#define TOKEN_STICKY 22
++#define TOKEN_DONE_STICKY 23
 +
-+static volatile int irq_count = 0;
++#define FIFO_WORDS 8
++#define IRQ_MESSAGES 3
++
++static volatile uint32_t irq_count = 0;
 +static volatile uint32_t irq_rx_val = 0;
++
++// Core 1 leaves its results here and core 0 prints them, so the order of lines is fixed.
++static volatile bool fifo_filled = false;
++static volatile uint32_t core1_words_ok = 0;
++static volatile uint32_t core1_st_full = 0;
++static volatile uint32_t core1_st_empty_read = 0;
++static volatile uint32_t core1_st_zero_written = 0;
++static volatile uint32_t core1_st_after_read = 0;
++static volatile uint32_t core1_st_cleared = 0;
 +
 +static void print_check(const char *name, bool ok, const char *detail)
 +{
 +    printf("sio_regression %s: %s (%s)\n", name, ok ? "PASS" : "FAIL", detail);
 +}
 +
++// Only drains the FIFO: a FIFO_ST write here would hide an interrupt that stays asserted.
 +static void core1_sio_irq(void)
 +{
 +    irq_count++;
 +    while (multicore_fifo_rvalid())
-+        irq_rx_val = multicore_fifo_pop_blocking();
-+    multicore_fifo_clear_irq();
++        irq_rx_val = sio_hw->fifo_rd;
++    if (irq_count > IRQ_MESSAGES)
++        irq_set_enabled(SIO_FIFO_IRQ_NUM(1), false);
 +}
 +
 +void core1_entry(void)
@@ -115,27 +134,38 @@ index 0000000..86546a5
 +        multicore_fifo_push_blocking(TOKEN_DONE_SPINLOCK);
 +    }
 +
-+    // FIFO depth phase: core 0 writes 8 words, all must arrive in order.
++    // FIFO phase: core 0 fills the FIFO while core 1 does not read, then overflows it.
 +    // Acknowledge first, so core 0 does not write before the token is popped.
 +    token = multicore_fifo_pop_blocking();
 +    if (token == TOKEN_FIFO_DEPTH)
 +    {
++        sio_hw->fifo_st = 0xff;
 +        multicore_fifo_push_blocking(TOKEN_ACK_FIFO_DEPTH);
-+        bool ok = true;
-+        for (uint32_t i = 1; i <= 8; ++i)
-+        {
-+            uint32_t value = 0;
-+            if (!multicore_fifo_pop_timeout_us(200000, &value) || value != i)
-+            {
-+                ok = false;
-+                break;
-+            }
-+        }
-+        print_check("fifo depth 8", ok, ok ? "8 words in order" : "word missing or out of order");
++        while (!fifo_filled)
++            tight_loop_contents();
++
++        core1_st_full = sio_hw->fifo_st;
++        sio_hw->fifo_st = 0xff; // must not clear WOF of core 0
++
++        uint32_t words = 0;
++        while (multicore_fifo_rvalid() && sio_hw->fifo_rd == words + 1)
++            words++;
++        core1_words_ok = words;
++
++        (void)sio_hw->fifo_rd; // empty, sets ROE
++        core1_st_empty_read = sio_hw->fifo_st;
++        sio_hw->fifo_st = 0;
++        core1_st_zero_written = sio_hw->fifo_st;
 +        multicore_fifo_push_blocking(TOKEN_DONE_FIFO_DEPTH);
++
++        (void)multicore_fifo_pop_blocking(); // TOKEN_STICKY, a successful read
++        core1_st_after_read = sio_hw->fifo_st;
++        sio_hw->fifo_st = SIO_FIFO_ST_ROE_BITS;
++        core1_st_cleared = sio_hw->fifo_st;
++        multicore_fifo_push_blocking(TOKEN_DONE_STICKY);
 +    }
 +
-+    // FIFO IRQ phase: handler must run once for one message.
++    // FIFO IRQ phase: handler must run once for each message.
 +    irq_set_exclusive_handler(SIO_FIFO_IRQ_NUM(1), core1_sio_irq);
 +    irq_set_enabled(SIO_FIFO_IRQ_NUM(1), true);
 +    multicore_fifo_push_blocking(TOKEN_IRQ_READY);
@@ -170,41 +200,80 @@ index 0000000..86546a5
 +
 +    multicore_fifo_push_blocking(TOKEN_FIFO_DEPTH);
 +    (void)multicore_fifo_pop_blocking(); // TOKEN_ACK_FIFO_DEPTH
-+    for (uint32_t i = 1; i <= 8; ++i)
++    sio_hw->fifo_st = 0xff;
++    for (uint32_t i = 1; i <= FIFO_WORDS; ++i)
 +        sio_hw->fifo_wr = i;
-+    (void)multicore_fifo_pop_blocking();
-+    snprintf(detail, sizeof(detail), "fifo_st %u, WOF bit expected clear", sio_hw->fifo_st);
-+    print_check("fifo no overflow on 8 words", (sio_hw->fifo_st & 0x4) == 0, detail);
++    uint32_t st_full = sio_hw->fifo_st;
++    sio_hw->fifo_wr = FIFO_WORDS + 1; // dropped, sets WOF
++    uint32_t st_overflow = sio_hw->fifo_st;
++    sio_hw->fifo_st = 0;
++    uint32_t st_zero_written = sio_hw->fifo_st;
++    __dmb();
++    fifo_filled = true;
++
++    (void)multicore_fifo_pop_blocking(); // TOKEN_DONE_FIFO_DEPTH
++    uint32_t st_other_cleared = sio_hw->fifo_st;
++    multicore_fifo_push_blocking(TOKEN_STICKY); // a successful write
++    uint32_t st_after_write = sio_hw->fifo_st;
++    (void)multicore_fifo_pop_blocking(); // TOKEN_DONE_STICKY
++    sio_hw->fifo_st = SIO_FIFO_ST_WOF_BITS;
++    uint32_t st_cleared = sio_hw->fifo_st;
++
++    const uint32_t wof = SIO_FIFO_ST_WOF_BITS;
++    const uint32_t roe = SIO_FIFO_ST_ROE_BITS;
++    const uint32_t rdy = SIO_FIFO_ST_RDY_BITS;
++
++    snprintf(detail, sizeof(detail), "%lu words in order, expected %d", core1_words_ok, FIFO_WORDS);
++    print_check("fifo depth 8", core1_words_ok == FIFO_WORDS, detail);
++    snprintf(detail, sizeof(detail), "fifo_st %lu, expected RDY and WOF clear", st_full);
++    print_check("fifo full without overflow", (st_full & (rdy | wof)) == 0, detail);
++    snprintf(detail, sizeof(detail), "writer %lu, reader %lu, expected WOF on writer", st_overflow, core1_st_full);
++    print_check("fifo wof only on writer", (st_overflow & wof) && !(core1_st_full & wof), detail);
++    snprintf(detail, sizeof(detail), "fifo_st %lu, expected WOF set", st_other_cleared);
++    print_check("fifo wof not cleared by reader", (st_other_cleared & wof) != 0, detail);
++    snprintf(detail, sizeof(detail), "wof %lu, roe %lu, expected both set", st_zero_written & wof, core1_st_zero_written & roe);
++    print_check("fifo flags kept by zero write",
++                (st_zero_written & wof) && (core1_st_empty_read & roe) && (core1_st_zero_written & roe), detail);
++    snprintf(detail, sizeof(detail), "wof %lu, roe %lu, expected both set", st_after_write & wof, core1_st_after_read & roe);
++    print_check("fifo flags kept by next transfer", (st_after_write & wof) && (core1_st_after_read & roe), detail);
++    snprintf(detail, sizeof(detail), "wof %lu, roe %lu, expected both clear", st_cleared & wof, core1_st_cleared & roe);
++    print_check("fifo flags cleared by one", !(st_cleared & wof) && !(core1_st_cleared & roe), detail);
 +
 +    (void)multicore_fifo_pop_blocking(); // TOKEN_IRQ_READY
 +    irq_count = 0;
 +    irq_rx_val = 0;
-+    multicore_fifo_push_blocking(0x1234);
-+    sleep_ms(20);
-+    snprintf(detail, sizeof(detail), "count %d, rx %u, expected count 1 and rx 4660", irq_count, irq_rx_val);
-+    print_check("fifo irq once per message", irq_count == 1 && irq_rx_val == 0x1234, detail);
++    for (uint32_t i = 1; i <= IRQ_MESSAGES; ++i)
++    {
++        multicore_fifo_push_blocking(0x1230 + i);
++        busy_wait_ms(5);
++    }
++    snprintf(detail, sizeof(detail), "count %lu, rx %lu, expected %d and %d", irq_count, irq_rx_val, IRQ_MESSAGES, 0x1230 + IRQ_MESSAGES);
++    print_check("fifo irq once per message", irq_count == IRQ_MESSAGES && irq_rx_val == 0x1230 + IRQ_MESSAGES, detail);
 +
 +    // Mixed operand types: the type follows the last write of each operand.
 +    sio_hw->div_sdividend = 0xfffffff9; // -7 signed
 +    sio_hw->div_udivisor = 2;          // unsigned divisor
++    hw_divider_wait_ready();
 +    uint32_t quotient = sio_hw->div_quotient;
-+    snprintf(detail, sizeof(detail), "got %u, expected %u", quotient, 0x7ffffffcu);
++    snprintf(detail, sizeof(detail), "got %lu, expected %lu", quotient, 0x7ffffffcul);
 +    print_check("division signed dividend unsigned divisor", quotient == 0x7ffffffcu, detail);
 +
 +    sio_hw->div_udividend = 0xfffffff9; // 4294967289 unsigned
 +    sio_hw->div_sdivisor = 2;           // signed divisor
++    hw_divider_wait_ready();
 +    quotient = sio_hw->div_quotient;
-+    snprintf(detail, sizeof(detail), "got %u, expected %u", quotient, 0xfffffffd);
++    snprintf(detail, sizeof(detail), "got %lu, expected %lu", quotient, 0xfffffffdul);
 +    print_check("division unsigned dividend signed divisor", quotient == 0xfffffffd, detail);
 +
 +    // Every operand write sets DIRTY, reading QUOTIENT clears it.
 +    sio_hw->div_udividend = 10;
 +    sio_hw->div_udivisor = 2;
++    hw_divider_wait_ready();
 +    (void)sio_hw->div_quotient;
 +    sio_hw->div_sdivisor = 2;
 +    uint32_t csr = sio_hw->div_csr;
-+    snprintf(detail, sizeof(detail), "csr %u, expected 3", csr);
-+    print_check("division sdivisor sets dirty", csr == 0x3, detail);
++    snprintf(detail, sizeof(detail), "csr %lu, expected DIRTY set", csr);
++    print_check("division sdivisor sets dirty", (csr & SIO_DIV_CSR_DIRTY_BITS) != 0, detail);
 +
 +    printf("sio_regression done\n");
 +
