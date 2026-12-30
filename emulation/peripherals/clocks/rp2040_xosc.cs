@@ -68,6 +68,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateUsers();
         }
 
+        // BADWRITE. WC is assumed to need a 1 (Q3 of the clocks plan): it is not
+        // measured, and FIFO_ST of RP2350, also WC, is cleared by any write.
+        protected override uint WriteOneToClearMask(long offset)
+        {
+            return offset == (long)Registers.STATUS ? 1u << 24 : 0;
+        }
+
         public void RegisterClient(Action callback)
         {
             users.Add(callback);

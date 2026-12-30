@@ -93,6 +93,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
             }
             RebuildFunctionBitmasks();
+            foreach (var callback in resetCallbacks)
+            {
+                callback();
+            }
         }
 
         [ConnectionRegion("XOR")]
@@ -155,6 +159,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         public void SubscribeOnFunctionChange(Action<int, RpGpioFunction> callback)
         {
             functionSelectCallbacks.Add(callback);
+        }
+
+        // Reset clears the functions of all pins without calling the function
+        // change callbacks.
+        public void SubscribeOnReset(Action callback)
+        {
+            resetCallbacks.Add(callback);
         }
 
         public IGPIO GetGpio(int id)
@@ -919,6 +930,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private bool[] forcedOutputDisableMap;
 
         private List<Action<int, RpGpioFunction>> functionSelectCallbacks;
+        private readonly List<Action> resetCallbacks = new List<Action>();
 
         private readonly RpGpioFunction[,] pinMapping;
         // FUNCSEL reset value: NULL (no function selected)

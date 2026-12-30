@@ -49,15 +49,13 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         public override void Reset()
         {
-            pauseDbg0.Value = false;
-            pauseDbg1.Value = false;
-            pauseJtag.Value = false;
+            base.Reset();
             timer.Enabled = false;
             timer.Limit = 0;
             timer.Value = 0;
             enabled = false;
-            // TICKS of RP2350 generates nothing after reset, it reports the frequency when enabled
-            tickStopped = ticks != null;
+            // no tick until TICK is written (RP2040, CYCLES = 0) or TICKS reports one (RP2350)
+            tickStopped = true;
             NotifyTick();
         }
 
@@ -107,7 +105,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             if (cycles.Value == 0)
             {
                 this.Log(LogLevel.Debug, "Watchdog disabled due to lack of cycles configuration");
-                timer.Enabled = false;
+                tickStopped = true;
+                UpdateTimerEnabled();
                 return;
             }
 
@@ -181,7 +180,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                 return;
             }
 
-            Registers.TICK.Define(this)
+            Registers.TICK.Define(this, 0x200)
                 .WithValueField(0, 9, out cycles,
                     writeCallback: (_, value) =>
                     {

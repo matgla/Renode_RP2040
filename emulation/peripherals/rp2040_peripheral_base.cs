@@ -35,19 +35,19 @@ namespace Antmicro.Renode.Peripherals
         [ConnectionRegion("XOR")]
         public virtual void WriteDoubleWordXor(long offset, uint value)
         {
-            RegistersCollection.Write(offset, RegistersCollection.Read(offset) ^ value);
+            WriteAlias(offset, value, RegistersCollection.Read(offset) ^ value);
         }
 
         [ConnectionRegion("SET")]
         public virtual void WriteDoubleWordSet(long offset, uint value)
         {
-            RegistersCollection.Write(offset, RegistersCollection.Read(offset) | value);
+            WriteAlias(offset, value, RegistersCollection.Read(offset) | value);
         }
 
         [ConnectionRegion("CLEAR")]
         public virtual void WriteDoubleWordClear(long offset, uint value)
         {
-            RegistersCollection.Write(offset, RegistersCollection.Read(offset) & (~value));
+            WriteAlias(offset, value, RegistersCollection.Read(offset) & (~value));
         }
 
         [ConnectionRegion("XOR")]
@@ -66,6 +66,22 @@ namespace Antmicro.Renode.Peripherals
         public virtual uint ReadDoubleWordClear(long offset)
         {
             return RegistersCollection.Read(offset);
+        }
+
+        // Bits of a register that are cleared by writing 1
+        protected virtual uint WriteOneToClearMask(long offset)
+        {
+            return 0;
+        }
+
+        // An alias is a read and a write. A write-one-to-clear bit that is set
+        // would be written back and cleared by a write to another bit, and the
+        // CLEAR alias would never clear it. Assumed, not measured: such a bit is
+        // cleared when the write names it, through any alias.
+        private void WriteAlias(long offset, uint value, uint result)
+        {
+            var mask = WriteOneToClearMask(offset);
+            RegistersCollection.Write(offset, (result & ~mask) | (value & mask));
         }
 
         public virtual byte ReadByte(long offset)

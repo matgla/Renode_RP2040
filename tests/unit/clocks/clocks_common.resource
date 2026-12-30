@@ -121,3 +121,68 @@ Pin Change Count Is
 
 Clear Pin Change Count
     Execute Command    python "del levels[:]"
+
+Timer Alarm Should Fire Once
+    # The tick changes after the alarm fired: it must stay disarmed
+    [Arguments]    ${timer}    ${base}    ${intr}    ${tick_base}    ${tick_offset}    ${tick}
+    ${inte}=    Evaluate    hex(${intr} + 4)
+    Write Register    ${base}    ${inte}    1
+    Write Register    ${base}    0x10    1000
+    Execute Command    emulation RunFor "0.002"
+    ${irq}=    Execute Command    sysbus.${timer} IRQ0 IsSet
+    Should Contain    ${irq}    True
+    Write Register    ${base}    ${intr}    1
+    Write Register    ${tick_base}    ${tick_offset}    ${tick}
+    Execute Command    emulation RunFor "0.005"
+    ${irq}=    Execute Command    sysbus.${timer} IRQ0 IsSet
+    Should Contain    ${irq}    False
+
+Timer Reset Should Restart Count
+    # Only the timer is reset, its tick generator still runs
+    [Arguments]    ${timer}    ${base}
+    Execute Command    emulation RunFor "0.002"
+    Execute Command    sysbus.${timer} Reset
+    Register Should Be    ${base}    0x28    0
+    Execute Command    emulation RunFor "0.001"
+    ${value}=    Read Register    ${base}    0x28
+    Should Be True    800 < int("${value}", 0) < 1200
+
+Badwrite Should Be
+    [Arguments]    ${base}    ${status}    ${expected}
+    Register Bits Should Be    ${base}    ${status}    0x01000000    ${expected}
+
+Aliases Should Clear Badwrite Only When They Name It
+    [Arguments]    ${base}    ${status}
+    FOR    ${alias}    IN    0x1000    0x2000    0x3000
+        ${address}=    Evaluate    hex(${alias} + ${status})
+        Write Register    ${base}    0x00    0x123aa0
+        Badwrite Should Be    ${base}    ${status}    0x01000000
+        Write Register    ${base}    ${address}    0
+        Badwrite Should Be    ${base}    ${status}    0x01000000
+        Write Register    ${base}    ${address}    0x01000000
+        Badwrite Should Be    ${base}    ${status}    0
+    END
+
+Rosc Should Report Badwrite
+    [Arguments]    ${status}    ${phase}
+    # rosc_disable() of the SDK writes the reset value of FREQ_RANGE back
+    Write Register    ${ROSC_BASE}    0x00    0xfabaa0
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0
+    FOR    ${offset}    ${value}    IN    0x00    0xfab123    0x04    0x12340000    0x08    0x12340000    ${phase}    0x128
+        Write Register    ${ROSC_BASE}    ${offset}    ${value}
+        Badwrite Should Be    ${ROSC_BASE}    ${status}    0x01000000
+        Write Register    ${ROSC_BASE}    ${status}    0x01000000
+    END
+    Write Register    ${ROSC_BASE}    0x04    0x96960000
+    Write Register    ${ROSC_BASE}    0x08    0x96960000
+    Write Register    ${ROSC_BASE}    ${phase}    0xaa8
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0
+
+Gpin Stops With Gpio Reset
+    [Arguments]    ${select}
+    Set Gpin Frequency    0    10000000
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0x21
+    Select Pin Function    20    ${select}
+    Clock Frequency Should Be    ReferenceClockFrequency    10000000
+    Execute Command    sysbus.gpio Reset
+    Clock Frequency Should Be    ReferenceClockFrequency    0

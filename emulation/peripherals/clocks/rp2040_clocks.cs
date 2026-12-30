@@ -23,7 +23,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.rosc = rosc;
             this.gpio = gpio;
-            gpio.SubscribeOnFunctionChange(OnGpinFunctionChange);
+            gpio.SubscribeOnFunctionChange((_, __) => UpdateGpin());
+            gpio.SubscribeOnReset(UpdateGpin);
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
             xosc.RegisterClient(NotifyClockChanges);
@@ -104,7 +105,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ClockSource.Peri, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc,
         };
 
-        private void OnGpinFunctionChange(int pin, RpGpioFunction function)
+        private void UpdateGpin()
         {
             SetGpinActive(0, gpio.GetFunctionBitmask(RpGpioFunction.CLOCK_GPIN0) != 0);
             SetGpinActive(1, gpio.GetFunctionBitmask(RpGpioFunction.CLOCK_GPIN1) != 0);

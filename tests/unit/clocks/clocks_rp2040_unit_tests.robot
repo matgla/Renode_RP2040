@@ -944,3 +944,59 @@ Resus By Stopped Pll Until Source Is Changed
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x101ff
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
     Clocks IRQ Should Be    False
+
+C49 Timer Alarm Fires Once When Tick Changes
+    [Tags]    C49
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Timer Alarm Should Fire Once    timer    ${TIMER_BASE}    0x34    ${WATCHDOG_BASE}    0x2c    0x218
+
+C50 Timer Reset Keeps Its Tick
+    [Tags]    C50
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Timer Reset Should Restart Count    timer    ${TIMER_BASE}
+
+C51 Machine Reset Clears Tick
+    [Tags]    C51
+    Prepare Clocks
+    Register Should Be    ${WATCHDOG_BASE}    0x2c    0x200
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Execute Command    emulation RunFor "0.001"
+    Execute Command    machine Reset
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Register Should Be    ${WATCHDOG_BASE}    0x2c    0x200
+    Execute Command    emulation RunFor "0.001"
+    Register Should Be    ${TIMER_BASE}    0x28    0
+
+C52 Badwrite Is Cleared Through Aliases
+    [Tags]    C52
+    Prepare Clocks
+    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x18
+    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04
+
+C53 Rosc Badwrite Sources
+    [Tags]    C53
+    Prepare Clocks
+    Rosc Should Report Badwrite    status=0x18    phase=0x14
+
+C55 Gpin Stops With Gpio Reset
+    [Tags]    C55
+    Prepare Clocks
+    Gpin Stops With Gpio Reset    8
+
+C56 Rosc Count Runs At Rosc Frequency
+    [Tags]    C56
+    Prepare Clocks
+    # DIV = 1 gives about 100 MHz: 200 cycles take 2 us
+    Write Register    ${ROSC_BASE}    0x10    0xaa1
+    Write Register    ${ROSC_BASE}    0x20    200
+    Execute Command    emulation RunFor "0.00001"
+    Register Should Be    ${ROSC_BASE}    0x20    0

@@ -33,7 +33,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (gpio != null)
             {
                 this.gpio = gpio;
-                gpio.SubscribeOnFunctionChange(OnGpinFunctionChange);
+                gpio.SubscribeOnFunctionChange((_, __) => UpdateGpin());
+                gpio.SubscribeOnReset(UpdateGpin);
                 gpout = new RpClockOutput[numberOfGPOUTs];
                 for (int i = 0; i < numberOfGPOUTs; ++i)
                 {
@@ -112,7 +113,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 16, divIntBits: 4, divZeroValue: 1ul << 4),
         };
 
-        private void OnGpinFunctionChange(int pin, RpGpioFunction function)
+        private void UpdateGpin()
         {
             SetGpinActive(0, gpio.GetFunctionBitmask(RpGpioFunction.CLOCK_GPIN0) != 0);
             SetGpinActive(1, gpio.GetFunctionBitmask(RpGpioFunction.CLOCK_GPIN1) != 0);

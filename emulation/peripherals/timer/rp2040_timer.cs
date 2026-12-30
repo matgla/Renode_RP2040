@@ -56,6 +56,8 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void OnCounterFired()
         {
+            // disarmed, a later change of the tick must not start it again
+            Enabled = false;
             if (IrqEnabled)
             {
                 Fired = true;
@@ -108,20 +110,19 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
 
             Clock = new LimitTimer(machine.ClockSource, 1000000, this, "SystemClock", limit: 0xffffffffffffffff, direction: Direction.Ascending, eventEnabled: false, enabled: true, workMode: WorkMode.Periodic);
-            hasTickSource = watchdog != null || ticks != null;
-            DefineRegisters();
-            Reset();
             if (watchdog != null)
             {
+                tickSource = () => watchdog.TickFrequency;
                 watchdog.OnTickChange(UpdateTickFrequency);
-                UpdateTickFrequency(watchdog.TickFrequency);
             }
             else if (ticks != null)
             {
                 var generator = (RP2350Ticks.Generator)tickGenerator;
+                tickSource = () => ticks.TickFrequency(generator);
                 ticks.OnTickChange(generator, UpdateTickFrequency);
-                UpdateTickFrequency(ticks.TickFrequency(generator));
             }
+            DefineRegisters();
+            Reset();
         }
 
         public override void Reset()
@@ -134,11 +135,9 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 alarms[i].Reset();
             }
-            if (hasTickSource)
-            {
-                tickFrequency = 0;
-                Clock.Enabled = false;
-            }
+            Clock.Value = 0;
+            // the tick generator is another block, it may still run
+            UpdateTickFrequency(tickSource());
         }
 
         private void UpdateTickFrequency(ulong frequency)
@@ -164,7 +163,7 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         public bool TickRunning => tickFrequency != 0;
         private ulong tickFrequency = 1000000;
-        private bool hasTickSource;
+        private readonly Func<ulong> tickSource = () => 1000000;
         public void DefineRegisters()
         {
             Registers.TIMERAWH.Define(this)

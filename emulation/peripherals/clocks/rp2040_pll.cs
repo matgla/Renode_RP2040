@@ -48,24 +48,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateUsers();
         }
 
-        [ConnectionRegion("XOR")]
-        public override void WriteDoubleWordXor(long offset, uint value)
-        {
-            WriteAlias(offset, value, current => current ^ value);
-        }
-
-        [ConnectionRegion("SET")]
-        public override void WriteDoubleWordSet(long offset, uint value)
-        {
-            WriteAlias(offset, value, current => current | value);
-        }
-
-        [ConnectionRegion("CLEAR")]
-        public override void WriteDoubleWordClear(long offset, uint value)
-        {
-            WriteAlias(offset, value, current => current & ~value);
-        }
-
         public GPIO IRQ { get; }
 
         public void RegisterClient(Action callback)
@@ -93,22 +75,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return (ulong)Math.Round((double)frequency * fbdiv_int / ((double)refdiv * postdiv1 * postdiv2));
         }
 
-        // The aliases are a read and a write, and LOCK_N is write-one-to-clear:
-        // without this a pending LOCK_N would be written back and cleared. It is
-        // cleared only when the write names its bit.
-        private void WriteAlias(long offset, uint value, Func<uint, uint> modify)
+        protected override uint WriteOneToClearMask(long offset)
         {
-            var writeToClear = 0u;
-            if (hasLockInterrupt && offset == (long)Registers.CS)
+            if (!hasLockInterrupt)
             {
-                writeToClear = 1u << 30;
+                return 0;
             }
-            else if (hasLockInterrupt && offset == (long)Registers.INTR)
+            switch ((Registers)offset)
             {
-                writeToClear = 1u;
+                case Registers.CS: return 1u << 30; // LOCK_N
+                case Registers.INTR: return 1u;
+                default: return 0;
             }
-            var current = RegistersCollection.Read(offset);
-            RegistersCollection.Write(offset, (modify(current) & ~writeToClear) | (value & writeToClear));
         }
 
         private bool IsLocked => !pd && !vcopd;

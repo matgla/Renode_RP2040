@@ -29,6 +29,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.function = (RpGpioFunction)((int)RpGpioFunction.CLOCK_GPOUT0 + id);
             this.frequency = frequency;
             gpio.SubscribeOnFunctionChange(OnFunctionChange);
+            gpio.SubscribeOnReset(() => pins = 0);
         }
 
         // Called after every clock change; the thread is restarted only when

@@ -583,3 +583,66 @@ Dftclk Registers Are Stored
     Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_ROSC}    2
     Write Register    ${CLOCKS_BASE}    ${DFTCLK_LPOSC}    1
     Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_LPOSC}    1
+
+C49 Timer Alarm Fires Once When Tick Changes
+    [Tags]    C49
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${TICKS_BASE}    0x1c    12
+    Write Register    ${TICKS_BASE}    0x18    1
+    Timer Alarm Should Fire Once    timer0    ${TIMER0_BASE}    0x3c    ${TICKS_BASE}    0x1c    24
+
+C50 Timer Reset Keeps Its Tick
+    [Tags]    C50
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${TICKS_BASE}    0x1c    12
+    Write Register    ${TICKS_BASE}    0x18    1
+    Timer Reset Should Restart Count    timer0    ${TIMER0_BASE}
+
+Ticks Count Shows Remaining Cycles
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Register Should Be    ${TICKS_BASE}    0x20    0
+    # 12 MHz, CYCLES = 480: 120 cycles pass in 10 us
+    Write Register    ${TICKS_BASE}    0x1c    480
+    Write Register    ${TICKS_BASE}    0x18    1
+    ${before}=    Read Register    ${TICKS_BASE}    0x20
+    Execute Command    emulation RunFor "0.00001"
+    ${after}=    Read Register    ${TICKS_BASE}    0x20
+    Should Be Equal As Integers    ${before}    480
+    Should Be Equal As Integers    ${after}    360
+    # 480 cycles pass in 40 us, the value is the same again
+    Execute Command    emulation RunFor "0.00004"
+    Register Should Be    ${TICKS_BASE}    0x20    360
+    Write Register    ${TICKS_BASE}    0x18    0
+    Register Should Be    ${TICKS_BASE}    0x20    0
+
+C52 Badwrite Is Cleared Through Aliases
+    [Tags]    C52
+    Prepare Clocks
+    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x1c
+    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04
+
+C53 Rosc Badwrite Sources
+    [Tags]    C53
+    Prepare Clocks
+    Rosc Should Report Badwrite    status=0x1c    phase=0x18
+
+C54 Rosc Div Outside Range Gives 256
+    [Tags]    C54
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x14    0xaa00
+    ${expected}=    Clock Frequency Is    ReferenceClockFrequency
+    Write Register    ${ROSC_BASE}    0x14    0xaa08
+    Write Register    ${ROSC_BASE}    0x14    0x1234
+    Clock Frequency Should Be    ReferenceClockFrequency    ${expected}
+    Badwrite Should Be    ${ROSC_BASE}    0x1c    0x01000000
+
+C55 Gpin Stops With Gpio Reset
+    [Tags]    C55
+    Prepare Clocks
+    Gpin Stops With Gpio Reset    9

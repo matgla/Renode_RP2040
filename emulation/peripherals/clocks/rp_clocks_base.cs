@@ -282,6 +282,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // starts when resus is enabled, clk_sys is on the aux mux and the
         // aux source is stopped (frequency 0). While it is set, clk_sys
         // runs from clk_ref and SELECTED reads 1, the registers are kept.
+        // SELECTED = 1 is assumed (Q2 of the clocks plan), it is not measured.
         private void CheckResus()
         {
             if (resussed || !resusEnable)

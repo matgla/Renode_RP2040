@@ -32,10 +32,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             counters = new LimitTimer[NumberOfGenerators];
             for (var i = 0; i < NumberOfGenerators; ++i)
             {
-                var id = i;
                 subscribers[i] = new List<Action<ulong>>();
-                counters[i] = new LimitTimer(machine.ClockSource, 1, this, ((Generator)i).ToString().ToUpper() + "_COUNT", direction: Direction.Descending, enabled: false, workMode: WorkMode.Periodic, eventEnabled: true, autoUpdate: true);
-                counters[i].LimitReached += () => counters[id].Value = counters[id].Limit;
+                counters[i] = new LimitTimer(machine.ClockSource, 1, this, ((Generator)i).ToString().ToUpper() + "_COUNT", limit: ulong.MaxValue, direction: Direction.Ascending, enabled: false, workMode: WorkMode.Periodic, eventEnabled: false);
             }
             DefineRegisters();
             clocks.OnRefClockChange(_ => NotifyAll());
@@ -48,7 +46,6 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 counter.Enabled = false;
                 counter.Value = 0;
-                counter.Limit = 0;
             }
             NotifyAll();
         }
@@ -84,7 +81,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                     .WithReservedBits(9, 23)
                     .WithWriteCallback((_, __) => Notify(id));
                 RegistersCollection.DefineRegister(i * 0xc + 0x8)
-                    .WithValueField(0, 9, FieldMode.Read, valueProviderCallback: _ => counters[id].Value, name: name + "_COUNT")
+                    .WithValueField(0, 9, FieldMode.Read, valueProviderCallback: _ => RemainingCycles(id), name: name + "_COUNT")
                     .WithReservedBits(9, 23);
             }
         }
@@ -107,6 +104,14 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
         }
 
+        // The counters count clk_ref cycles up and raise no events. An event at
+        // every tick (1 us, six generators) would synchronize the cores each time
+        // and make the emulation about 5 times slower.
+        private ulong RemainingCycles(int id)
+        {
+            return counters[id].Enabled ? cycles[id].Value - counters[id].Value % cycles[id].Value : 0;
+        }
+
         private void UpdateCounter(int id)
         {
             var counter = counters[id];
@@ -118,11 +123,6 @@ namespace Antmicro.Renode.Peripherals.Timers
                 return;
             }
             counter.Frequency = clocks.ReferenceClockFrequency;
-            counter.Limit = cycles[id].Value;
-            if (counter.Value == 0 || counter.Value > counter.Limit)
-            {
-                counter.Value = counter.Limit;
-            }
             counter.Enabled = true;
         }
 
