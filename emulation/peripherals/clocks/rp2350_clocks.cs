@@ -22,6 +22,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             DefineRegisters();
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
+            xosc.RegisterClient(NotifyClockChanges);
         }
 
         public ulong HstxClockFrequency => FrequencyOf("Hstx");

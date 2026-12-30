@@ -294,6 +294,79 @@ C24 Intf Raises Irq Without Inte
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    1
     Clocks IRQ Should Be    True
 
+C26 Pll Refdiv Zero Gives No Clock
+    [Tags]    C26
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${PLL_BASE}    0x08    125
+    Write Register    ${PLL_BASE}    0x0c    0x52000
+    Write Register    ${PLL_BASE}    0x04    0
+    Write Register    ${PLL_BASE}    0x00    0
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    0
+
+C27 Pll Reset Restores Defaults
+    [Tags]    C27
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    125000000
+    Execute Command    sysbus.pll Reset
+    Register Should Be    ${PLL_BASE}    0x00    1
+    Register Should Be    ${PLL_BASE}    0x04    0x2d
+    Register Should Be    ${PLL_BASE}    0x08    0
+    Register Should Be    ${PLL_BASE}    0x0c    0x77000
+    Register Should Be    ${PLL_BASE}    0x10    0
+    Clock Frequency Should Be    SystemClockFrequency    0
+
+Pll Lock N Set When Lock Falls
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x80000000    0x80000000
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x40000000    0
+    Register Should Be    ${PLL_BASE}    0x10    0
+    Write Register    ${PLL_BASE}    0x04    0x2d
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x80000000    0
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x40000000    0x40000000
+    Register Should Be    ${PLL_BASE}    0x10    1
+    # WC: writing 1 to INTR clears it
+    Write Register    ${PLL_BASE}    0x10    1
+    Register Should Be    ${PLL_BASE}    0x10    0
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x40000000    0
+    # lock again, fall again, clear via CS LOCK_N
+    Write Register    ${PLL_BASE}    0x04    0x04
+    Write Register    ${PLL_BASE}    0x04    0x2d
+    Register Should Be    ${PLL_BASE}    0x10    1
+    Write Register    ${PLL_BASE}    0x00    0x40000000
+    Register Should Be    ${PLL_BASE}    0x10    0
+
+Pll Interrupt Follows Inte Intf And Ints
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${PLL_BASE}    0x14    1
+    Write Register    ${PLL_BASE}    0x04    0x2d
+    Register Should Be    ${PLL_BASE}    0x1c    1
+    Nvic Pending Bit Should Be    0    42    1
+    Nvic Pending Bit Should Be    1    42    1
+    Write Register    ${PLL_BASE}    0x10    1
+    Register Should Be    ${PLL_BASE}    0x1c    0
+    ${irq}=    Execute Command    sysbus.pll IRQ IsSet
+    Should Contain    ${irq}    False
+    # INTF raises without INTE
+    Write Register    ${PLL_BASE}    0x14    0
+    Write Register    ${PLL_BASE}    0x18    1
+    Register Should Be    ${PLL_BASE}    0x1c    1
+    Nvic Pending Bit Should Be    1    42    1
+
+Pll Usb Interrupt Reaches Both Cores
+    Prepare Clocks
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${PLLUSB_BASE}    0x14    1
+    Write Register    ${PLLUSB_BASE}    0x04    0x2d
+    Register Should Be    ${PLLUSB_BASE}    0x1c    1
+    Nvic Pending Bit Should Be    0    43    1
+    Nvic Pending Bit Should Be    1    43    1
+
 C30 Xosc Count Resets To Zero
     [Tags]    robot:skip-on-failure    C30
     Prepare Clocks

@@ -7,6 +7,9 @@
  */
 
 
+using System;
+using System.Collections.Generic;
+
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Time;
@@ -39,8 +42,36 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.x4 = false;
             this.delay = 0xc4;
             this.count = new LimitTimer(machine.ClockSource, Frequency, this, "XOSC_COUNT", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+            this.users = new List<Action>();
 
             DefineRegisters();
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            this.Enabled = false;
+            this.stable = false;
+            this.badwrite = false;
+            this.dormant = 0x77616b65;
+            this.x4 = false;
+            this.delay = 0xc4;
+            this.enableFlag = 0;
+            this.count.Enabled = false;
+            UpdateUsers();
+        }
+
+        public void RegisterClient(Action callback)
+        {
+            users.Add(callback);
+        }
+
+        private void UpdateUsers()
+        {
+            foreach (var a in users)
+            {
+                a();
+            }
         }
         private void DefineRegisters()
         {
@@ -73,6 +104,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             stable = false;
                             Enabled = false;
                         }
+                        UpdateUsers();
                     }, name: "XOSC_CTRL_ENABLE")
                 .WithReservedBits(24, 8);
 
@@ -137,5 +169,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint delay;
         private bool x4;
         private LimitTimer count;
+        private List<Action> users;
     }
 }

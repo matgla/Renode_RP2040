@@ -11,6 +11,7 @@ using System.Collections.Generic;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Peripherals.Bus;
 
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -24,9 +25,59 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             PWR = 0x04,
             FBDIV_INT = 0x08,
             PRIM = 0x0c,
+            INTR = 0x10,
+            INTE = 0x14,
+            INTF = 0x18,
+            INTS = 0x1c,
         }
 
-        public RP2040PLL(Machine machine, ulong address) : base(machine, address)
+        // RP2350 adds LOCK_N in CS and the interrupt registers; RP2040 has neither.
+        public RP2040PLL(Machine machine, ulong address, bool hasLockInterrupt = false) : base(machine, address)
+        {
+            this.hasLockInterrupt = hasLockInterrupt;
+            IRQ = new GPIO();
+            ResetState();
+            DefineRegisters();
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            ResetState();
+            UpdateInterrupt();
+            UpdateUsers();
+        }
+
+        public GPIO IRQ { get; }
+
+        public void RegisterClient(Action callback)
+        {
+            users.Add(callback);
+        }
+
+        // 0 when powered down or a divider is 0. In bypass the reference clock
+        // passes through, around REFDIV and the post dividers, and VCOPD /
+        // POSTDIVPD do not stop it; only PD does.
+        public ulong CalculateOutputFrequency(ulong frequency)
+        {
+            if (pd)
+            {
+                return 0;
+            }
+            if (bypass)
+            {
+                return frequency;
+            }
+            if (vcopd || postdivpd || refdiv == 0 || fbdiv_int == 0 || postdiv1 == 0 || postdiv2 == 0)
+            {
+                return 0;
+            }
+            return (ulong)Math.Round((double)frequency * fbdiv_int / ((double)refdiv * postdiv1 * postdiv2));
+        }
+
+        private bool IsLocked => !pd && !vcopd;
+
+        private void ResetState()
         {
             bypass = false;
             refdiv = 1;
@@ -37,23 +88,28 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             fbdiv_int = 0;
             postdiv1 = 0x7;
             postdiv2 = 0x7;
-            users = new List<Action>();
-            DefineRegisters();
+            lockNSticky = false;
+            previousLock = false;
         }
 
-        public void RegisterClient(Action callback)
+        // LOCK_N_STICKY is set when LOCK falls and stays set until a write of 1
+        // clears it (CS bit 30 or INTR), even if the PLL locks again.
+        private void CheckLockFall()
         {
-            users.Add(callback);
+            if (previousLock && !IsLocked)
+            {
+                lockNSticky = true;
+            }
+            previousLock = IsLocked;
+            UpdateInterrupt();
         }
 
-        public ulong CalculateOutputFrequency(ulong frequency)
+        private void UpdateInterrupt()
         {
-            return (ulong)Math.Round((double)(((long)frequency / refdiv) * fbdiv_int / (postdiv1 * postdiv2)));
-        }
-
-        public bool PllEnabled()
-        {
-            return !pd;
+            if (hasLockInterrupt && interruptEnable != null && interruptForce != null)
+            {
+                IRQ.Set((lockNSticky && interruptEnable.Value) || interruptForce.Value);
+            }
         }
 
         private void UpdateUsers()
@@ -66,23 +122,45 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void DefineRegisters()
         {
-            Registers.CS.Define(this)
+            var cs = Registers.CS.Define(this)
                 .WithValueField(0, 6, valueProviderCallback: _ => refdiv,
-                    writeCallback: (_, value) => refdiv = (byte)value,
+                    writeCallback: (_, value) =>
+                    {
+                        refdiv = (byte)value;
+                        UpdateUsers();
+                    },
                     name: "PLL_CS_REFDIV")
                 .WithReservedBits(6, 2)
                 .WithFlag(8, valueProviderCallback: _ => bypass,
-                    writeCallback: (_, value) => bypass = value,
+                    writeCallback: (_, value) =>
+                    {
+                        bypass = value;
+                        UpdateUsers();
+                    },
                     name: "PLL_CS_BYPASS")
-                .WithReservedBits(9, 22)
-                .WithFlag(31, FieldMode.Read, valueProviderCallback: _ => !pd,
-                    name: "PLL_CS_LOCK");
+                .WithReservedBits(9, hasLockInterrupt ? 21 : 22);
+            if (hasLockInterrupt)
+            {
+                cs.WithFlag(30, FieldMode.Read | FieldMode.Write, valueProviderCallback: _ => lockNSticky,
+                    writeCallback: (_, value) =>
+                    {
+                        if (value)
+                        {
+                            lockNSticky = false;
+                        }
+                        UpdateInterrupt();
+                    },
+                    name: "PLL_CS_LOCK_N");
+            }
+            cs.WithFlag(31, FieldMode.Read, valueProviderCallback: _ => IsLocked,
+                name: "PLL_CS_LOCK");
 
             Registers.PWR.Define(this)
                 .WithFlag(0, valueProviderCallback: _ => pd,
                     writeCallback: (_, value) =>
                     {
                         pd = value;
+                        CheckLockFall();
                         UpdateUsers();
                     },
                     name: "PLL_PWR_PD")
@@ -106,6 +184,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     writeCallback: (_, value) =>
                     {
                         vcopd = value;
+                        CheckLockFall();
                         UpdateUsers();
                     },
                     name: "PLL_PWR_VCOPD")
@@ -113,24 +192,68 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             Registers.FBDIV_INT.Define(this)
                 .WithValueField(0, 12, valueProviderCallback: _ => fbdiv_int,
-                    writeCallback: (_, value) => fbdiv_int = (ushort)value,
+                    writeCallback: (_, value) =>
+                    {
+                        fbdiv_int = (ushort)value;
+                        UpdateUsers();
+                    },
                     name: "PLL_FBDIV_INT")
                 .WithReservedBits(12, 20);
 
             Registers.PRIM.Define(this)
                 .WithReservedBits(0, 12)
                 .WithValueField(12, 3, valueProviderCallback: _ => postdiv2,
-                    writeCallback: (_, value) => postdiv2 = (byte)value,
+                    writeCallback: (_, value) =>
+                    {
+                        postdiv2 = (byte)value;
+                        UpdateUsers();
+                    },
                     name: "PLL_PRIM_POSTDIV2")
                 .WithReservedBits(15, 1)
                 .WithValueField(16, 3, valueProviderCallback: _ => postdiv1,
-                    writeCallback: (_, value) => postdiv1 = (byte)value,
-                    name: "PLL_PRIM_POSTDIV2")
-                .WithValueField(19, 11);
+                    writeCallback: (_, value) =>
+                    {
+                        postdiv1 = (byte)value;
+                        UpdateUsers();
+                    },
+                    name: "PLL_PRIM_POSTDIV1")
+                .WithReservedBits(19, 13);
+
+            if (hasLockInterrupt)
+            {
+                Registers.INTR.Define(this)
+                    .WithFlag(0, FieldMode.Read | FieldMode.Write, valueProviderCallback: _ => lockNSticky,
+                        writeCallback: (_, value) =>
+                        {
+                            if (value)
+                            {
+                                lockNSticky = false;
+                            }
+                            UpdateInterrupt();
+                        },
+                        name: "PLL_INTR_LOCK_N_STICKY")
+                    .WithReservedBits(1, 31);
+
+                Registers.INTE.Define(this)
+                    .WithFlag(0, out interruptEnable, name: "PLL_INTE_LOCK_N_STICKY")
+                    .WithReservedBits(1, 31)
+                    .WithWriteCallback((_, __) => UpdateInterrupt());
+
+                Registers.INTF.Define(this)
+                    .WithFlag(0, out interruptForce, name: "PLL_INTF_LOCK_N_STICKY")
+                    .WithReservedBits(1, 31)
+                    .WithWriteCallback((_, __) => UpdateInterrupt());
+
+                Registers.INTS.Define(this)
+                    .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => (lockNSticky && interruptEnable.Value) || interruptForce.Value,
+                        name: "PLL_INTS_LOCK_N_STICKY")
+                    .WithReservedBits(1, 31);
+            }
         }
 
         public long Size { get { return 0x1000; } }
 
+        private readonly bool hasLockInterrupt;
         private bool bypass;
         private byte refdiv;
         private bool vcopd;
@@ -140,7 +263,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private ushort fbdiv_int;
         private byte postdiv1;
         private byte postdiv2;
+        private bool lockNSticky;
+        private bool previousLock;
+        private IFlagRegisterField interruptEnable;
+        private IFlagRegisterField interruptForce;
 
-        private List<Action> users;
+        private List<Action> users = new List<Action>();
     }
 }

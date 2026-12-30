@@ -27,6 +27,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             gpio.SubscribeOnFunctionChange(UpdateGpioMapping);
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
+            xosc.RegisterClient(NotifyClockChanges);
+            rosc.RegisterClient(NotifyClockChanges);
             DefineRegisters();
             gpout = new GPOUTControl[numberOfGPOUTs];
             gpoutPins = new int[numberOfGPOUTs];

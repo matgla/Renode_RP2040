@@ -22,7 +22,8 @@ Run successfully 'hello_48MHz' example on RP2350
     Wait For Line On Uart       clk_usb${SPACE} = 48000kHz     timeout=1
     Wait For Line On Uart       clk_adc${SPACE} = 48000kHz     timeout=1
 
-    Wait For Line On Uart       pll_sys${SPACE} = 150000kHz    timeout=1
+    # pll_deinit powers PLL_SYS down, so its frequency counter reads 0 now
+    Wait For Line On Uart       pll_sys${SPACE} = 0kHz    timeout=1
     Wait For Line On Uart       pll_usb${SPACE} = 48000kHz     timeout=1
     Uart Next Numeric Value Should Be In Range    1000    13000    1
     Wait For Line On Uart       clk_sys${SPACE} = 48000kHz     timeout=1

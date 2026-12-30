@@ -48,8 +48,10 @@ Clocks IRQ Should Be
 
 Nvic Pending Bit Should Be
     [Arguments]    ${core}    ${irq}    ${expected}
-    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu${core}
-    ${bit}=     Evaluate    (int("${value.strip()}", 0) >> ${irq}) & 1
+    # IPR registers are 32 bits each: IRQ 42 is bit 10 of IPR1, not bit 42 of IPR0
+    ${address}=    Evaluate    hex(0xe000e200 + 4 * (int(${irq}) // 32))
+    ${value}=    Execute Command    sysbus ReadDoubleWord ${address} sysbus.cpu${core}
+    ${bit}=     Evaluate    (int("${value.strip()}", 0) >> (int(${irq}) % 32)) & 1
     Should Be Equal As Integers    ${bit}    ${expected}
 
 Reset Clocks
@@ -68,9 +70,11 @@ Disable ROSC
     Write Register    ${ROSC_BASE}    0x00    0xd1eaa0
 
 Set Pll
+    # The PLL takes its input from the XOSC, so enable it first, as firmware does.
     # CS = REFDIV, FBDIV_INT, PRIM = POSTDIV1:POSTDIV2, then PWR with PD and
     # VCOPD/POSTDIVPD cleared (DSMPD stays set). PWR writes notify the clocks.
     [Arguments]    ${base}    ${refdiv}    ${fbdiv}    ${postdiv1}    ${postdiv2}
+    Enable XOSC
     Write Register    ${base}    0x00    ${refdiv}
     Write Register    ${base}    0x08    ${fbdiv}
     ${prim}=    Evaluate    hex((${postdiv1} << 16) | (${postdiv2} << 12))

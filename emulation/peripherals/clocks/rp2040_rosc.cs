@@ -7,6 +7,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
@@ -63,8 +64,49 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.count = new LimitTimer(machine.ClockSource, Frequency, this, "XOSC_COUNT", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
             this.stagesUsed = 8;
             this.random = new Random();
+            this.users = new List<Action>();
             DefineRegisters();
             CalculateFrequency();
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            this.freqRange = 0xaa0;
+            this.Enabled = true;
+            this.enableFlag = 0xfab;
+            for (int i = 0; i < ds.Length; ++i)
+            {
+                ds[i] = 0;
+                scheduledDs[i] = 0;
+            }
+            this.freqaPasswd = 0;
+            this.freqbPasswd = 0;
+            this.div = 16;
+            this.phaseFlip = false;
+            this.phaseShift = 0;
+            this.phaseEnable = true;
+            this.phasePasswd = 0;
+            this.stable = false;
+            this.badwrite = false;
+            this.dormant = 0x77616b65;
+            this.stagesUsed = 8;
+            this.count.Enabled = false;
+            CalculateFrequency();
+            UpdateUsers();
+        }
+
+        public void RegisterClient(Action callback)
+        {
+            users.Add(callback);
+        }
+
+        private void UpdateUsers()
+        {
+            foreach (var a in users)
+            {
+                a();
+            }
         }
 
         // don't ask, it's my magical equation for ROSC frequency
@@ -107,6 +149,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             stagesUsed = 2;
 
                         CalculateFrequency();
+                        UpdateUsers();
                     }, name: "ROSC_CTRL_FREQ_RANGE")
                 .WithValueField(12, 12, valueProviderCallback: _ => enableFlag,
                     writeCallback: (_, value) =>
@@ -128,6 +171,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             stable = false;
                             Enabled = false;
                         }
+                        UpdateUsers();
                     }, name: "ROSC_CTRL_ENABLE")
                 .WithReservedBits(24, 8);
 
@@ -165,6 +209,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         }
 
                         CalculateFrequency();
+                        UpdateUsers();
                     }, name: "ROSC_FREQA_PASSWD");
 
             Registers.FREQB.Define(this)
@@ -200,6 +245,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             }
                         }
                         CalculateFrequency();
+                        UpdateUsers();
                     }, name: "ROSC_FREQB_PASSWD");
 
             Registers.DORMANT.Define(this)
@@ -229,6 +275,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     {
                         div = 32;
                     }
+                    CalculateFrequency();
+                    UpdateUsers();
                 }, name: "ROSC_DIV")
                 .WithReservedBits(12, 20);
 
@@ -302,5 +350,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private LimitTimer count;
         private Random random;
         private byte stagesUsed;
+        private List<Action> users;
     }
 }

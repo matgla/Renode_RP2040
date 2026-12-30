@@ -258,24 +258,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 return; // GPIN inputs are not modelled yet
             }
-            // A source is stopped when it gives no frequency, or when it is
-            // not enabled (PLL and XOSC still report a frequency until
-            // step 5 makes their output 0 when powered down)
-            if (AuxSourceFrequency(sys) == 0 || !SourceEnabled(clocks[sys].AuxSources[aux]))
+            // A stopped source gives frequency 0 in the tree: a powered-down
+            // PLL, a disabled XOSC or ROSC, or a clock that is off or killed.
+            if (AuxSourceFrequency(sys) == 0)
             {
                 resussed = true;
-            }
-        }
-
-        private bool SourceEnabled(ClockSource source)
-        {
-            switch (source)
-            {
-                case ClockSource.PllSys: return pll.PllEnabled();
-                case ClockSource.PllUsb: return pllusb.PllEnabled();
-                case ClockSource.Xosc: return xosc.Enabled;
-                case ClockSource.Rosc: return RoscEnabled;
-                default: return true;
             }
         }
 
@@ -381,14 +368,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return source < (ulong)clocks[index].AuxSources.Length ? SourceFrequency(clocks[index].AuxSources[source]) : 0;
         }
 
+        // The nominal Frequency stays for the COUNT timers; the tree sees 0
+        // while the oscillator is disabled.
+        private ulong XoscFrequency => xosc.Enabled ? xosc.Frequency : 0;
+
         private ulong SourceFrequency(ClockSource source)
         {
             switch (source)
             {
-                case ClockSource.PllSys: return pll.CalculateOutputFrequency(xosc.Frequency);
-                case ClockSource.PllUsb: return pllusb.CalculateOutputFrequency(xosc.Frequency);
-                case ClockSource.Rosc: return RoscFrequency;
-                case ClockSource.Xosc: return xosc.Frequency;
+                case ClockSource.PllSys: return pll.CalculateOutputFrequency(XoscFrequency);
+                case ClockSource.PllUsb: return pllusb.CalculateOutputFrequency(XoscFrequency);
+                case ClockSource.Rosc: return RoscEnabled ? RoscFrequency : 0;
+                case ClockSource.Xosc: return XoscFrequency;
                 case ClockSource.Lposc: return LposcFrequency;
                 case ClockSource.Ref: return Frequency(indexByName["Ref"]);
                 case ClockSource.Sys: return Frequency(indexByName["Sys"]);

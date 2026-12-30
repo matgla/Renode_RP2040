@@ -480,7 +480,7 @@ C16 Gpout Does Not Drive Pin Of Other Function
     Gpio In Bits Should Be    0x200000    0
 
 C25 Pll Powered Down Stops Sys
-    [Tags]    robot:skip-on-failure    C25
+    [Tags]    C25
     Prepare Clocks
     Set Pll 125MHz    ${PLL_BASE}
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
@@ -489,14 +489,15 @@ C25 Pll Powered Down Stops Sys
     Clock Frequency Should Be    SystemClockFrequency    0
 
 C25 Pll Lock Needs Vco
-    [Tags]    robot:skip-on-failure    C25
+    [Tags]    C25
     Prepare Clocks
     Write Register    ${PLL_BASE}    0x04    0x20
     Register Bits Should Be    ${PLL_BASE}    0x00    0x80000000    0
 
 C25 Pll Bypass Gives XOSC
-    [Tags]    robot:skip-on-failure    C25
+    [Tags]    C25
     Prepare Clocks
+    Enable XOSC
     Write Register    ${PLL_BASE}    0x00    0x101
     Write Register    ${PLL_BASE}    0x04    0x2c
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
@@ -512,7 +513,7 @@ C27 Pll Prim Change Reaches Sys
     Clock Frequency Should Be    SystemClockFrequency    150000000
 
 C28 Xosc Stop Starts Resus
-    [Tags]    robot:skip-on-failure    C28
+    [Tags]    C28
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x60
@@ -522,12 +523,35 @@ C28 Xosc Stop Starts Resus
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
 
 C29 Rosc Div Recalculates Frequency
-    [Tags]    robot:skip-on-failure    C29
+    [Tags]    C29
     Prepare Clocks
     ${before}=    Clock Frequency Is    ReferenceClockFrequency
     Write Register    ${ROSC_BASE}    0x10    0xaa8
     ${after}=    Clock Frequency Is    ReferenceClockFrequency
     Should Be True    int("${after}", 0) > int("${before}", 0) * 1.9 and int("${after}", 0) < int("${before}", 0) * 2.1
+
+C27 Pll Reset Restores Defaults
+    [Tags]    C27
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    125000000
+    Execute Command    sysbus.pll Reset
+    Register Should Be    ${PLL_BASE}    0x00    1
+    Register Should Be    ${PLL_BASE}    0x04    0x2d
+    Register Should Be    ${PLL_BASE}    0x08    0
+    Register Should Be    ${PLL_BASE}    0x0c    0x77000
+    Clock Frequency Should Be    SystemClockFrequency    0
+
+C28 Disabled Xosc Gives No Clock
+    [Tags]    C28
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Clock Frequency Should Be    SystemClockFrequency    0
+    Enable XOSC
+    Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
+    Disable XOSC
+    Clock Frequency Should Be    SystemClockFrequency    0
 
 C30 Count Resets To Zero
     [Tags]    robot:skip-on-failure    C30
