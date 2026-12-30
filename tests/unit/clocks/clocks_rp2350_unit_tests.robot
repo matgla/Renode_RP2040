@@ -182,6 +182,13 @@ Ints Zero When Inte And Intf Clear
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
     Clocks IRQ Should Be    False
 
+Enabled Follows Wake En
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${WAKE_EN0}    0
+    Register Should Be    ${CLOCKS_BASE}    ${ENABLED0}    0x41
+    Write Register    ${CLOCKS_BASE}    ${WAKE_EN1}    0
+    Register Should Be    ${CLOCKS_BASE}    ${ENABLED1}    0
+
 Xor Set Clear Aliases Of Sys Ctrl
     Prepare Clocks
     # SET alias at +0x2000, CLEAR at +0x3000, XOR at +0x1000

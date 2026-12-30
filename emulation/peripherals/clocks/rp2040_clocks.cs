@@ -20,7 +20,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class RP2040Clocks : RpClocksBase
     {
         public RP2040Clocks(Machine machine, RP2040XOSC xosc, RP2040ROSC rosc, RP2040PLL pll, RP2040PLL pllusb, NVIC nvic0, NVIC nvic1, ulong address, RP2040GPIO gpio)
-            : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x78, en1Mask: 0x7fff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1)
+            : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x78, en1Mask: 0x7fff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x11)
         {
             this.rosc = rosc;
             this.gpio = gpio;

@@ -27,7 +27,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         protected RpClocksBase(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address,
             ClockGenerator[] clocks, long resusOffset, uint en1Mask, ClockSource[] fc0Sources,
-            NVIC nvic0 = null, NVIC nvic1 = null) : base(machine, address)
+            NVIC nvic0 = null, NVIC nvic1 = null, uint enabled0ForcedMask = 0) : base(machine, address)
         {
             this.xosc = xosc;
             this.pll = pll;
@@ -35,6 +35,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.clocks = clocks;
             this.resusOffset = resusOffset;
             this.en1Mask = en1Mask;
+            this.enabled0ForcedMask = enabled0ForcedMask;
             this.fc0Sources = fc0Sources;
             this.nvic = new[] { nvic0, nvic1 };
             IRQ = new GPIO();
@@ -219,12 +220,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(0, 30, FieldMode.Read, valueProviderCallback: _ => Fc0ResultValue(), name: "FC0_RESULT")
                 .WithReservedBits(30, 2);
 
-            RegistersCollection.DefineRegister(resusOffset + 0x28, resetValue: 0xffffffff).WithValueField(0, 32, name: "WAKE_EN0");
-            RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, 31, name: "WAKE_EN1").WithReservedBits(31, 1);
-            RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, name: "SLEEP_EN0");
-            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, name: "SLEEP_EN1").WithReservedBits(31, 1);
-            RegistersCollection.DefineRegister(resusOffset + 0x38).WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => 0xffffffff, name: "ENABLED0");
-            RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, 31, FieldMode.Read, valueProviderCallback: _ => en1Mask, name: "ENABLED1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x28, resetValue: 0xffffffff).WithValueField(0, 32, out wakeEn0, name: "WAKE_EN0");
+            RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, 31, out wakeEn1, name: "WAKE_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, out sleepEn0, name: "SLEEP_EN0");
+            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, out sleepEn1, name: "SLEEP_EN1").WithReservedBits(31, 1);
+            // ENABLED follows WAKE_EN, except the always-on clocks of
+            // register 0 (CLK_SYS_CLOCKS and CLK_SYS_BUSFABRIC)
+            RegistersCollection.DefineRegister(resusOffset + 0x38).WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => wakeEn0.Value | enabled0ForcedMask, name: "ENABLED0");
+            RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, 31, FieldMode.Read, valueProviderCallback: _ => wakeEn1.Value, name: "ENABLED1").WithReservedBits(31, 1);
 
             RegistersCollection.DefineRegister(resusOffset + 0x40).WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resused, name: "INTR_CLK_SYS_RESUS").WithReservedBits(1, 31);
             RegistersCollection.DefineRegister(resusOffset + 0x44).WithFlag(0, out interruptEnable, name: "INTE_CLK_SYS_RESUS").WithReservedBits(1, 31)
@@ -522,6 +525,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly ClockGenerator[] clocks;
         private readonly long resusOffset;
         private readonly uint en1Mask;
+        private readonly uint enabled0ForcedMask;
+        private IValueRegisterField wakeEn0;
+        private IValueRegisterField wakeEn1;
+        private IValueRegisterField sleepEn0;
+        private IValueRegisterField sleepEn1;
         private readonly ClockSource[] fc0Sources;
         private readonly Dictionary<string, int> indexByName;
         private readonly IValueRegisterField[] ctrl;
