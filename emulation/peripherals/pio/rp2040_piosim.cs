@@ -133,6 +133,7 @@ namespace Antmicro.Renode.Peripherals.CPU
             lock (this)
             {
                 PioWriteMemory(pioId, (uint)offset, plain ? value : operation(PioReadMemory(pioId, (uint)offset), value));
+                CheckInstruction(offset, value);
             }
             UpdateInterrupts();
         }
@@ -165,9 +166,11 @@ namespace Antmicro.Renode.Peripherals.CPU
                 totalExecutedInstructions = 0;
                 stepsAhead = 0;
                 used = false;
+                Array.Clear(pinReaders);
+                ReadsPins = false;
                 PioReset(pioId);
                 LoadPins();
-                pins.Drive(pioId, PioCycle(pioId), 0, 0);
+                pins.Drive(pioId, PioCycle(pioId), 0, 0, 0, 0);
             }
             lock (interruptLock)
             {
@@ -223,8 +226,31 @@ namespace Antmicro.Renode.Peripherals.CPU
             lock (this)
             {
                 PioWriteMemory(pioId, (uint)offset, value);
+                CheckInstruction(offset, value);
             }
             UpdateInterrupts();
+        }
+
+        public bool ReadsPins { get; private set; }
+
+        private void CheckInstruction(long offset, uint value)
+        {
+            if (offset < InstructionMemory || offset >= InstructionMemory + 4 * pinReaders.Length)
+            {
+                return;
+            }
+            uint source = value & 7;
+            bool reads = (value >> 13 & 7) switch
+            {
+                0 => (value >> 5 & 7) == 6,             // JMP PIN
+                1 => (value >> 5 & 3) != 2,             // WAIT GPIO, WAIT PIN
+                2 => (value >> 5 & 7) == 0,             // IN PINS
+                3 => (value >> 5 & 7) == 7,             // OUT EXEC may be anything
+                5 => source == 0 || (value >> 5 & 7) == 4, // MOV from PINS, MOV EXEC
+                _ => false,
+            };
+            pinReaders[(offset - InstructionMemory) / 4] = reads;
+            ReadsPins = Array.IndexOf(pinReaders, true) >= 0;
         }
 
         // Byte and halfword writes are replicated on all lanes of the 32-bit bus (datasheet 2.1.4)
@@ -273,6 +299,14 @@ namespace Antmicro.Renode.Peripherals.CPU
         // because its transfers come back through the system bus
         private void Execute(uint steps)
         {
+            if (used)
+            {
+                pins.GetSkippedPins(pioId, out var unwatched, out var unconnected);
+                lock (this)
+                {
+                    PioSetUnwatchedPins(pioId, (uint)unwatched, (uint)unconnected);
+                }
+            }
             while (steps > 0)
             {
                 ServiceRequests();
@@ -426,9 +460,9 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         // The library is shared by all PIO blocks and calls the object that was created last
         [Export]
-        protected virtual void DrivePins(uint id, ulong cycle, uint levels, uint enables)
+        protected virtual void DrivePins(uint id, ulong cycle, uint levels, uint enables, uint rose, uint fell)
         {
-            pins.Drive((int)id, cycle, levels, enables);
+            pins.Drive((int)id, cycle, levels, enables, rose, fell);
         }
 
         private readonly IPioPins pins;
@@ -438,6 +472,8 @@ namespace Antmicro.Renode.Peripherals.CPU
         private uint interruptLines;
         private volatile bool used; // Written since the reset?
         private const uint FifoLevelRegister = 0x0c;
+        private const long InstructionMemory = 0x48;
+        private readonly bool[] pinReaders = new bool[32];
 
         public override ulong ExecutedInstructions => totalExecutedInstructions;
 
@@ -485,6 +521,9 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         [Import]
         private ActionInt32UInt32 PioReportAllWrites;
+
+        [Import]
+        private ActionInt32UInt32UInt32 PioSetUnwatchedPins;
     }
 }
 

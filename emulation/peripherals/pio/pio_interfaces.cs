@@ -23,6 +23,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Runs a fixed number of clocks past the current time
         void RunAhead(uint steps);
 
+        // Is there an instruction in the program that depends on the pins? Then the block has to see every edge
+        bool ReadsPins { get; }
+
         // System clock in Hz
         long Frequency { get; set; }
     }
@@ -37,7 +40,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Called once from the constructor of the PIO
         void Attach(IPioBlock pio, int id);
 
-        void Drive(int id, ulong cycle, ulong levels, ulong enables);
+        // rose and fell are the edges of unwatched pins since the previous call
+        void Drive(int id, ulong cycle, ulong levels, ulong enables, ulong rose, ulong fell);
+
+        // Pins whose changes don't have to be driven one by one, to be asked before every batch of cycles.
+        // unwatched: nobody reacts to their edges. It is enough to drive the last level at the end of the batch or together
+        //            with another pin. The PIO has to follow its own changes of these pins
+        // unconnected: pins that are not driven by this block
+        void GetSkippedPins(int id, out ulong unwatched, out ulong unconnected);
 
         // Called when the emulation starts. Returns true if Drive has to be called also for writes that do not change any level
         bool Start();

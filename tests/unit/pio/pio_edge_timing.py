@@ -32,3 +32,30 @@ def mc_pin_edges_shortest_gap_ns():
 
 def mc_pin_edges_longest_gap_ns():
     print(max(_gaps()))
+
+
+sampled = []
+
+
+# A device that watches only the clock and reads the data pin on its rising edge
+def mc_sample_pin_on_clock(clock, data):
+    gpio = _machine()["sysbus.gpio"]
+    del sampled[:]
+
+    def on_clock(level):
+        if level:
+            sampled.append(1 if gpio.GetGpioState(data) else 0)
+    gpio.GetGpio(clock).AddStateChangedHook(Action[Boolean](on_clock))
+
+
+def mc_sampled_bits_count():
+    print(len(sampled))
+
+
+# Number of neighbouring samples with the same value
+def mc_sampled_bits_repeated():
+    print(len([1 for a, b in zip(sampled, sampled[1:]) if a == b]))
+
+
+def mc_pin_is_watched(pin):
+    print(1 if _machine()["sysbus.gpio"].IsPinWatched(pin) else 0)

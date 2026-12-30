@@ -32,7 +32,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Attach(IPioBlock pio, int id)
         {
-            var source = new Source { Owner = this, Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
+            var source = new Source { Owner = this, Block = pio, Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
             if(id >= sources.Length)
             {
                 Array.Resize(ref sources, id + 1);
@@ -50,9 +50,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             clocks.OnSystemClockChange(hz => pio.Frequency = hz);
         }
 
-        public void Drive(int id, ulong cycle, ulong levels, ulong enables)
+        public void GetSkippedPins(int id, out ulong unwatched, out ulong unconnected)
+        {
+            unwatched = 0;
+            unconnected = 0;
+            var source = sources[id];
+            if(Driven == null && !operationDoneConnected)
+            {
+                var otherBlockReads = false;
+                foreach(var block in blocks)
+                {
+                    otherBlockReads |= block != source.Block && block.ReadsPins;
+                }
+                for(var pin = 0; pin < gpio.NumberOfPins; pin++)
+                {
+                    if(gpio.functionSelect[pin] != source.Select)
+                    {
+                        unconnected |= 1ul << pin;
+                    }
+                    else if(!otherBlockReads && !gpio.IsPinWatched(pin))
+                    {
+                        unwatched |= 1ul << pin;
+                    }
+                }
+            }
+            source.Unwatched = unwatched;
+        }
+
+        public void Drive(int id, ulong cycle, ulong levels, ulong enables, ulong rose, ulong fell)
         {
             var source = sources[id];
+            if((rose | fell) != 0)
+            {
+                gpio.LatchEdges(rose, fell);
+            }
             var changedEnables = enables ^ source.Enables;
             var changed = (levels ^ source.Levels) | changedEnables;
             source.Levels = levels;
@@ -62,15 +93,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             currentWrite = source;
             try
             {
-                while(changed != 0)
-                {
-                    var pin = System.Numerics.BitOperations.TrailingZeroCount(changed);
-                    changed &= changed - 1;
-                    if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
-                    {
-                        DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
-                    }
-                }
+                // Unwatched pins may have changed earlier, a device that reacts to a watched one has to see their new levels
+                DrivePins(source, changed & source.Unwatched, changedEnables);
+                DrivePins(source, changed & ~source.Unwatched, changedEnables);
                 // All pins of this write are set, a parallel receiver can take the value
                 if(operationDoneConnected)
                 {
@@ -122,6 +147,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        private void DrivePins(Source source, ulong changed, ulong changedEnables)
+        {
+            while(changed != 0)
+            {
+                var pin = System.Numerics.BitOperations.TrailingZeroCount(changed);
+                changed &= changed - 1;
+                if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
+                {
+                    DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
+                }
+            }
+        }
+
         private void DrivePin(Source source, int pin, bool directionChanged)
         {
             if(directionChanged)
@@ -166,9 +204,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private class Source
         {
             public RP2040PioPins Owner;
+            public IPioBlock Block;
             public RpGpioFunction Function;
             public int Select;
-            public ulong Levels, Enables, InvertedEnables, Driven, ChangedLevels, ChangedMask;
+            public ulong Levels, Enables, InvertedEnables, Driven, ChangedLevels, ChangedMask, Unwatched;
         }
     }
 }

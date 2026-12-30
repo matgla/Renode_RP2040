@@ -9,6 +9,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
@@ -48,6 +49,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             irqProc = new GpioIrqEnableState[numberOfCores, NumberOfPins];
             irqForced = new GpioIrqEnableState[numberOfCores, NumberOfPins];
 
+            pins = Enumerable.Range(0, NumberOfPins).Select(i => (GPIO)Connections[i]).ToArray();
             OperationDone = new GPIO();
             IRQ = new GPIO[numberOfCores];
             for (int i = 0; i < numberOfCores; ++i)
@@ -161,6 +163,66 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             return Connections[id];
         }
+
+        // Does anything react to the edges of this pin, so that it has to see each of them? Code that only reads the level
+        // from time to time doesn't count
+        public bool IsPinWatched(int pin)
+        {
+            for (int c = 0; c < numberOfCores; ++c)
+            {
+                if (PinInterruptBits(irqProc[c, pin]) != 0)
+                {
+                    return true;
+                }
+            }
+            return outputOverride[pin] != OutputOverride.Peripheral || outputEnableOverride[pin] != OutputEnableOverride.Peripheral
+                || HasListeners(pins[pin]);
+        }
+
+        // Edges of a pin that is not watched may be left out, this keeps their trace in INTR
+        public void LatchEdges(ulong rose, ulong fell)
+        {
+            lock (State)
+            {
+                for (; rose != 0; rose &= rose - 1)
+                {
+                    edgeHighState[System.Numerics.BitOperations.TrailingZeroCount(rose)] = true;
+                }
+                for (; fell != 0; fell &= fell - 1)
+                {
+                    edgeLowState[System.Numerics.BitOperations.TrailingZeroCount(fell)] = true;
+                }
+            }
+        }
+
+        // GPIO has no public way to ask about hooks. Every new one has the same empty hook, any other means that somebody listens.
+        // In a Renode version with another GPIO every pin is treated as watched
+        private static bool HasListeners(GPIO pin)
+        {
+            return emptyHook == null || !ReferenceEquals(StateChangedHook(pin), emptyHook) || Targets(pin).Count != 0;
+        }
+
+        private static Action<bool> FindEmptyHook()
+        {
+            try
+            {
+                var hook = StateChangedHook(new GPIO());
+                Targets(new GPIO());
+                return ReferenceEquals(hook, StateChangedHook(new GPIO())) ? hook : null;
+            }
+            catch (MissingFieldException)
+            {
+                return null;
+            }
+        }
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "stateChangedHook")]
+        private static extern ref Action<bool> StateChangedHook(GPIO pin);
+
+        [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "targets")]
+        private static extern ref IList<GPIOEndpoint> Targets(GPIO pin);
+
+        private static readonly Action<bool> emptyHook = FindEmptyHook();
 
         private RpGpioFunction GetFunction(int pin)
         {
@@ -897,6 +959,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
+        private readonly GPIO[] pins;
         private readonly int numberOfCores;
         private readonly DoubleWordRegisterCollection registers;
         private bool[] pullDown;

@@ -58,6 +58,10 @@ Renode executes more than 1 step at once on given CPU, so manual synchronization
 Many PIO cycles are executed at one moment of the virtual time, at most one global quantum. A device that needs exact times has to use the cycle number
 instead of the virtual time: every pin change is reported by the event `IPioPins.Driven` as (block, system clock cycle, output levels, output enables).
 
+Every pin change that somebody reacts to is delivered one by one, this is the slowest part of fast signals. Changes of a pin without listeners are merged: only
+the last level and the edge flags in `INTR` are updated after a batch of cycles. A listener is a connection in a `.repl` file, a hook on the GPIO, an enabled interrupt,
+a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins. Everything that can't be ruled out counts as a listener, see `RpGpioBase.IsPinWatched`.
+
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:
 > If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.
