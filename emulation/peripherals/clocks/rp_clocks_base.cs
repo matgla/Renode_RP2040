@@ -1,0 +1,377 @@
+/**
+ * rp_clocks_base.cs
+ *
+ * Copyright (c) 2024 Mateusz Stadnik <matgla@live.com>
+ *
+ * Distributed under the terms of the MIT License.
+ */
+
+using System;
+using System.Collections.Generic;
+
+using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Peripherals.Bus;
+
+namespace Antmicro.Renode.Peripherals.Miscellaneous
+{
+    // Clock generators shared by RP2040 and RP2350: CTRL/DIV/SELECTED registers,
+    // frequencies derived on demand, subscribers notified when a frequency
+    // changes, frequency counter, WAKE_EN/SLEEP_EN and the resus interrupt.
+    // The chip passes a table of its clocks; the differences that remain
+    // (ROSC and LPOSC sources, FC0 sources, resus offset and EN1 masks)
+    // are parameters or overridden properties.
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
+    public abstract class RpClocksBase : RP2040PeripheralBase, IKnownSize, IRPClocks
+    {
+        protected RpClocksBase(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address,
+            ClockGenerator[] clocks, long resusOffset, uint en1Mask, ClockSource[] fc0Sources) : base(machine, address)
+        {
+            this.xosc = xosc;
+            this.pll = pll;
+            this.pllusb = pllusb;
+            this.clocks = clocks;
+            this.resusOffset = resusOffset;
+            this.en1Mask = en1Mask;
+            this.fc0Sources = fc0Sources;
+            IRQ = new GPIO();
+            ctrl = new IValueRegisterField[clocks.Length];
+            enable = new IFlagRegisterField[clocks.Length];
+            div = new IValueRegisterField[clocks.Length];
+            indexByName = new Dictionary<string, int>();
+            for (var i = 0; i < clocks.Length; ++i)
+            {
+                indexByName[clocks[i].Name] = i;
+            }
+            // Order of notification: sys, ref, peri, adc, usb, as before
+            watchers = new[]
+            {
+                new ClockWatcher(() => Frequency(indexByName["Sys"])),
+                new ClockWatcher(() => Frequency(indexByName["Ref"])),
+                new ClockWatcher(() => Frequency(indexByName["Peri"])),
+                new ClockWatcher(() => Frequency(indexByName["Adc"])),
+                new ClockWatcher(() => Frequency(indexByName["Usb"])),
+            };
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            IRQ.Unset();
+            NotifyClockChanges();
+        }
+
+        public long Size => 0x1000;
+
+        public GPIO IRQ { get; }
+
+        public ulong SystemClockFrequency => Frequency(indexByName["Sys"]);
+        public ulong PeripheralClockFrequency => Frequency(indexByName["Peri"]);
+        public ulong ReferenceClockFrequency => Frequency(indexByName["Ref"]);
+        public ulong AdcClockFrequency => Frequency(indexByName["Adc"]);
+        public ulong UsbClockFrequency => Frequency(indexByName["Usb"]);
+
+        public void OnSystemClockChange(Action<long> action)
+        {
+            watchers[0].Subscribe(action);
+        }
+
+        public void OnRefClockChange(Action<long> action)
+        {
+            watchers[1].Subscribe(action);
+        }
+
+        public void OnPeripheralChange(Action<long> action)
+        {
+            watchers[2].Subscribe(action);
+        }
+
+        public void OnAdcChange(Action<long> action)
+        {
+            watchers[3].Subscribe(action);
+        }
+
+        public void OnUsbChange(Action<long> action)
+        {
+            watchers[4].Subscribe(action);
+        }
+
+        protected abstract ulong RoscFrequency { get; }
+        protected abstract ulong LposcFrequency { get; }
+
+        protected ulong FrequencyOf(string name)
+        {
+            return Frequency(indexByName[name]);
+        }
+
+        protected void DefineRegisters()
+        {
+            for (var i = 0; i < clocks.Length; ++i)
+            {
+                var id = i;
+                var clock = clocks[id];
+                var glitchless = clock.Sources != null;
+                RegistersCollection.DefineRegister(clock.Offset, resetValue: clock.CtrlReset)
+                    .WithValueField(0, 11, out ctrl[id], name: clock.Name + "_CTRL")
+                    .WithFlag(11, out enable[id], name: clock.Name + "_CTRL_ENABLE")
+                    .WithValueField(12, 16, name: clock.Name + "_CTRL_PHASE_NUDGE_DC")
+                    .WithFlag(28, FieldMode.Read, valueProviderCallback: _ => glitchless || enable[id].Value, name: clock.Name + "_CTRL_ENABLED")
+                    .WithReservedBits(29, 3)
+                    .WithWriteCallback((_, __) => NotifyClockChanges());
+
+                // divisor 1.0 after reset
+                if (clock.DivIntBits != 0)
+                {
+                    RegistersCollection.DefineRegister(clock.Offset + 0x4, resetValue: (uint)(1ul << clock.DivIntLsb))
+                        .WithValueField(0, 32, out div[id], name: clock.Name + "_DIV")
+                        .WithWriteCallback((_, __) => NotifyClockChanges());
+                }
+
+                RegistersCollection.DefineRegister(clock.Offset + 0x8)
+                    .WithValueField(0, 32, FieldMode.Read,
+                        valueProviderCallback: _ => glitchless ? 1u << (int)Source(id) : 1u,
+                        name: clock.Name + "_SELECTED");
+            }
+
+            RegistersCollection.DefineRegister(resusOffset, resetValue: 0xff)
+                .WithValueField(0, 17, name: "CLK_SYS_RESUS_CTRL")
+                .WithReservedBits(17, 15);
+            RegistersCollection.DefineRegister(resusOffset + 0x4)
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => false, name: "RESUSSED")
+                .WithReservedBits(1, 31);
+
+            RegistersCollection.DefineRegister(resusOffset + 0x8).WithValueField(0, 20, name: "FC0_REF_KHZ").WithReservedBits(20, 12);
+            RegistersCollection.DefineRegister(resusOffset + 0xc).WithValueField(0, 25, name: "FC0_MIN_KHZ").WithReservedBits(25, 7);
+            RegistersCollection.DefineRegister(resusOffset + 0x10, resetValue: 0x1ffffff).WithValueField(0, 25, name: "FC0_MAX_KHZ").WithReservedBits(25, 7);
+            RegistersCollection.DefineRegister(resusOffset + 0x14, resetValue: 0x1).WithValueField(0, 3, name: "FC0_DELAY").WithReservedBits(3, 29);
+            RegistersCollection.DefineRegister(resusOffset + 0x18, resetValue: 0x8).WithValueField(0, 4, name: "FC0_INTERVAL").WithReservedBits(4, 28);
+            RegistersCollection.DefineRegister(resusOffset + 0x1c)
+                .WithValueField(0, 8, out fc0Source, name: "FC0_SRC")
+                .WithReservedBits(8, 24);
+            RegistersCollection.DefineRegister(resusOffset + 0x20)
+                // measurement completes immediately
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => fc0Source.Value != 0, name: "PASS")
+                .WithReservedBits(1, 3)
+                .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => fc0Source.Value != 0, name: "DONE")
+                .WithReservedBits(5, 27);
+            RegistersCollection.DefineRegister(resusOffset + 0x24)
+                .WithValueField(0, 30, FieldMode.Read, valueProviderCallback: _ => (MeasuredFrequency() / 1000) << 5, name: "FC0_RESULT")
+                .WithReservedBits(30, 2);
+
+            RegistersCollection.DefineRegister(resusOffset + 0x28, resetValue: 0xffffffff).WithValueField(0, 32, name: "WAKE_EN0");
+            RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, 31, name: "WAKE_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, name: "SLEEP_EN0");
+            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, name: "SLEEP_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x38).WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => 0xffffffff, name: "ENABLED0");
+            RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, 31, FieldMode.Read, valueProviderCallback: _ => en1Mask, name: "ENABLED1").WithReservedBits(31, 1);
+
+            // only resus interrupt, resus never happens
+            RegistersCollection.DefineRegister(resusOffset + 0x40).WithFlag(0, FieldMode.Read, name: "INTR_CLK_SYS_RESUS").WithReservedBits(1, 31);
+            RegistersCollection.DefineRegister(resusOffset + 0x44).WithFlag(0, out interruptEnable, name: "INTE_CLK_SYS_RESUS").WithReservedBits(1, 31)
+                .WithWriteCallback((_, __) => UpdateInterrupt());
+            RegistersCollection.DefineRegister(resusOffset + 0x48).WithFlag(0, out interruptForce, name: "INTF_CLK_SYS_RESUS").WithReservedBits(1, 31)
+                .WithWriteCallback((_, __) => UpdateInterrupt());
+            RegistersCollection.DefineRegister(resusOffset + 0x4c)
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => interruptEnable.Value && interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
+                .WithReservedBits(1, 31);
+        }
+
+        protected void NotifyClockChanges()
+        {
+            foreach (var watcher in watchers)
+            {
+                watcher.Update();
+            }
+        }
+
+        private void UpdateInterrupt()
+        {
+            IRQ.Set(interruptEnable.Value && interruptForce.Value);
+        }
+
+        private uint Source(int index)
+        {
+            return (uint)(ctrl[index].Value & ((1u << clocks[index].SrcBits) - 1));
+        }
+
+        private ulong AuxSource(int index)
+        {
+            return (ctrl[index].Value >> clocks[index].AuxLsb) & ((1ul << clocks[index].AuxBits) - 1);
+        }
+
+        private ulong Frequency(int index)
+        {
+            var clock = clocks[index];
+            ulong sourceFrequency;
+            if (clock.Sources != null)
+            {
+                var source = clock.Sources[Source(index)];
+                sourceFrequency = source == ClockSource.Aux ? AuxSourceFrequency(index) : SourceFrequency(source);
+            }
+            else
+            {
+                // non-glitchless clocks are gated by ENABLE only, as before
+                if (!enable[index].Value)
+                {
+                    return 0;
+                }
+                sourceFrequency = AuxSourceFrequency(index);
+            }
+            return Divide(index, sourceFrequency);
+        }
+
+        private ulong AuxSourceFrequency(int index)
+        {
+            var source = AuxSource(index);
+            // not listed sources are GPIN inputs, not modelled
+            return source < (ulong)clocks[index].AuxSources.Length ? SourceFrequency(clocks[index].AuxSources[source]) : 0;
+        }
+
+        private ulong SourceFrequency(ClockSource source)
+        {
+            switch (source)
+            {
+                case ClockSource.PllSys: return pll.CalculateOutputFrequency(xosc.Frequency);
+                case ClockSource.PllUsb: return pllusb.CalculateOutputFrequency(xosc.Frequency);
+                case ClockSource.Rosc: return RoscFrequency;
+                case ClockSource.Xosc: return xosc.Frequency;
+                case ClockSource.Lposc: return LposcFrequency;
+                case ClockSource.Ref: return Frequency(indexByName["Ref"]);
+                case ClockSource.Sys: return Frequency(indexByName["Sys"]);
+                case ClockSource.Peri: return Frequency(indexByName["Peri"]);
+                case ClockSource.Usb: return Frequency(indexByName["Usb"]);
+                case ClockSource.Adc: return Frequency(indexByName["Adc"]);
+                case ClockSource.Rtc: return Frequency(indexByName["Rtc"]);
+                case ClockSource.Hstx: return Frequency(indexByName["Hstx"]);
+                default: return 0;
+            }
+        }
+
+        private ulong Divide(int index, ulong frequency)
+        {
+            var clock = clocks[index];
+            if (clock.DivIntBits == 0)
+            {
+                return frequency;
+            }
+            var raw = div[index].Value;
+            var intPart = (raw >> clock.DivIntLsb) & ((1ul << clock.DivIntBits) - 1);
+            var fracPart = clock.DivFracBits == 0 ? 0 : raw & ((1ul << clock.DivFracBits) - 1);
+            var divisor = ((intPart == 0 ? clock.DivZeroValue : intPart) << clock.DivFracBits) | fracPart;
+            return (frequency << clock.DivFracBits) / divisor;
+        }
+
+        private ulong MeasuredFrequency()
+        {
+            return (int)fc0Source.Value < fc0Sources.Length && fc0Sources[(int)fc0Source.Value] != ClockSource.None
+                ? SourceFrequency(fc0Sources[(int)fc0Source.Value])
+                : 0;
+        }
+
+        private class ClockWatcher
+        {
+            public ClockWatcher(Func<ulong> frequency)
+            {
+                this.frequency = frequency;
+            }
+
+            public void Subscribe(Action<long> action)
+            {
+                subscribers.Add(action);
+            }
+
+            public void Update()
+            {
+                var current = frequency();
+                if (current == last)
+                {
+                    return;
+                }
+                last = current;
+                foreach (var subscriber in subscribers)
+                {
+                    subscriber((long)current);
+                }
+            }
+
+            private readonly Func<ulong> frequency;
+            private readonly List<Action<long>> subscribers = new List<Action<long>>();
+            private ulong last;
+        }
+
+        // One row of a chip's clock table. CTRL and DIV are at Offset and
+        // Offset + 4, SELECTED at Offset + 8. Sources holds the SRC values,
+        // null when there is no glitchless mux; AuxSources holds the AUXSRC
+        // values. DivIntBits == 0 means there is no DIV register.
+        public class ClockGenerator
+        {
+            public ClockGenerator(string name, long offset, ClockSource[] sources, ClockSource[] auxSources,
+                uint ctrlMask, uint ctrlReset, int srcBits, int auxLsb, int auxBits,
+                int divIntLsb, int divIntBits, int divFracBits, ulong divZeroValue)
+            {
+                Name = name;
+                Offset = offset;
+                Sources = sources;
+                AuxSources = auxSources;
+                CtrlMask = ctrlMask;
+                CtrlReset = ctrlReset;
+                SrcBits = srcBits;
+                AuxLsb = auxLsb;
+                AuxBits = auxBits;
+                DivIntLsb = divIntLsb;
+                DivIntBits = divIntBits;
+                DivFracBits = divFracBits;
+                DivZeroValue = divZeroValue;
+            }
+
+            public string Name { get; }
+            public long Offset { get; }
+            public ClockSource[] Sources { get; }
+            public ClockSource[] AuxSources { get; }
+            // CtrlMask is not yet applied; step 6 applies it (C19)
+            public uint CtrlMask { get; }
+            public uint CtrlReset { get; }
+            public int SrcBits { get; }
+            public int AuxLsb { get; }
+            public int AuxBits { get; }
+            public int DivIntLsb { get; }
+            public int DivIntBits { get; }
+            public int DivFracBits { get; }
+            public ulong DivZeroValue { get; }
+        }
+
+        public enum ClockSource
+        {
+            None,
+            PllSys,
+            PllUsb,
+            Rosc,
+            Xosc,
+            Lposc,
+            Ref,
+            Sys,
+            Peri,
+            Usb,
+            Adc,
+            Rtc,
+            Hstx,
+            Aux,
+        }
+
+        private readonly RP2040XOSC xosc;
+        private readonly RP2040PLL pll;
+        private readonly RP2040PLL pllusb;
+        private readonly ClockGenerator[] clocks;
+        private readonly long resusOffset;
+        private readonly uint en1Mask;
+        private readonly ClockSource[] fc0Sources;
+        private readonly Dictionary<string, int> indexByName;
+        private readonly IValueRegisterField[] ctrl;
+        private readonly IFlagRegisterField[] enable;
+        private readonly IValueRegisterField[] div;
+        private IValueRegisterField fc0Source;
+        private IFlagRegisterField interruptEnable;
+        private IFlagRegisterField interruptForce;
+        private readonly ClockWatcher[] watchers;
+    }
+}
