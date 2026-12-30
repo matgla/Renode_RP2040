@@ -105,3 +105,59 @@ Output Disabled In The Pad Applies
     Pin Should Be               1
     Write Register              ${PAD5}  0x5a
     Pin Should Be               0
+
+Pin Switched To The NULL Function Follows Its Pull
+    [Documentation]             Nothing drives the pin anymore. Measured on RP2040 (Pico H) by OyasanBa2 with the pull down
+    Execute Instruction         0xe081                    # set pindirs, 1
+    Execute Instruction         0xe001                    # set pins, 1
+    Pin Should Be               1
+    Write Register              ${CTRL5}  0x1f
+    Pin Should Be               0
+    Write Register              ${CTRL5}  6
+    Pin Should Be               1
+    Write Register              ${PAD5}  0x5a             # pull up
+    Execute Instruction         0xe000                    # set pins, 0
+    Pin Should Be               0
+    Write Register              ${CTRL5}  0x1f
+    Pin Should Be               1
+
+Pin Of SIO Switched To The NULL Function Follows Its Pull
+    Write Register              ${CTRL5}  5
+    Write Register              0xd0000024  0x20          # GPIO_OE_SET
+    Write Register              0xd0000014  0x20          # GPIO_OUT_SET
+    Pin Should Be               1
+    Write Register              ${CTRL5}  0x1f
+    Pin Should Be               0
+
+Pin Switched To A Function With A Disabled Output Follows Its Pull
+    Write Register              0xd0000024  0x20          # GPIO_OE_SET
+    Write Register              0xd0000014  0x20          # GPIO_OUT_SET
+    # The output of PIO0 is off
+    Write Register              ${CTRL5}  5
+    Pin Should Be               1
+    Write Register              ${CTRL5}  6
+    Pin Should Be               0
+    # The output of SIO is off
+    Write Register              0xd0000028  0x20          # GPIO_OE_CLR
+    Execute Instruction         0xe081
+    Execute Instruction         0xe001
+    Pin Should Be               1
+    Write Register              ${CTRL5}  5
+    Pin Should Be               0
+
+Output Enable Override Applies To The NULL Function
+    [Documentation]             Its output enable and level are 0
+    Write Register              ${PAD5}  0x5a             # pull up
+    Write Register              ${CTRL5}  0x101f          # inverted
+    Pin Should Be               0
+    Write Register              ${CTRL5}  0x1f
+    Pin Should Be               1
+    Write Register              ${CTRL5}  0x301f          # always enabled
+    Pin Should Be               0
+
+Pin Driven From Outside Keeps Its Level When The Function Changes
+    Execute Command             sysbus.gpio OnGPIO 5 true
+    Write Register              ${CTRL5}  0x1f
+    Pin Should Be               1
+    Write Register              ${CTRL5}  5
+    Pin Should Be               1
