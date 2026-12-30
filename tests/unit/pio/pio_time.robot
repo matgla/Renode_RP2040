@@ -1,6 +1,6 @@
 *** Comments ***
-A PIO that was never written doesn't take part in the synchronization of CPUs. Its first write wakes it up, nothing else may
-be different than for a PIO that worked all the time.
+PIO blocks are executed when somebody accesses them and at the end of every quantum. They have to count the same cycles and
+a core has to see the PIO at its own time, also in the middle of a quantum.
 
 *** Settings ***
 Suite Setup     Setup
@@ -26,11 +26,6 @@ Read Number
     ${number}=                  Convert To Integer  ${text.strip()}
     RETURN                      ${number}
 
-Should Sleep
-    [Arguments]                 ${pio}  ${expected}
-    ${sleeping}=                Execute Command  sysbus.${pio} Sleeping
-    Should Be Equal             ${sleeping.strip()}  ${expected}
-
 Start Square Wave
     [Documentation]             PIO0 changes GPIO2 every 1 us
     Write Register              0x40014014  6
@@ -47,21 +42,40 @@ Cycles Should Be Close
     ${difference}=              Evaluate  abs(${first} - ${second})
     Should Be True              ${difference} <= 2  ${first} and ${second} cycles
 
-*** Test Cases ***
-Only A Written PIO Is Awake
+Core Reads FIFO Level After 35 us
+    [Arguments]                 ${delay}
+    Reset Emulation
+    Create Machine
     Execute Command             emulation RunFor "0.001"
-    Should Sleep                piocpu0  True
-    Should Sleep                piocpu1  True
-    Execute Command             sysbus ReadDoubleWord 0x50200004
-    Should Sleep                piocpu0  True
-    Write Register              0x502000c8  0x00010000
-    Execute Command             emulation RunFor "0.001"
-    Should Sleep                piocpu0  False
-    Should Sleep                piocpu1  True
+    Write Register              0x50200048  0x8000        # push noblock
+    Write Register              0x502000c8  0x04e20000    # clock divider 1250
+    Write Register              0x502000cc  0x00000000    # wrap 0 -> 0
+    Write Register              0x20000000  0x2a004a07
+    Write Register              0x20000004  0x3a01d001
+    Write Register              0x20000008  0x4806d1fd
+    Write Register              0x2000000c  0x60012101
+    Write Register              0x20000010  0x3a014a05
+    Write Register              0x20000014  0x68c3d1fd
+    Write Register              0x20000018  0x60234c04
+    Write Register              0x2000001c  0x0000e7fe
+    Write Register              0x20000020  0x00000000
+    Write Register              0x20000024  0x50200000
+    Write Register              0x20000028  0x0000088b
+    Write Register              0x2000002c  0x20001000
+    Write Register              0x20000020  ${delay}
+    Execute Command             sysbus.cpu0 PerformanceInMips 125
+    Execute Command             sysbus.cpu0 PC 0x20000000
+    Execute Command             sysbus.cpu0 SP 0x20040000
+    Execute Command             sysbus.cpu0 IsHalted false
+    # Renode starts the core in the second quantum
+    Execute Command             emulation RunFor "0.0002"
+    ${level}=                   Read Number  sysbus ReadDoubleWord 0x20001000
+    ${level}=                   Evaluate  ${level} >> 4 & 15
+    Should Be True              3 <= ${level} <= 4     FIFO level: ${level}
 
-Program Started After Sleeping Works From The Beginning
+*** Test Cases ***
+Program Started Later Works From The Beginning
     Execute Command             emulation RunFor "0.01"
-    Should Sleep                piocpu0  True
     Execute Command             record_pin_edges 2
     Start Square Wave
     # Exactly one quantum
@@ -69,7 +83,7 @@ Program Started After Sleeping Works From The Beginning
     ${count}=                   Read Number  pin_edges_count
     Should Be True              97 <= ${count} <= 101     Edges: ${count}
 
-Sleeping PIO Counts The Same Cycles
+Unused PIO Counts The Same Cycles
     Execute Command             emulation RunFor "0.001"
     Execute Command             sysbus.piocpu0 Frequency 48000000
     Execute Command             sysbus.piocpu1 Frequency 48000000
@@ -95,10 +109,11 @@ Halted PIO Is Not Started By A Write
     ${resumed}=                 Read Number  pin_edges_count
     Should Be True              897 <= ${resumed} <= 1010     Edges: ${resumed}
 
-PIO Sleeps Again After A Reset
-    Start Square Wave
-    Execute Command             emulation RunFor "0.001"
-    Should Sleep                piocpu0  False
-    Execute Command             sysbus.piocpu0 Reset
-    Execute Command             emulation RunFor "0.001"
-    Should Sleep                piocpu0  True
+
+Core Sees The PIO At Its Own Time
+    [Documentation]             A state machine pushes one word every 10 us. The core starts it after a delay, waits 35 us and
+    ...                         reads FLEVEL, all within one quantum
+    [Template]                  Core Reads FIFO Level After 35 us
+    0
+    1000
+    3500

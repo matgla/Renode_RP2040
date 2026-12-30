@@ -17,8 +17,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // What the pin side needs from a PIO model
     public interface IPioBlock
     {
-        // Has to be called for every change of input levels, mask selects the changed pins
-        void OnPinsChanged(ulong levels, ulong mask);
+        // Has to be called for every change of input levels, mask selects the changed pins.
+        // cycle is known when another PIO made the change
+        void OnPinsChanged(ulong levels, ulong mask, ulong? cycle);
 
         // Runs a fixed number of clocks past the current time
         void RunAhead(uint steps);

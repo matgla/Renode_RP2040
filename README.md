@@ -65,8 +65,9 @@ a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins.
 DMA transfers paced by a PIO are prepared before a batch of cycles: `piosim` gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
 The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.piocpu0 DmaStreams false` goes back to single transfers.
 
-A PIO that was never written sleeps: it doesn't take part in the synchronization of CPUs, which is expensive with a short quantum and few host cores.
-The first write to its registers wakes it up, `sysbus.piocpu0 Sleeping` shows the state.
+PIO blocks don't have threads of their own. A block is executed up to the current time before every access to its registers (with the exact time of the core),
+before a change of a pin that its program reads and at the end of every quantum. A core sees the right state of the PIO also in the middle of a quantum, but changes
+that nobody asked about (pins, interrupts, DMA requests) are delivered at the end of the quantum at the latest.
 
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:

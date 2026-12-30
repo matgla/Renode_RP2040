@@ -109,7 +109,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     var changedPins = source.ChangedMask;
                     source.ChangedMask = 0;
-                    NotifyBlocks(source.ChangedLevels, changedPins);
+                    NotifyBlocks(source.ChangedLevels, changedPins, cycle);
                 }
             }
             Driven?.Invoke(id, cycle, levels, enables);
@@ -136,14 +136,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 write.ChangedLevels = level ? write.ChangedLevels | bit : write.ChangedLevels & ~bit;
                 return;
             }
-            NotifyBlocks(level ? bit : 0, bit);
+            NotifyBlocks(level ? bit : 0, bit, null);
         }
 
-        private void NotifyBlocks(ulong levels, ulong mask)
+        private void NotifyBlocks(ulong levels, ulong mask, ulong? cycle)
         {
             foreach(var block in blocks)
             {
-                block.OnPinsChanged(levels, mask);
+                block.OnPinsChanged(levels, mask, cycle);
             }
         }
 
