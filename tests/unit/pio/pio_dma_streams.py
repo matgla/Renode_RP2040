@@ -16,8 +16,8 @@ def mc_start_pio_dma(size, ring, streams):
     """SM0 drives GPIO0-7 with bytes sent by the DMA, SM1 reads them back and the DMA stores them"""
     pio, dma, source, target = 0x50200000, 0x50000000, 0x20000000, 0x20010000
     machine = monitor.Machine
-    machine["sysbus.piocpu0"].DmaStreams = streams != 0
-    pins = machine["sysbus.piocpu0"].Pins
+    machine["sysbus.pio0"].DmaStreams = streams != 0
+    pins = machine["sysbus.pio0"].Pins
     del drives[:]
 
     def on_drive(block, cycle, levels, enables):

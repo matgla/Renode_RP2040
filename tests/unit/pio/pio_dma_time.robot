@@ -2,6 +2,7 @@
 A core that uses the DMA together with a PIO has to see the transfers at its own time, also in the middle of a quantum.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Teardown   Test Teardown
@@ -18,10 +19,10 @@ Write Register
 
 Create Machine
     [Arguments]                 ${streams}
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Execute Command             emulation SetGlobalQuantum "0.0001"
-    Execute Command             sysbus.piocpu0 Frequency 125000000
-    Execute Command             sysbus.piocpu0 DmaStreams ${streams}
+    Execute Command             sysbus.pio0 Frequency 125000000
+    Execute Command             sysbus.pio0 DmaStreams ${streams}
     Execute Command             emulation RunFor "0.001"
 
 Prepare Counter

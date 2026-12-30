@@ -3,6 +3,7 @@ PIO blocks are executed when somebody accesses them and at the end of every quan
 a core has to see the PIO at its own time, also in the middle of a quantum.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Setup      Create Machine
@@ -11,10 +12,10 @@ Test Timeout    60 seconds
 
 *** Keywords ***
 Create Machine
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Execute Command             emulation SetGlobalQuantum "0.0001"
-    Execute Command             sysbus.piocpu0 Frequency 125000000
-    Execute Command             sysbus.piocpu1 Frequency 125000000
+    Execute Command             sysbus.pio0 Frequency 125000000
+    Execute Command             sysbus.pio1 Frequency 125000000
 
 Write Register
     [Arguments]                 ${address}  ${value}
@@ -85,26 +86,27 @@ Program Started Later Works From The Beginning
 
 Unused PIO Counts The Same Cycles
     Execute Command             emulation RunFor "0.001"
-    Execute Command             sysbus.piocpu0 Frequency 48000000
-    Execute Command             sysbus.piocpu1 Frequency 48000000
-    ${start}=                   Read Number  sysbus.piocpu0 Cycle
+    Execute Command             sysbus.pio0 Frequency 48000000
+    Execute Command             sysbus.pio1 Frequency 48000000
+    ${start}=                   Read Number  sysbus.pio0 Cycle
     Start Square Wave
     Execute Command             emulation RunFor "0.0025"
-    ${awake}=                   Read Number  sysbus.piocpu0 Cycle
-    ${asleep}=                  Read Number  sysbus.piocpu1 Cycle
+    ${awake}=                   Read Number  sysbus.pio0 Cycle
+    ${asleep}=                  Read Number  sysbus.pio1 Cycle
     Cycles Should Be Close      ${awake}  ${asleep}
     ${elapsed}=                 Evaluate  ${awake} - ${start}
     Cycles Should Be Close      ${elapsed}  120000
 
 Halted PIO Is Not Started By A Write
+    Skip If                     "piosim" not in "${PIO_BOARD}"  Only piosim is a CPU that can be halted
     Execute Command             emulation RunFor "0.001"
-    Execute Command             sysbus.piocpu0 IsHalted true
+    Execute Command             sysbus.pio0 IsHalted true
     Execute Command             record_pin_edges 2
     Start Square Wave
     Execute Command             emulation RunFor "0.001"
     ${halted}=                  Read Number  pin_edges_count
     Should Be Equal As Integers  ${halted}  0
-    Execute Command             sysbus.piocpu0 IsHalted false
+    Execute Command             sysbus.pio0 IsHalted false
     Execute Command             emulation RunFor "0.001"
     ${resumed}=                 Read Number  pin_edges_count
     Should Be True              897 <= ${resumed} <= 1010     Edges: ${resumed}

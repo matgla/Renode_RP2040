@@ -261,17 +261,25 @@ class TestRunner:
             self.log("ERROR: No Renode unit test suites found in tests/unit", Colors.RED)
             return False
         
-        # Run tests
-        self.log("Running Renode Python tests...", Colors.BLUE)
-        test_cmd = [renode_test] + [str(f) for f in robot_files]
+        success = self.run_robot_files(renode_test, robot_files, "Renode", "renode_test.log")
+        
+        # The default PIO model is written in C#, the same suites check piosim
+        pio_files = [f for f in robot_files if f.parent.name == "pio" and f.name.startswith("pio_")]
+        return self.run_robot_files(renode_test, pio_files, "Renode piosim", "renode_test_piosim.log",
+                                    ["--variable", "PIO_BOARD:raspberry_pico_piosim.repl"]) and success
+    
+    def run_robot_files(self, renode_test: str, robot_files: list, name: str, log_name: str, options: list = []) -> bool:
+        """Run Renode unit test suites."""
+        self.log(f"Running {name} tests...", Colors.BLUE)
+        test_cmd = [renode_test] + [str(f) for f in robot_files] + options
         
         if self.args.verbose:
             test_cmd.append("--verbose")
         
-        test_log = self.output_dir / "renode_test.log"
+        test_log = self.output_dir / log_name
         success, output = self.run_command(
             test_cmd,
-            "Running Renode Python tests",
+            f"Running {name} tests",
             timeout=120
         )
         
@@ -280,10 +288,10 @@ class TestRunner:
         # Parse results
         if success:
             self.passed += 1
-            self.log("Renode tests passed", Colors.GREEN)
+            self.log(f"{name} tests passed", Colors.GREEN)
         else:
             self.failed += 1
-            self.log("Renode tests failed", Colors.RED)
+            self.log(f"{name} tests failed", Colors.RED)
         
         if self.args.verbose or not success:
             print(output)

@@ -2,17 +2,12 @@
 A PIO program toggles GPIO2 every 4 us, the global quantum is 1 us. Other peripherals have to see the edges
 4 us apart, not grouped at the moments when the PIO model catches up with the virtual time.
 
-To run it on another platform:
-    renode-test tests/unit/pio/pio_edge_timing.robot --variable PLATFORM:/absolute/path/to/platform.repl
-
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Teardown   Test Teardown
 Test Timeout    60 seconds
-
-*** Variables ***
-${PLATFORM}     ${CURDIR}/../../../boards/raspberry_pico.repl
 
 *** Keywords ***
 Write Register
@@ -27,11 +22,9 @@ Read Number
 
 *** Test Cases ***
 Edges Driven By PIO Keep Their Distance In Virtual Time
-    Execute Command             $platform_file=@${PLATFORM}
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
-    # piosim is a CPU that starts at 1 MIPS, without firmware nothing sets it to the 125 MHz system clock
-    Run Keyword And Ignore Error    Execute Command  sysbus.piocpu0 PerformanceInMips 125
-    # piosim resets its state when the emulation starts
+    Create PIO Machine
+    # Without firmware nothing sets it to the system clock
+    Execute Command             sysbus.pio0 Frequency 125000000
     Execute Command             emulation RunFor "0.0001"
 
     Write Register              0x40014014  6             # GPIO2: PIO0

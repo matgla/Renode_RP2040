@@ -3,6 +3,7 @@ Two PIO blocks may read the pins of each other. Every change has to be visible i
 simulated at once.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Setup      Create Machine
@@ -11,7 +12,7 @@ Test Timeout    60 seconds
 
 *** Keywords ***
 Create Machine
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Execute Command             include @${CURDIR}/pio_connected.py
     Execute Command             emulation SetGlobalAdvanceImmediately true
 

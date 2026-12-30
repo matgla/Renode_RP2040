@@ -12,6 +12,7 @@
 //
 using System;
 
+using Antmicro.Renode.Core;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -89,5 +90,56 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // For devices that need cycle-exact times. Called on the thread of the PIO, in the order of cycles within one block
         event PioDriveHandler Driven;
+    }
+
+    // Simulates the state machines, registers and pads of a PIO block. All members are called with one lock, except SetInputs and Cycle
+    public interface IPioEngine
+    {
+        // Doesn't turn the cycle back
+        void Reset();
+
+        // Returns the number of simulated cycles. It is lower than requested when FIFO levels or interrupt lines changed, so that the
+        // caller can serve them in the right cycle and then continue
+        uint Execute(uint cycles);
+
+        void Write(uint offset, uint value);
+        uint Read(uint offset);
+
+        // Value of the FLEVEL register, without side effects
+        uint FifoLevels { get; }
+
+        // Bits 0-1: interrupt lines, 8-11: TX FIFOs that are not full, 12-15: RX FIFOs that are not empty
+        uint Signals { get; }
+
+        ulong Cycle { get; }
+
+        // First cycle in which the engine may do anything when nothing changes outside of it
+        ulong NextEvent { get; }
+
+        // Only stores the change of input levels, may be called from any thread and also from IPioPins.Drive
+        void SetInputs(uint levels, uint mask);
+
+        // Return from Execute after a cycle in which pins were driven
+        void StopOnPins(bool enable);
+
+        // Drive the pins also when a write doesn't change any of them
+        void ReportAllWrites(bool enable);
+
+        // See IPioPins.GetSkippedPins
+        void SetUnwatchedPins(uint unwatched, uint unconnected);
+
+        // Words prepared by the DMA. For TX FIFOs 0-3 and then RX FIFOs 0-3: number of prepared words, number of used words, 256 words
+        void AttachStreams(uint[] memory);
+    }
+
+    // Lets a DMA model ask for the number of requests instead of counting pulses. Optional: the pulses are the same either way.
+    // line is the number in Connections (0-3: TX, 4-7: RX). Both methods take no lock and may be called at any time.
+    public interface IDataRequestSource : INumberedGPIOOutput
+    {
+        // Words that can be moved now without overflow or underflow (TX: free entries, RX: stored entries)
+        int GetRequestLevel(int line);
+
+        // Total number of FIFO events so far (TX: words taken, RX: words added). A reset does not clear it
+        ulong GetRequestTotal(int line);
     }
 }

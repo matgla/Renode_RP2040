@@ -2,6 +2,7 @@
 Pins driven by a PIO go through the output controls of the GPIO block, like the pins of any other peripheral.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Setup      Create Machine
@@ -14,7 +15,7 @@ ${PAD5}                         0x4001c018
 
 *** Keywords ***
 Create Machine
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Write Register              0x502000dc  0x040000a0    # one SET pin, GPIO5
     Write Register              ${CTRL5}  6
 

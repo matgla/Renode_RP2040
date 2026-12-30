@@ -28,7 +28,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
 | **SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Manual reevaluation may be necessary to synchronize PIO together with actions on MCU. IRQ and DMA not yet supported |
+| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | C# model by default, native `piosim` optionally. IRQ and DMA supported, no `OUT_STICKY` in the C# model |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **UART** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Reimplemented PL011 to support DREQ generation for DMA and PIO interworking (in the future, not done yet) |
 | **SPI** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
@@ -49,11 +49,21 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 
 # How PIO simulation works
 
-PIO is implemented as external simulator written in C++: `piosim` directory. Decision was made due to performance issues with C# implementation.
-Due to that PIO is modelled as additional CPU.
-Renode executes more than 1 step at once on given CPU, so manual synchronization is necessary in some cases, like interworking between SPI and PIO.
+There are two models of the PIO:
 
-`piosim` is event driven: cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
+- `RP2040ManagedPio`, written in C#. It is the default one, because it works everywhere without a native library.
+- `RP2040PioSim`, the native library `piosim` written in C++. Fast signals are simulated about 2 times faster with it when the global quantum is long. With a quantum of
+  1 us the C# model is faster, see [PIO Benchmark](#pio-benchmark).
+
+To use `piosim`, load the board with another platform file:
+```
+(monitor) $platform_file=@boards/raspberry_pico_piosim.repl
+(monitor) include @boards/initialize_raspberry_pico.resc
+```
+For a custom board, use `cores/rp2040_piosim.repl` instead of `cores/rp2040.repl`. The blocks are named `sysbus.pio0` and `sysbus.pio1` in both cases.
+
+Both models only simulate the state machines. Everything else is common (`PioBlock`, `RP2040PioPins`), so they give the same pin changes in the same cycles.
+Cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
 
 Many PIO cycles are executed at one moment of the virtual time, at most one global quantum. A device that needs exact times has to use the cycle number
 instead of the virtual time: every pin change is reported by the event `IPioPins.Driven` as (block, system clock cycle, output levels, output enables).
@@ -62,8 +72,8 @@ Every pin change that somebody reacts to is delivered one by one, this is the sl
 the last level and the edge flags in `INTR` are updated after a batch of cycles. A listener is a connection in a `.repl` file, a hook on the GPIO, an enabled interrupt,
 a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins. Everything that can't be ruled out counts as a listener, see `RpGpioBase.IsPinWatched`.
 
-DMA transfers paced by a PIO are prepared before a batch of cycles: `piosim` gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
-The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.piocpu0 DmaStreams false` goes back to single transfers.
+DMA transfers paced by a PIO are prepared before a batch of cycles: the model gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
+The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.pio0 DmaStreams false` goes back to single transfers.
 
 PIO blocks don't have threads of their own. A block is executed up to the current time before every access to its registers (with the exact time of the core),
 before a change of a pin that its program reads and at the end of every quantum. A core sees the right state of the PIO also in the middle of a quantum, but changes
@@ -77,8 +87,10 @@ each of them up to the cycle in which the other may change something, so such pr
 Known limitations: a core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block, and a device that measures
 the virtual time instead of using `IPioPins.Driven` sees many changes at the same time.
 
+`sysbus.pio0 StartTrace "file"` of the C# model writes every change of the pin outputs with its system clock number.
+
 > [!IMPORTANT]
-> For Windows piosim.dll must be compiled inside msys environment:
+> Only for `piosim`: for Windows piosim.dll must be compiled inside msys environment:
 > If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.
 > Exactly the same as for Verilator modules: [CoSimulation Renode](https://renode.readthedocs.io/en/latest/tutorials/co-simulating-custom-hdl.html).
 > Otherwise expect segmentation faults or Renode crashing on reading file header.
@@ -262,7 +274,7 @@ Every scenario also checks that the pins (or UART) work, a broken model fails in
 In CI a pull request is compared with `main` on the same machine, the table is in the summary of the workflow run. A slowdown over 20% is only a warning.
 Results of `main` are collected with charts on the `benchmark-history` branch.
 
-Models are listed in `MODELS`. A model is skipped as long as its board file doesn't exist, so `managed` starts to be measured when `boards/raspberry_pico_managed_pio.repl` is added.
+Both models are measured, `-m managed` or `-m piosim` selects one.
 
 ## ADC
 | Example | Passed |

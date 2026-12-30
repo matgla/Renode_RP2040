@@ -1,8 +1,9 @@
 *** Comments ***
-piosim takes many words from a DMA channel at once and moves them to its FIFO by itself. The same transfers done one by one
+A PIO takes many words from a DMA channel at once and moves them to its FIFO by itself. The same transfers done one by one
 have to give the same pin changes in the same cycles, the same data in the memory and the same registers.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Teardown   Test Teardown
@@ -13,10 +14,10 @@ Test Template   Streams Work Like Single Transfers
 Run Transfers
     [Arguments]                 ${size}  ${ring}  ${streams}  ${time}
     Reset Emulation
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Execute Command             include @${CURDIR}/pio_dma_streams.py
     Execute Command             emulation SetGlobalQuantum "0.0001"
-    Execute Command             sysbus.piocpu0 Frequency 125000000
+    Execute Command             sysbus.pio0 Frequency 125000000
     Execute Command             emulation RunFor "0.0001"
     Execute Command             start_pio_dma ${size} ${ring} ${streams}
     Execute Command             emulation RunFor "${time}"

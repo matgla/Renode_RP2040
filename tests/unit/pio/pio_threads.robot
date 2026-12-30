@@ -2,6 +2,7 @@
 Cores, PIO and DMA have their own locks and change the same pins from different threads. None of them may wait for another forever.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Teardown   Test Teardown
@@ -24,7 +25,7 @@ Start Core
 
 *** Test Cases ***
 Cores PIO And DMA Use The Same Pins
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Write Register              0x40014004  5             # GPIO0: SIO, read by the PIO
     Write Register              0xd0000024  1
     Write Register              0x4001400c  6             # GPIO1: PIO0
@@ -36,6 +37,7 @@ Cores PIO And DMA Use The Same Pins
     Write Register              0x50000000  0x50200020    # READ_ADDR: RXF0
     Write Register              0x50000004  0x20001000
     Write Register              0x50000008  0x7fffffff
+    Write Register              0x20001000  0x5a5a5a5a
     Write Register              0x5000000c  0x00020009    # EN, words, DREQ_PIO0_RX0
     Write Register              0x50200000  1
     Write Register              0x20000000  0xe7fd61c1    # 1: str r1, [r0, #28]; b 1b
@@ -45,4 +47,4 @@ Cores PIO And DMA Use The Same Pins
     Start Core                  cpu1  0x20000004  0x502000f0  0xe001        # SM1 set pins
     Execute Command             emulation RunFor "0.02"
     ${word}=                    Execute Command  sysbus ReadDoubleWord 0x20001000
-    Should Not Be Equal As Integers  ${word.strip()}  0
+    Should Not Be Equal As Integers  ${word.strip()}  0x5a5a5a5a

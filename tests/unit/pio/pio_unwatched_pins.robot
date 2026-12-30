@@ -1,8 +1,9 @@
 *** Comments ***
-piosim doesn't report every edge of pins that nobody listens to. These tests check that it isn't visible.
+A PIO doesn't report every edge of pins that nobody listens to. These tests check that it isn't visible.
 GPIO2 is a clock, GPIO3 is data that changes on its falling edge: 1, 0, 1, 0... One instruction takes 1 us.
 
 *** Settings ***
+Resource        pio.resource
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Setup      Start Clock And Data
@@ -21,9 +22,9 @@ Read Number
     RETURN                      ${number}
 
 Start Clock And Data
-    Execute Command             include @${CURDIR}/pio_edge_timing.resc
+    Create PIO Machine
     Execute Command             emulation SetGlobalQuantum "0.0001"
-    Execute Command             sysbus.piocpu0 Frequency 125000000
+    Execute Command             sysbus.pio0 Frequency 125000000
     Execute Command             emulation RunFor "0.0002"
     Write Register              0x40014014  6             # GPIO2, GPIO3: PIO0
     Write Register              0x4001401c  6

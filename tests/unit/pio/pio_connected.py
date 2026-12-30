@@ -33,7 +33,7 @@ def _run(seed, quantum, connected):
     rng = random.Random(seed)
     machine = monitor.Machine
     bus = machine["sysbus"]
-    blocks = [machine["sysbus.piocpu%d" % i] for i in range(2)]
+    blocks = [machine["sysbus.pio%d" % i] for i in range(2)]
     pins = blocks[0].Pins
     pins.ConnectBlocks = connected
     monitor.Parse('emulation SetGlobalQuantum "%s"' % quantum)

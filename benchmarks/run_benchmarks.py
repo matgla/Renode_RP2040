@@ -28,11 +28,20 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "tests" / "pico-examples" / "build"
 
-# A model is skipped when the tree doesn't have its board file
-MODELS = {
-    "piosim": "boards/raspberry_pico.repl",
-    "managed": "boards/raspberry_pico_managed_pio.repl",
-}
+MODELS = ("managed", "piosim")
+
+
+def find_board(tree, model):
+    """Returns the board file with the model, or None. The default model of older trees was piosim."""
+    default = "boards/raspberry_pico.repl"
+    piosim = "boards/raspberry_pico_piosim.repl"
+    if (tree / piosim).exists():
+        return piosim if model == "piosim" else default
+    if model == "piosim":
+        return default
+    managed = "boards/raspberry_pico_managed_pio.repl"
+    return managed if (tree / managed).exists() else None
+
 
 # One failed process is only a warning, a scenario fails after that many
 MAX_FAILURES = 2
@@ -180,24 +189,16 @@ def main():
     if missing:
         sys.exit(f"Build pico-examples first, missing in {EXAMPLES}: " + ", ".join(missing))
 
-    models = []
-    for model in arguments.model or MODELS:
-        if (ROOT / MODELS[model]).exists():
-            models.append(model)
-        else:
-            print(f"Model {model} skipped, there is no {MODELS[model]}")
-    if not models:
-        sys.exit("No model to measure")
-
+    models = arguments.model or MODELS
     results = [{"scenario": s, "model": m, "value": None} for s in scenarios for m in models]
     failures = {}
     values = {}
     for repeat in range(arguments.repeat):
         for entry in results:
-            board = MODELS[entry["model"]]
             for key, tree in trees.items():
                 run = (entry["scenario"], entry["model"], key)
-                if failures.get(run, 0) >= MAX_FAILURES or not (tree / board).exists():
+                board = find_board(tree, entry["model"])
+                if failures.get(run, 0) >= MAX_FAILURES or board is None:
                     continue
                 value, error = run_renode(renode, tree, board, scenarios[entry["scenario"]], arguments.samples,
                                           arguments.timeout)
