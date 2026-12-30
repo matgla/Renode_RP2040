@@ -32,6 +32,7 @@ import shutil
 from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Optional
+from xml.etree import ElementTree
 
 
 class Colors:
@@ -153,8 +154,23 @@ class TestRunner:
         """Find the dotnet executable."""
         return shutil.which("dotnet")
     
+    def find_renode_path(self) -> Optional[str]:
+        """Find the directory with Renode assemblies, which the C# projects reference."""
+        if os.environ.get("RenodePath"):
+            return os.environ["RenodePath"]
+        
+        renode_test = self.find_renode_test()
+        if renode_test:
+            # Portable packages keep assemblies next to the launcher, others in bin/
+            renode_dir = Path(renode_test).resolve().parent
+            for path in (renode_dir, renode_dir / "bin"):
+                if (path / "Infrastructure.dll").exists():
+                    return str(path)
+        
+        return None
+    
     def run_cs_tests(self) -> bool:
-        """Run C# unit tests using dotnet run."""
+        """Run C# unit tests using dotnet test."""
         self.log_section("C# Unit Tests")
         
         dotnet = self.find_dotnet()
@@ -165,93 +181,44 @@ class TestRunner:
         
         self.log(f"Using dotnet: {dotnet}")
         
-        # Build test library first
-        self.log("Building test library...", Colors.BLUE)
-        build_cmd = [
+        # Counts are read from the trx report, as the console output is localized
+        report = self.output_dir.resolve() / "cs_test.trx"
+        report.unlink(missing_ok=True)
+        
+        test_cmd = [
             dotnet,
-            "build",
+            "test",
             "Peripherals.Tests.csproj",
-            "-c", "Release"
+            "-c", "Release",
+            "--logger", f"trx;LogFileName={report}",
+            "--logger", "console;verbosity=normal"
         ]
         
-        build_log = self.output_dir / "cs_build.log"
+        renode_path = self.find_renode_path()
+        if renode_path:
+            self.log(f"Using Renode assemblies: {renode_path}")
+            test_cmd.append(f"-p:RenodePath={renode_path}")
+        
+        self.log("Building and running C# unit tests...", Colors.BLUE)
         success, output = self.run_command(
-            build_cmd,
-            "Building C# test library",
-            cwd=self.script_dir / "emulation"
-        )
-        
-        build_log.write_text(output, encoding="utf-8")
-        
-        if not success:
-            self.log("BUILD FAILED", Colors.RED, bold=True)
-            if self.args.verbose:
-                print(output)
-            return False
-        
-        self.log("Build successful", Colors.GREEN)
-        
-        # Build and run test runner
-        self.log("Building test runner...", Colors.BLUE)
-        runner_build_cmd = [
-            dotnet,
-            "build",
-            "Tests.Runner/Tests.Runner.csproj",
-            "-c", "Release"
-        ]
-        
-        success, output = self.run_command(
-            runner_build_cmd,
-            "Building test runner",
-            cwd=self.script_dir / "emulation"
-        )
-        
-        if not success:
-            self.log("TEST RUNNER BUILD FAILED", Colors.RED, bold=True)
-            if self.args.verbose:
-                print(output)
-            return False
-        
-        self.log("Running C# unit tests...", Colors.BLUE)
-        
-        # Run the test runner
-        runner_exe = self.script_dir / "emulation" / "Tests.Runner" / "bin" / "Release" / "net10.0" / "Tests.Runner"
-        if self.is_windows:
-            runner_exe = runner_exe.with_suffix(".exe")
-        
-        run_cmd = [str(runner_exe)]
-        
-        test_log = self.output_dir / "cs_test.log"
-        success, output = self.run_command(
-            run_cmd,
+            test_cmd,
             "Running C# unit tests",
-            cwd=self.script_dir / "emulation" / "Tests.Runner" / "bin" / "Release" / "net10.0"
+            cwd=self.script_dir / "emulation"
         )
         
-        test_log.write_text(output, encoding="utf-8")
+        (self.output_dir / "cs_test.log").write_text(output, encoding="utf-8")
         
-        # Parse results from output
-        if "Results:" in output:
-            # Extract pass/fail counts from output
-            for line in output.split('\n'):
-                if "Results:" in line:
-                    try:
-                        parts = line.split(':')[1].strip().split(',')
-                        for part in parts:
-                            if "passed" in part.lower():
-                                self.passed += int(part.strip().split()[0])
-                            if "failed" in part.lower():
-                                self.failed += int(part.strip().split()[0])
-                    except:
-                        pass
-                    break
-        elif success:
-            self.passed += 1
-        else:
-            self.failed += 1
+        passed, failed = self.read_test_report(report)
+        self.passed += passed
+        self.failed += failed
+        
+        if passed + failed == 0:
+            # dotnet test returns success when it discovers no tests
+            self.log("ERROR: no C# tests were run (build failure or no tests found)", Colors.RED)
+            success = False
         
         if success:
-            self.log("C# tests completed", Colors.GREEN)
+            self.log(f"C# tests passed ({passed})", Colors.GREEN)
         else:
             self.log("C# tests failed", Colors.RED)
         
@@ -259,6 +226,18 @@ class TestRunner:
             print(output)
         
         return success
+    
+    def read_test_report(self, report: Path) -> Tuple[int, int]:
+        """Return numbers of passed and failed tests from a trx report."""
+        if not report.exists():
+            return 0, 0
+        
+        counters = ElementTree.parse(report).getroot().find(".//{*}Counters")
+        if counters is None:
+            return 0, 0
+        
+        passed = int(counters.get("passed", 0))
+        return passed, int(counters.get("executed", 0)) - passed
     
     def run_renode_tests(self) -> bool:
         """Run Renode Python tests."""
@@ -309,8 +288,8 @@ class TestRunner:
         
         return success
     
-    def print_summary(self, start_time: datetime):
-        """Print test summary."""
+    def print_summary(self, start_time: datetime, success: bool) -> int:
+        """Print test summary and return the exit code."""
         elapsed = (datetime.now() - start_time).total_seconds()
         
         self.log_section("Test Summary")
@@ -333,7 +312,7 @@ class TestRunner:
         
         print()
         
-        if self.failed > 0:
+        if self.failed > 0 or not success:
             self.log("SOME TESTS FAILED", Colors.RED, bold=True)
             return 1
         elif self.passed > 0:
@@ -348,7 +327,7 @@ class TestRunner:
         start_time = datetime.now()
         
         self.log("=" * 60, Colors.CYAN)
-        self.log("I2C Peripheral Unit Test Runner", Colors.CYAN, bold=True)
+        self.log("Peripheral Unit Test Runner", Colors.CYAN, bold=True)
         self.log(f"Platform: {platform.system()} ({platform.machine()})", Colors.CYAN)
         self.log(f"Output: {self.output_dir}", Colors.CYAN)
         self.log("=" * 60, Colors.CYAN)
@@ -366,7 +345,7 @@ class TestRunner:
                 success = False
         
         # Print summary
-        return self.print_summary(start_time)
+        return self.print_summary(start_time, success)
 
 
 def create_argument_parser() -> argparse.ArgumentParser:

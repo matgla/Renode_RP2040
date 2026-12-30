@@ -26,7 +26,7 @@ namespace Antmicro.Renode.Peripherals.Analog
 {
   public class RP2040ADC : RP2040PeripheralBase
   {
-    public RP2040ADC(IMachine machine, RP2040Clocks clocks, RP2040Pads pads, ulong address) : base(machine, address)
+    public RP2040ADC(IMachine machine, IRPClocks clocks, RP2040Pads pads, ulong address) : base(machine, address)
     {
       this.fifo = new CircularBuffer<ushort>(fifoSize);
       this.sampleProvider = new SensorSamplesFifo<ScalarSample>[channelsCount];

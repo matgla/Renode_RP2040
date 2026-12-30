@@ -1,0 +1,5 @@
+$global.TEST_FILE=$ORIGIN/../../../../pico-examples/build_pico2/multicore/hello_multicore/hello_multicore.elf
+
+include $ORIGIN/../../../../prepare_rp2350.resc
+
+showAnalyzer sysbus.uart0

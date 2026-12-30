@@ -16,7 +16,7 @@ using Antmicro.Renode.Peripherals.GPIOPort;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class RP2040Clocks : RP2040PeripheralBase, IKnownSize
+    public class RP2040Clocks : RP2040PeripheralBase, IKnownSize, IRPClocks
     {
         public RP2040Clocks(Machine machine, RP2040XOSC xosc, RP2040ROSC rosc, RP2040PLL pll, RP2040PLL pllusb, NVIC nvic0, NVIC nvic1, ulong address, RP2040GPIO gpio) : base(machine, address)
         {
@@ -106,27 +106,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateAllClocks();
         }
 
-        private void UpdateGpioMapping(int id, RP2040GPIO.GpioFunction function)
+        private void UpdateGpioMapping(int id, RpGpioFunction function)
         {
             this.Log(LogLevel.Info, "Update of GPIO mapping for pin: {0} function: {1}", id, function);
             switch (function)
             {
-                case RP2040GPIO.GpioFunction.CLOCK_GPOUT0:
+                case RpGpioFunction.CLOCK_GPOUT0:
                     {
                         gpoutPins[0] = id;
                         break;
                     }
-                case RP2040GPIO.GpioFunction.CLOCK_GPOUT1:
+                case RpGpioFunction.CLOCK_GPOUT1:
                     {
                         gpoutPins[1] = id;
                         break;
                     }
-                case RP2040GPIO.GpioFunction.CLOCK_GPOUT2:
+                case RpGpioFunction.CLOCK_GPOUT2:
                     {
                         gpoutPins[2] = id;
                         break;
                     }
-                case RP2040GPIO.GpioFunction.CLOCK_GPOUT3:
+                case RpGpioFunction.CLOCK_GPOUT3:
                     {
                         gpoutPins[3] = id;
                         break;
@@ -1288,6 +1288,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public uint AdcClockFrequency { get; private set; }
         public uint RtcClockFrequency { get; private set; }
         public GPIO IRQ { get; private set; }
+
+        ulong IRPClocks.SystemClockFrequency => SystemClockFrequency;
+        ulong IRPClocks.PeripheralClockFrequency => PeripheralClockFrequency;
+        ulong IRPClocks.ReferenceClockFrequency => ReferenceClockFrequency;
+        ulong IRPClocks.AdcClockFrequency => AdcClockFrequency;
+        ulong IRPClocks.UsbClockFrequency => UsbClockFrequency;
 
         private RefClockSource refClockSource;
         private RefClockAuxSource refClockAuxSource;

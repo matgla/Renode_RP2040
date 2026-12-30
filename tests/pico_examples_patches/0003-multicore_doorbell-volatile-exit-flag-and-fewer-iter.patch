@@ -1,0 +1,32 @@
+From 4a2d9352ab97134b46be13ffb0d49115cb4d3dbd Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Date: Mon, 5 Oct 2026 16:47:57 +0200
+Subject: [PATCH] multicore_doorbell: volatile exit flag and fewer iterations
+ for simulation
+
+---
+ multicore/multicore_doorbell/multicore_doorbell.c | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/multicore/multicore_doorbell/multicore_doorbell.c b/multicore/multicore_doorbell/multicore_doorbell.c
+index c4f391d..5c54325 100644
+--- a/multicore/multicore_doorbell/multicore_doorbell.c
++++ b/multicore/multicore_doorbell/multicore_doorbell.c
+@@ -8,12 +8,12 @@
+ #include "pico/stdlib.h"
+ #include "pico/multicore.h"
+ 
+-#define ITERATIONS 100000
++#define ITERATIONS 1000
+ 
+ static int doorbell_counter;
+ static int doorbell_exit;
+ static uint32_t doorbell_irq_count;
+-static bool exit_core0;
++static volatile bool exit_core0;
+ 
+ // Handle the doorbell set from core0
+ void core1_doorbell_irq() {
+-- 
+2.55.0
+

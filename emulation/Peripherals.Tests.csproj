@@ -4,7 +4,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <IsTestProject>true</IsTestProject>
-    <RenodePath>/opt/renode</RenodePath>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
@@ -14,18 +13,9 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.7.2" />
     <PackageReference Include="coverlet.collector" Version="6.0.0" />
-    
-    <!-- Renode dependencies - same as main project -->
-    <Reference Include="Infrastructure">
-      <HintPath>$(RenodePath)/Infrastructure.dll</HintPath>
-    </Reference>
-    <Reference Include="AntShell">
-      <HintPath>$(RenodePath)/AntShell.dll</HintPath>
-    </Reference>
-    <Reference Include="Migrant">
-      <HintPath>$(RenodePath)/Migrant.dll</HintPath>
-    </Reference>
   </ItemGroup>
+
+  <Import Project="RenodeReferences.props" />
 
   <ItemGroup>
     <!-- Main project reference -->
@@ -35,7 +25,11 @@
     <Compile Include="tests\peripherals\i2c\mocks\MockGPIO.cs" />
     <Compile Include="tests\peripherals\i2c\mocks\MockClocks.cs" />
     <Compile Include="tests\peripherals\i2c\mocks\MockI2CDevice.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CTestBase.cs" />
     <Compile Include="tests\peripherals\i2c\I2CRegisterTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CFifoTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CInterruptTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CProtocolTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />

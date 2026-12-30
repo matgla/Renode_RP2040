@@ -23,7 +23,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         public RP2040QspiPads(IMachine machine, RP2040GPIO gpio, ulong address) : base(machine, address)
         {
             this.gpio = gpio;
-            this.registers = CreateRegisters();
+            DefineRegisters();
             Reset();
         }
 
@@ -40,22 +40,14 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public override uint ReadDoubleWord(long offset)
-        {
-            return registers.Read(offset);
-        }
 
-        public override void WriteDoubleWord(long offset, uint value)
-        {
-            registers.Write(offset, value);
-        }
 
         public override void Reset()
         {
             InitializeDefaultStates();
         }
 
-        private DoubleWordRegisterCollection CreateRegisters()
+        private void DefineRegisters()
         {
             var registersMap = new Dictionary<long, DoubleWordRegister>();
             registersMap[0] = new DoubleWordRegister(this)
@@ -115,12 +107,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 .WithReservedBits(8, 24);
 
 
-            return new DoubleWordRegisterCollection(this, registersMap);
+            // base RegistersCollection, so XOR/SET/CLEAR aliases reach these registers too
+            foreach (var register in registersMap)
+            {
+                RegistersCollection.AddRegister(register.Key, register.Value);
+            }
         }
 
 
         private RP2040GPIO gpio;
-        private readonly DoubleWordRegisterCollection registers;
     }
 
 }

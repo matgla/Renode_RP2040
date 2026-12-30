@@ -29,34 +29,41 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             Assert.Equal(0u, txflr);
         }
 
+        // The model sends every byte as soon as it is written, so the TX FIFO never holds data
         [Fact]
-        public void TXFifo_WriteData_CountIncreases()
+        public void TXFifo_WriteData_IsSentImmediately()
         {
             // Arrange
             InitializeI2C();
+            ConfigureI2CPins();
             EnableI2C();
+            SetTargetAddress(0x17);
+            var device = RegisterMockDevice(0x17);
 
             // Act
-            WriteDataCommand(0xAA);
+            WriteDataCommand(0xAA, stop: true);
 
-            // Assert - FIFO count should reflect data
-            var txflr = I2C.ReadDoubleWord(0x74);
-            Assert.True(txflr > 0, "TX FIFO count should increase after write");
+            // Assert
+            Assert.Equal(new byte[] { 0xAA }, device.GetReceivedData());
+            Assert.Equal(0u, I2C.ReadDoubleWord(0x74));
         }
 
         [Fact]
-        public void TXFifo_Status_TFE_ClearWhenNotEmpty()
+        public void TXFifo_Status_TFE_SetAfterTransmission()
         {
             // Arrange
             InitializeI2C();
+            ConfigureI2CPins();
             EnableI2C();
+            SetTargetAddress(0x17);
+            var device = RegisterMockDevice(0x17);
             WriteDataCommand(0xAA);
 
             // Act
             var status = I2C.ReadDoubleWord(0x70);
 
-            // Assert - TFE (bit 2) should be clear when FIFO not empty
-            Assert.True((status & 0x04) == 0, "TFE should be clear when TX FIFO has data");
+            // Assert
+            Assert.True((status & 0x04) != 0, "TFE should be set when all data was sent");
         }
 
         [Fact]
@@ -74,22 +81,24 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         }
 
         [Fact]
-        public void TXFifo_Threshold_BelowThreshold_DoesNotTriggerInterrupt()
+        public void TXFifo_LevelAtOrBelowThreshold_TriggersTXEmpty()
         {
             // Arrange
             InitializeI2C();
+            ConfigureI2CPins();
             EnableI2C();
+            SetTargetAddress(0x17);
+            var device = RegisterMockDevice(0x17);
             I2C.WriteDoubleWord(0x3C, 5); // Set TX threshold to 5
-            I2C.WriteDoubleWord(0x30, 0x000008FF); // Mask all interrupts initially
-            I2C.WriteDoubleWord(0x30, 0x000008EF); // Unmask TX_EMPTY
+            UnmaskOnly(TX_EMPTY);
 
-            // Act - write 3 bytes (below threshold of 5)
+            // Act
             WriteDataCommand(0x01);
             WriteDataCommand(0x02);
             WriteDataCommand(0x03);
 
-            // Assert - TX_EMPTY should not be triggered
-            AssertIrqNotSet();
+            // Assert - TX_EMPTY means that the FIFO level is at or below IC_TX_TL
+            AssertIrqSet();
         }
 
         [Fact]
@@ -103,8 +112,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             var device = RegisterMockDevice(0x17);
 
             // Unmask TX_EMPTY interrupt
-            I2C.WriteDoubleWord(0x30, 0x000008FF); // Mask all
-            I2C.WriteDoubleWord(0x30, 0x000008EF); // Unmask TX_EMPTY (bit 4)
+            UnmaskOnly(TX_EMPTY);
 
             // Act - write data with STOP
             WriteDataCommand(0xAA, stop: true);
@@ -192,8 +200,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             device.SetResponseData(new byte[] { 0x01, 0x02, 0x03 });
 
             I2C.WriteDoubleWord(0x38, 2); // Set RX threshold to 2
-            I2C.WriteDoubleWord(0x30, 0x000008FF); // Mask all
-            I2C.WriteDoubleWord(0x30, 0x000008FB); // Unmask RX_FULL (bit 2)
+            UnmaskOnly(RX_FULL);
 
             // Act - read 3 bytes (above threshold of 2)
             WriteDataCommand(0x00, read: true);
@@ -211,8 +218,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             // Arrange
             InitializeI2C();
             EnableI2C();
-            I2C.WriteDoubleWord(0x30, 0x000008FF); // Mask all
-            I2C.WriteDoubleWord(0x30, 0x000008FE); // Unmask RX_UNDER (bit 0)
+            UnmaskOnly(RX_UNDER);
 
             // Act - read from empty RX FIFO
             I2C.ReadDoubleWord(0x10); // IC_DATA_CMD
@@ -223,17 +229,31 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         }
 
         [Fact]
-        public void RXFifo_Overflow_TriggersInterrupt()
+        public void RXFifo_Overflow_KeepsOldestData()
         {
-            // This test would require filling the FIFO beyond capacity
-            // For simplicity, we verify the interrupt mechanism exists
             // Arrange
             InitializeI2C();
+            ConfigureI2CPins();
             EnableI2C();
+            SetTargetAddress(0x17);
+            var device = RegisterMockDevice(0x17);
+            for (byte i = 0; i < 20; i++)
+            {
+                device.EnqueueResponseByte(i);
+            }
 
-            // Act & Assert - verify overflow interrupt bit exists in mask
-            var mask = I2C.ReadDoubleWord(0x30);
-            Assert.True((mask & 0x02) != 0, "RX_OVER should be maskable");
+            // Act - the FIFO holds 16 entries
+            for (int i = 0; i < 20; i++)
+            {
+                WriteDataCommand(0x00, read: true);
+            }
+
+            // Assert
+            Assert.Equal(16u, I2C.ReadDoubleWord(0x78));
+            for (uint i = 0; i < 16; i++)
+            {
+                Assert.Equal(i, I2C.ReadDoubleWord(0x10) & 0xFF);
+            }
         }
 
         #endregion
@@ -241,20 +261,22 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         #region FIFO Level Register Tests
 
         [Fact]
-        public void IC_TXFLR_ReflectsFIFOCount()
+        public void IC_TXFLR_ZeroAfterTransmission()
         {
             // Arrange
             InitializeI2C();
+            ConfigureI2CPins();
             EnableI2C();
+            SetTargetAddress(0x17);
+            var device = RegisterMockDevice(0x17);
 
-            // Act - write 3 bytes
+            // Act
             WriteDataCommand(0x01);
             WriteDataCommand(0x02);
             WriteDataCommand(0x03);
 
             // Assert
-            var txflr = I2C.ReadDoubleWord(0x74);
-            Assert.True(txflr >= 3, "TXFLR should reflect 3 bytes in FIFO");
+            Assert.Equal(0u, I2C.ReadDoubleWord(0x74));
         }
 
         [Fact]

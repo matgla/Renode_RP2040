@@ -1,0 +1,162 @@
+// RP2350A (QFN-60, 30 GPIOs) with Cortex-M33 cores.
+// Addresses and IRQ numbers follow pico-sdk src/rp2350/hardware_regs.
+
+bootrom0: Memory.MappedMemory @ sysbus 0x00000000
+    size: 0x8000
+
+flash0: Memory.MappedMemory @ sysbus 0x10000000
+    size: 0x400000
+
+flash0_nocache: Memory.MemoryAlias @ sysbus 0x14000000
+    address: 0x10000000
+    size: 0x400000
+
+sram0: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x82000
+
+bootram0: Memory.MappedMemory @ sysbus 0x400e0000
+    size: 0x400
+
+bootram_registers: Miscellaneous.RP2350BootRamRegisters @ sysbus 0x400e0800
+
+usbram: Memory.MappedMemory @ sysbus 0x50100000
+    size: 0x1000
+
+cpu0: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    enableTrustZone: true
+    numberOfSAURegions: 8
+    id: 0
+    nvic: nvic0
+    PerformanceInMips: 150
+
+cpu1: CPU.CortexM @ sysbus
+    cpuType: "cortex-m33"
+    enableTrustZone: true
+    numberOfSAURegions: 8
+    id: 1
+    nvic: nvic1
+    PerformanceInMips: 150
+    init:
+        IsHalted false
+
+nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xe000e000;
+        cpu: cpu0
+    }
+    systickFrequency: 150000000
+    -> cpu0@0
+
+nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+        address: 0xe000e000;
+        cpu: cpu1
+    }
+    systickFrequency: 150000000
+    -> cpu1@0
+
+coprocessors: Miscellaneous.RP2350Coprocessors @ sysbus
+    cpu0: cpu0
+    cpu1: cpu1
+    sio: sio
+
+gpio: GPIOPort.RP2350GPIO @ sysbus 0x40028000 {
+    numberOfPins: 30;
+    numberOfCores: 2;
+    address: 0x40028000
+}
+
+gpio:
+    IRQ0 -> nvic0@21
+    IRQ1 -> nvic1@21
+
+sio: Miscellaneous.RP2350SIO @ sysbus 0xd0000000 {
+    gpio: gpio;
+    address: 0xd0000000
+}
+
+sio:
+    Core0FifoIRQ -> nvic0@25
+    Core1FifoIRQ -> nvic1@25
+    Core0DoorbellIRQ -> nvic0@26
+    Core1DoorbellIRQ -> nvic1@26
+
+xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40048000 {
+    frequency: 12000000;
+    address: 0x40048000;
+    countOffset: 0x10;
+    countWidth: 16
+}
+
+pll: Miscellaneous.RP2040PLL @ sysbus 0x40050000 {
+    address: 0x40050000
+}
+
+pll_usb: Miscellaneous.RP2040PLL @ sysbus 0x40058000 {
+    address: 0x40058000
+}
+
+clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
+    xosc: xosc;
+    pll: pll;
+    pllusb: pll_usb;
+    address: 0x40010000
+}
+
+clocks:
+    IRQ -> nvic0@30
+
+timer0: Timers.RP2040Timer @ sysbus 0x400b0000 {
+    address: 0x400b0000;
+    interruptRegistersOffset: 0x3c
+}
+
+timer0:
+    IRQ0 -> nvic0@0
+    IRQ1 -> nvic0@1
+    IRQ2 -> nvic0@2
+    IRQ3 -> nvic0@3
+
+timer1: Timers.RP2040Timer @ sysbus 0x400b8000 {
+    address: 0x400b8000;
+    interruptRegistersOffset: 0x3c
+}
+
+timer1:
+    IRQ0 -> nvic0@4
+    IRQ1 -> nvic0@5
+    IRQ2 -> nvic0@6
+    IRQ3 -> nvic0@7
+
+uart0: UART.RP2040Uart @ sysbus 0x40070000
+    address: 0x40070000
+
+uart0:
+    IRQ -> nvic0@33
+
+uart1: UART.RP2040Uart @ sysbus 0x40078000
+    address: 0x40078000
+
+uart1:
+    IRQ -> nvic0@34
+
+ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
+    address: 0x40108000;
+    clocks: clocks
+}
+
+watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
+    address: 0x400d8000;
+    clocks: clocks;
+    ticks: ticks
+}
+
+sysbus:
+    init:
+        Tag <0x40020008 4> "RESETS:RESET_DONE" 0xFFFFFFFF
+
+pads: GPIOPort.RP2040Pads @ sysbus 0x40038000 {
+    gpio: gpio;
+    address: 0x40038000;
+    numberOfPads: 48;
+    hasIsolation: true
+}

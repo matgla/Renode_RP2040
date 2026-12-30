@@ -43,14 +43,20 @@ The I2C peripheral (`rp2040_i2c.cs`) is tested using a **hybrid approach** that 
 ### C# Unit Tests
 The C# unit test infrastructure is in place with:
 - **Mock implementations** for GPIO, Clocks, I2C, and SPI devices
-- **Custom test attribute** (`[Test]`) for marking test methods
-- **Console test runner** (`Tests.Runner`) that discovers and runs tests via reflection
+- **xUnit** tests marked with `[Fact]`, run with `dotnet test`
 
-**Requirements:** .NET 6.0 SDK or later (tested on .NET 10.0)
+**Requirements:** .NET 10 SDK
 
-**All 20 tests passing:**
+The I2C tests in `I2CFifoTests`, `I2CInterruptTests` and `I2CProtocolTests` run the real `RP2040I2C` and
+`RP2040GPIO` on a Renode machine without CPUs; only the clocks and the devices on the bus are mocked.
 
-**I2C Tests (10):**
+**72 tests passing, 1 skipped** (`TX_OVER`: the model sends every byte immediately, so the TX FIFO cannot overflow):
+
+- `I2CFifoTests` (15) - FIFO levels, status flags and thresholds
+- `I2CInterruptTests` (19, 1 skipped) - raising, masking and clearing interrupts
+- `I2CProtocolTests` (18) - transfers, addressing and aborts
+
+**I2C Mock Tests (10):**
 - `MockGPIO_ConfigureI2C0Pins_FunctionsSet` ✓
 - `MockGPIO_PinState_CanBeSetAndRead` ✓
 - `MockGPIO_PinDirection_OutputCanWrite` ✓
@@ -61,6 +67,9 @@ The C# unit test infrastructure is in place with:
 - `MockI2CDevice_Read_EmptyReturns0xFF` ✓
 - `MockI2CDevice_FinishTransmission_Called` ✓
 - `MockI2CDevice_Transactions_Recorded` ✓
+
+**SSD1306 Tests (1):**
+- `SSD1306_ContinuedCommandStream_WritesFramebufferData` ✓
 
 **SPI Tests (10):**
 - `MockSPIPeripheral_Transmit_DataRecorded` ✓
@@ -109,13 +118,9 @@ python run_unit_tests.py -c
 
 **Manual execution:**
 ```bash
-cd emulation/Tests.Runner
-dotnet run -c Release
+cd emulation
+dotnet test Peripherals.Tests.csproj -c Release -p:RenodePath=/path/to/renode_1.17.1-portable
 ```
-
-**Current Status:** The C# unit tests demonstrate the mock implementations work correctly. 
-Tests for `MockClocks` and `MockI2CDevice` pass. Tests that depend on `RP2040GPIO` types 
-require the full Renode environment to resolve assembly dependencies.
 
 ### Renode Python Tests Only
 
@@ -527,7 +532,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v1
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: '8.0.x'
       
       - name: Run C# Unit Tests
         run: |

@@ -23,11 +23,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             STATUS = 0x04,
             DORMANT = 0x08,
             STARTUP = 0x0c,
-            COUNT = 0x1c
         }
 
-        public RP2040XOSC(Machine machine, ulong frequency, ulong address) : base(machine, address)
+        // RP2350 has 16 bit COUNT register at 0x10
+        public RP2040XOSC(Machine machine, ulong frequency, ulong address, long countOffset = 0x1c, int countWidth = 8) : base(machine, address)
         {
+            this.countOffset = countOffset;
+            this.countWidth = countWidth;
             this.Frequency = frequency;
 
             this.Enabled = false;
@@ -111,18 +113,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     writeCallback: (_, value) => x4 = value)
                 .WithReservedBits(21, 11);
 
-            Registers.COUNT.Define(this)
-                .WithValueField(0, 8, valueProviderCallback: _ => count.Value,
+            RegistersCollection.DefineRegister(countOffset)
+                .WithValueField(0, countWidth, valueProviderCallback: _ => count.Value,
                     writeCallback: (_, value) =>
                     {
                         count.Value = value;
                         count.Enabled = true;
                     }, name: "XOSC_DELAY")
-                .WithReservedBits(8, 24);
+                .WithReservedBits(countWidth, 32 - countWidth);
 
         }
 
         public ulong Frequency { get; private set; }
+
+        private readonly long countOffset;
+        private readonly int countWidth;
         public bool Enabled { get; private set; }
 
         private bool badwrite;

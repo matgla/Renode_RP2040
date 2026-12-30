@@ -29,7 +29,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     public const ulong setAliasOffset = 0x2000;
     public const ulong clearAliasOffset = 0x3000;
 
-    public PL022(IMachine machine, RP2040GPIO gpio, int id, RP2040Clocks clocks, ulong address) : base(machine)
+    public PL022(IMachine machine, RP2040GPIO gpio, int id, IRPClocks clocks, ulong address) : base(machine)
     {
       this.id = id;
       this.gpio = gpio;
@@ -115,33 +115,33 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
     }
 
-    private void OnGpioFunctionSelect(int pin, RP2040GPIO.GpioFunction function)
+    private void OnGpioFunctionSelect(int pin, RpGpioFunction function)
     {
       if (id == 0)
       {
         switch (function)
         {
-          case RP2040GPIO.GpioFunction.SPI0_TX:
+          case RpGpioFunction.SPI0_TX:
             {
               txPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI0_RX:
+          case RpGpioFunction.SPI0_RX:
             {
               rxPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI0_CSN:
+          case RpGpioFunction.SPI0_CSN:
             {
               csPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI0_SCK:
+          case RpGpioFunction.SPI0_SCK:
             {
               clockPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.NONE:
+          case RpGpioFunction.NONE:
             {
               txPins.Remove(pin);
               rxPins.Remove(pin);
@@ -155,27 +155,27 @@ namespace Antmicro.Renode.Peripherals.SPI
       {
         switch (function)
         {
-          case RP2040GPIO.GpioFunction.SPI1_TX:
+          case RpGpioFunction.SPI1_TX:
             {
               txPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI1_RX:
+          case RpGpioFunction.SPI1_RX:
             {
               rxPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI1_CSN:
+          case RpGpioFunction.SPI1_CSN:
             {
               csPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.SPI1_SCK:
+          case RpGpioFunction.SPI1_SCK:
             {
               clockPins.Add(pin);
               return;
             }
-          case RP2040GPIO.GpioFunction.NONE:
+          case RpGpioFunction.NONE:
             {
               txPins.Remove(pin);
               rxPins.Remove(pin);
@@ -227,6 +227,14 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void Step()
     {
+      lock (transferLock)
+      {
+        StepLocked();
+      }
+    }
+
+    private void StepLocked()
+    {
       if (transmitCounter > dataSize - 1)
       {
         if (frameInProgress)
@@ -245,6 +253,7 @@ namespace Antmicro.Renode.Peripherals.SPI
           transmitCounter = 16;
           SetMultiplePins(txPins, false);
           SetMultiplePins(clockPins, false);
+          gpio.ReevaluatePio((uint)steps);
           _executionThread.Stop();
           running = false;
           // No more frames arrive, so unread RX data times out (RTRIS)
@@ -357,7 +366,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       receiveOverrun = false;
       receiveTimeout = false;
       IRQ.Unset();
-      UpdateFrequency(clocks.PeripheralClockFrequency);
+      UpdateFrequency((long)clocks.PeripheralClockFrequency);
     }
 
     private void DefineRegisters()
@@ -392,29 +401,35 @@ namespace Antmicro.Renode.Peripherals.SPI
       Registers.SSPDR.Define(registers)
         .WithValueField(0, 16, valueProviderCallback: _ =>
         {
-          // Reading an empty RX FIFO returns 0 and has no side effects
-          if (!rxBuffer.TryDequeue(out var ret))
+          lock (transferLock)
           {
-            return 0;
+            // Reading an empty RX FIFO returns 0 and has no side effects
+            if (!rxBuffer.TryDequeue(out var ret))
+            {
+              return 0;
+            }
+            if (rxBuffer.Count == 0)
+            {
+              receiveTimeout = false;
+            }
+            UpdateInterrupts();
+            return ret;
           }
-          if (rxBuffer.Count == 0)
-          {
-            receiveTimeout = false;
-          }
-          UpdateInterrupts();
-          return ret;
         }, writeCallback: (_, value) =>
         {
           Logger.Log(LogLevel.Noisy, "SPI{0}: Adding to queue: {1}", id, value);
-          // Writes to a full TX FIFO are ignored, as on the PL022
-          if (txBuffer.Count < FifoDepth)
+          lock (transferLock)
           {
-            txBuffer.Enqueue((ushort)value);
-            UpdateInterrupts();
-            if (!running)
+            // Writes to a full TX FIFO are ignored, as on the PL022
+            if (txBuffer.Count < FifoDepth)
             {
-              running = true;
-              _executionThread.Start();
+              txBuffer.Enqueue((ushort)value);
+              UpdateInterrupts();
+              if (!running)
+              {
+                running = true;
+                _executionThread.Start();
+              }
             }
           }
         }, name: "SSPDR_DATA");
@@ -521,6 +536,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private IManagedThread _executionThread;
     private byte transmitCounter;
     private bool frameInProgress;
+    private readonly object transferLock = new object();
     private uint interruptMask;
     private bool receiveOverrun;
     private bool receiveTimeout;
@@ -549,6 +565,6 @@ namespace Antmicro.Renode.Peripherals.SPI
     }
     private ulong steps;
     private ulong periFrequency;
-    private RP2040Clocks clocks;
+    private IRPClocks clocks;
   }
 }

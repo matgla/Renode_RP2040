@@ -281,7 +281,7 @@ def main():
     signal.signal(signal.SIGTERM, signal_handler)
 
     parser = ArgumentParser()
-    parser.add_argument("-f", "--file", help="Path to yaml file with tests")
+    parser.add_argument("-f", "--file", action="append", help="Path to yaml file with tests, may be given multiple times")
     parser.add_argument("-r", "--retry", type=int, default=1, help="Number of retries of tests if failed")
     parser.add_argument("-e", "--renode_test", default="renode-test", help="renode-test executable path")
     parser.add_argument("-j", "--threads", type=int, default=None, help="Number of parallel jobs for tests (0 for sequential, default is physical CPU cores)")
@@ -292,8 +292,9 @@ def main():
     args, _ = parser.parse_known_args()
 
     script_dir = Path(os.path.dirname(os.path.realpath(__file__)))
-    test_file = resolve_test_file(script_dir, args.file)
-    print("Running tests from:", test_file, flush=True)
+    test_files = [resolve_test_file(script_dir, f) for f in (args.file or [None])]
+    for test_file in test_files:
+        print("Running tests from:", test_file, flush=True)
     runner = shutil.which(args.renode_test)
     print("Using runner:", runner, flush=True)
     failed_tests=0
@@ -321,7 +322,7 @@ def main():
         output_dir = str(output_path.resolve())
         print("Output directory:", output_dir, flush=True)
 
-    tests_to_run = load_tests(script_dir, test_file)
+    tests_to_run = [test for test_file in test_files for test in load_tests(script_dir, test_file)]
 
     if thread_count < 0:
         print("Thread count cannot be negative", flush=True)

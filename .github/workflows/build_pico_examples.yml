@@ -53,19 +53,26 @@ jobs:
         id: pico-examples-cache
         uses: actions/cache@v4
         with:
-          path: tests/pico-examples/build
+          path: |
+            tests/pico-examples/build
+            tests/pico-examples/build_pico2
           key: pico-examples-build-${{ hashFiles('tests/pico_examples_revision', 'tests/pico_examples_patches/*.patch', 'tests/build_pico_examples.sh') }}
 
       - name: Build Pico Examples
         shell: bash
         if: steps.pico-examples-cache.outputs.cache-hit != 'true'
         run: |
-          cd tests && ./build_pico_examples.sh
+          cd tests && ./build_pico_examples.sh && ./build_pico_examples.sh pico2
 
       - uses: actions/upload-artifact@v4
         with:
           name: pico-examples
           path: tests/pico-examples/build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pico-examples-pico2
+          path: tests/pico-examples/build_pico2
 
       - uses: actions/upload-artifact@v4
         with:
@@ -96,6 +103,9 @@ jobs:
       - uses: GeekyEggo/delete-artifact@v5.1.0
         with:
           name: pico-examples
+      - uses: GeekyEggo/delete-artifact@v5.1.0
+        with:
+          name: pico-examples-pico2
       - uses: GeekyEggo/delete-artifact@v5.1.0
         with:
           name: peripherals-dll

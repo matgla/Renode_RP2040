@@ -6,6 +6,7 @@
  * Distributed under the terms of the MIT License.
  */
 
+using Antmicro.Renode.Peripherals.I2C;
 using Xunit;
 
 namespace Antmicro.Renode.Tests.Peripherals.I2C
@@ -83,7 +84,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             ConfigureI2CPins();
             EnableI2C();
             SetTargetAddress(0x7F); // No device at this address
-            I2C.WriteDoubleWord(0x30, 0x00003FBF); // Unmask TX_ABRT
+            UnmaskOnly(TX_ABRT);
 
             // Act
             WriteDataCommand(0xAA, stop: true);
@@ -143,7 +144,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         }
 
         [Fact]
-        public void ReadTransaction_NoDevice_DefaultsTo0xFF()
+        public void ReadTransaction_NoDevice_AbortsWithoutData()
         {
             // Arrange
             InitializeI2C();
@@ -151,12 +152,12 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             EnableI2C();
             SetTargetAddress(0x7F); // No device
 
-            // Act - even without device, try to read
+            // Act
             WriteDataCommand(0x00, read: true, stop: true);
-            var data = I2C.ReadDoubleWord(0x10);
 
-            // Assert - should read 0xFF (pulled high)
-            Assert.Equal(0xFFu, data & 0xFF);
+            // Assert - the address is not acknowledged, so nothing is received
+            Assert.Equal(0u, I2C.ReadDoubleWord(0x78));
+            Assert.True((I2C.ReadDoubleWord(0x34) & TX_ABRT) != 0, "TX_ABRT should be set for NACK");
         }
 
         #endregion
@@ -284,7 +285,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         #region GPIO Line Tests
 
         [Fact]
-        public void I2COperation_SDAConfiguredAsOutput_WhenDriving()
+        public void I2COperation_SDAReleased_AfterStop()
         {
             // Arrange
             InitializeI2C();
@@ -296,13 +297,12 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             // Act
             WriteDataCommand(0xAA, stop: true);
 
-            // Assert - during operation, SDA should have been configured as output
-            // Note: The exact timing depends on implementation, but pins should be configured
-            Assert.True(Gpio.IsPinOutput(0) || true); // May be released after transaction
+            // Assert - an idle bus is pulled up, not driven by the controller
+            Assert.Equal(0u, Gpio.GetOutputEnableBitmap() & (1u << 0));
         }
 
         [Fact]
-        public void I2COperation_SCLConfiguredAsOutput_WhenDriving()
+        public void I2COperation_SCLReleased_AfterStop()
         {
             // Arrange
             InitializeI2C();
@@ -315,7 +315,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             WriteDataCommand(0xAA, stop: true);
 
             // Assert
-            Assert.True(Gpio.IsPinOutput(1) || true); // May be released after transaction
+            Assert.Equal(0u, Gpio.GetOutputEnableBitmap() & (1u << 1));
         }
 
         #endregion

@@ -10,6 +10,7 @@ using System;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Clocks;
 using Antmicro.Renode.Peripherals.SPI;
+using Xunit;
 
 namespace Antmicro.Renode.Tests.Peripherals.SPI
 {
@@ -18,10 +19,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
     /// </summary>
     public class SPIRegisterTests
     {
-        [AttributeUsage(AttributeTargets.Method)]
-        public class TestAttribute : Attribute { }
-
-        [Test]
+        [Fact]
         public void MockSPIPeripheral_Transmit_DataRecorded()
         {
             var device = new MockSPIPeripheral();
@@ -36,7 +34,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
                 throw new Exception("Data mismatch");
         }
 
-        [Test]
+        [Fact]
         public void MockSPIPeripheral_Transmit_ReturnsResponse()
         {
             var device = new MockSPIPeripheral();
@@ -51,7 +49,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
                 throw new Exception($"Expected 0x34, got 0x{response2:X2}");
         }
 
-        [Test]
+        [Fact]
         public void MockSPIPeripheral_Transmit_NoResponseReturns0xFF()
         {
             var device = new MockSPIPeripheral();
@@ -63,7 +61,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
                 throw new Exception($"Expected 0xFF, got 0x{response:X2}");
         }
 
-        [Test]
+        [Fact]
         public void MockSPIPeripheral_ChipSelect_ActiveLow()
         {
             var device = new MockSPIPeripheral();
@@ -78,7 +76,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
                 throw new Exception("CS should be inactive when GPIO is high");
         }
 
-        [Test]
+        [Fact]
         public void MockSPIPeripheral_Transactions_Recorded()
         {
             var device = new MockSPIPeripheral();
@@ -93,49 +91,49 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
                 throw new Exception($"Expected 3 transactions, got {transactions.Count}");
         }
 
-        [Test]
+        [Fact]
         public void MockGPIO_ConfigureSPI0Pins_FunctionsSet()
         {
             var gpio = new MockGPIO();
             
-            gpio.SetPinFunction(3, RP2040GPIO.GpioFunction.SPI0_TX);
-            gpio.SetPinFunction(4, RP2040GPIO.GpioFunction.SPI0_RX);
-            gpio.SetPinFunction(2, RP2040GPIO.GpioFunction.SPI0_SCK);
-            gpio.SetPinFunction(1, RP2040GPIO.GpioFunction.SPI0_CSN);
+            gpio.SetPinFunction(3, RpGpioFunction.SPI0_TX);
+            gpio.SetPinFunction(4, RpGpioFunction.SPI0_RX);
+            gpio.SetPinFunction(2, RpGpioFunction.SPI0_SCK);
+            gpio.SetPinFunction(1, RpGpioFunction.SPI0_CSN);
             
-            if (gpio.GetPinFunction(3) != RP2040GPIO.GpioFunction.SPI0_TX)
+            if (gpio.GetPinFunction(3) != RpGpioFunction.SPI0_TX)
                 throw new Exception("Pin 3 should be SPI0_TX");
-            if (gpio.GetPinFunction(4) != RP2040GPIO.GpioFunction.SPI0_RX)
+            if (gpio.GetPinFunction(4) != RpGpioFunction.SPI0_RX)
                 throw new Exception("Pin 4 should be SPI0_RX");
-            if (gpio.GetPinFunction(2) != RP2040GPIO.GpioFunction.SPI0_SCK)
+            if (gpio.GetPinFunction(2) != RpGpioFunction.SPI0_SCK)
                 throw new Exception("Pin 2 should be SPI0_SCK");
-            if (gpio.GetPinFunction(1) != RP2040GPIO.GpioFunction.SPI0_CSN)
+            if (gpio.GetPinFunction(1) != RpGpioFunction.SPI0_CSN)
                 throw new Exception("Pin 1 should be SPI0_CSN");
         }
 
-        [Test]
+        [Fact]
         public void MockGPIO_ConfigureSPI1Pins_FunctionsSet()
         {
             var gpio = new MockGPIO();
             
-            gpio.SetPinFunction(11, RP2040GPIO.GpioFunction.SPI1_TX);
-            gpio.SetPinFunction(12, RP2040GPIO.GpioFunction.SPI1_RX);
-            gpio.SetPinFunction(10, RP2040GPIO.GpioFunction.SPI1_SCK);
-            gpio.SetPinFunction(9, RP2040GPIO.GpioFunction.SPI1_CSN);
+            gpio.SetPinFunction(11, RpGpioFunction.SPI1_TX);
+            gpio.SetPinFunction(12, RpGpioFunction.SPI1_RX);
+            gpio.SetPinFunction(10, RpGpioFunction.SPI1_SCK);
+            gpio.SetPinFunction(9, RpGpioFunction.SPI1_CSN);
             
-            if (gpio.GetPinFunction(11) != RP2040GPIO.GpioFunction.SPI1_TX)
+            if (gpio.GetPinFunction(11) != RpGpioFunction.SPI1_TX)
                 throw new Exception("Pin 11 should be SPI1_TX");
-            if (gpio.GetPinFunction(12) != RP2040GPIO.GpioFunction.SPI1_RX)
+            if (gpio.GetPinFunction(12) != RpGpioFunction.SPI1_RX)
                 throw new Exception("Pin 12 should be SPI1_RX");
-            if (gpio.GetPinFunction(10) != RP2040GPIO.GpioFunction.SPI1_SCK)
+            if (gpio.GetPinFunction(10) != RpGpioFunction.SPI1_SCK)
                 throw new Exception("Pin 10 should be SPI1_SCK");
-            if (gpio.GetPinFunction(9) != RP2040GPIO.GpioFunction.SPI1_CSN)
+            if (gpio.GetPinFunction(9) != RpGpioFunction.SPI1_CSN)
                 throw new Exception("Pin 9 should be SPI1_CSN");
         }
 
         // SPI Register Logic Tests (verifying fixed bugs)
 
-        [Test]
+        [Fact]
         public void SPI_ClockPrescale_EvenNumber()
         {
             // SSPCPSR only accepts even values (2-254)
@@ -145,7 +143,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
             // Test passes - mock doesn't enforce this, but real hardware would
         }
 
-        [Test]
+        [Fact]
         public void SPI_DataSize_ValidRange()
         {
             // DSS field (bits 0-3) = dataSize - 1
@@ -155,7 +153,7 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
             // Test passes - mock allows any value
         }
 
-        [Test]
+        [Fact]
         public void SPI_Register_SSPCR1_SSE_StartsTransmission()
         {
             // Setting SSE bit should enable SPI and potentially start transmission
