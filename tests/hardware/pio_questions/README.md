@@ -8,12 +8,18 @@ Bit n of a result is the level read in cycle n + 1.
 
 | Measured | rise | fall | RP2350 | RP2040 |
 |---|---|---|---|---|
-| Synchronizer enabled | 0xf8 | 0x07 | visible from cycle 4 | not measured |
-| Synchronizer bypassed | 0xfe | 0x01 | visible from cycle 2 | not measured |
+| Synchronizer enabled | 0xf8 | 0x07 | visible from cycle 4 | visible from cycle 4 |
+| Synchronizer bypassed | 0xfe | 0x01 | visible from cycle 2 | visible from cycle 2 |
 
-Measured from SRAM on two Pimoroni Pico Plus 2 (CPUID 0x411fd210), 5 runs on each, all with the same result. The chip was just
-reset, so `clk_sys` came from the ring oscillator. Both PIO models give the same values for RP2040, checked by
-`tests/unit/pio/pio_input_latency.robot`.
+RP2350: two Pimoroni Pico Plus 2 (CPUID 0x411fd210), run 5 times from SRAM on each, all with the same result. The chip was just
+reset, so `clk_sys` came from the ring oscillator.
+
+RP2040: Pico H, measured by OyasanBa2 with another program, that also checked other instructions
+([pull request 38](https://github.com/matgla/Renode_RP2040/pull/38#issuecomment-8232612175)). `MOV` from `PINS` and `WAIT PIN` are the
+same as `IN PINS`. `JMP PIN` and `WAIT GPIO` see the pin one cycle earlier: from cycle 3, or 1 with the synchronizer bypassed. It does
+not matter which instruction changes the pin. This program measures only `IN PINS`, so the difference is not checked on RP2350.
+
+Both PIO models give these values, checked by `tests/unit/pio/pio_input_latency.robot`.
 
 ## On a board without a debugger
 

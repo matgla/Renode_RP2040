@@ -215,7 +215,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             Array.Clear(instructions, 0, instructions.Length);
             foreach(var s in sm) s.Reset();
-            irqFlags = 0; fdebug = 0; syncBypass = 0; inputs = 0;
+            irqFlags = 0; fdebug = 0; syncBypass = 0; inputs = gpioInputs = previousInputs = 0; inputsPending = false; nextInputs = ulong.MaxValue;
             padOut = 0; padOe = 0; rose = 0; fell = 0; pinsSkipped = false; stopOnPins = false; fifoMoved = 0; irqChanged = false;
             inte0 = inte1 = intf0 = intf1 = 0;
             newInputs.Clear();
@@ -244,9 +244,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var s in sm)
                 {
                     if(s.Active) next = Math.Min(next, s.Due >> 8);
+                    if(s.Parked == Stall.Pin) next = Math.Min(next, nextInputs);
                     next = Math.Min(next, s.ForcedAt);
                 }
-                if(events.Count != 0) next = Math.Min(next, events.Peek().When);
                 return Math.Max(next, cycle);
             }
         }
@@ -427,7 +427,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         if(s.ForcedAt != ulong.MaxValue && (forced == null || s.ForcedAt < forced.ForcedAt)) forced = s;
                     }
                     var t = next == ulong.MaxValue ? next : next >> 8;
-                    if(waitingForPin && events.Count != 0 && events.Peek().When <= t) t = events.Peek().When;
+                    if(waitingForPin) t = Math.Min(t, nextInputs);
                     if(forced != null && forced.ForcedAt <= t)
                     {
                         if(forced.ForcedAt >= target) break;
@@ -552,8 +552,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void AddInputs(uint levels, uint mask, uint latency)
         {
-            latency += InputLatency;
             var direct = mask & syncBypass;
+            nextInputs = Math.Min(nextInputs, cycle + latency - (direct != 0 ? SynchronizerLatency : 0));
             if(direct != 0) events.Enqueue(new InputEvent { When = cycle + latency - SynchronizerLatency, Mask = direct, Value = levels & direct }, true);
             var synchronized = mask & ~syncBypass;
             if(synchronized != 0) events.Enqueue(new InputEvent { When = cycle + latency, Mask = synchronized, Value = levels & synchronized }, false);
@@ -562,13 +562,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Input changes that passed the synchronizers
         private void ApplyInputs()
         {
-            if(events.Count == 0 || events.Peek().When > cycle) return;
-            do
+            if(nextInputs <= cycle) TakeEvents();
+        }
+
+        private void TakeEvents()
+        {
+            while(events.Count != 0 && events.Peek().When <= cycle)
             {
                 var e = events.Dequeue();
-                inputs = inputs & ~e.Mask | e.Value;
+                if(!inputsPending || e.When != inputsChanged) previousInputs = gpioInputs;
+                inputsChanged = e.When;
+                inputsPending = true;
+                gpioInputs = gpioInputs & ~e.Mask | e.Value;
             }
-            while(events.Count != 0 && events.Peek().When <= cycle);
+            inputsPending = inputsChanged == cycle;
+            inputs = inputsPending ? previousInputs : gpioInputs;
+            nextInputs = inputsPending ? inputsChanged + 1 : ulong.MaxValue;
+            if(events.Count != 0) nextInputs = Math.Min(nextInputs, events.Peek().When);
             WakeAll(Stall.Pin);
         }
 
@@ -589,9 +599,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // With immediate execution the SDK's pio_sm_drain_tx_fifo leaves the last word in the OSR and the pico-examples i2c program hangs.
         private const uint ExecLatency = 2;
         private const uint SynchronizerLatency = 2;
-        // A pin set by the program is visible to it after 4 cycles, 2 with the synchronizer bypassed. The output register and the
-        // synchronizer give 3 and 1, so there is one more register. Measured on RP2350 with tests/hardware/pio_questions
-        private const uint InputLatency = 1;
         private const int StreamStride = 258; // see IPioEngine.AttachStreams
         private readonly StateMachine[] sm = new StateMachine[SmCount];
         private readonly ushort[] instructions = new ushort[32];
@@ -602,7 +609,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private ulong cycle, executed, runs;
         private bool running, irqChanged, stopOnPins, pinsReported, pinsSkipped, reportAllWrites;
-        private uint inputs, padOut, padOe, syncBypass, irqFlags, fdebug, inte0, inte1, intf0, intf1;
+        // JMP PIN and WAIT GPIO see a pin driven by the program after 3 cycles (output register and synchronizer), 1 with the synchronizer
+        // bypassed. IN, MOV and WAIT PIN, which use the input mapping, see it one cycle later. Measured on RP2040 by OyasanBa2, IN also
+        // on RP2350 with tests/hardware/pio_questions
+        private uint gpioInputs, inputs;
+        private uint previousInputs; // gpioInputs before the changes made in the cycle inputsChanged
+        private ulong inputsChanged;
+        private ulong nextInputs = ulong.MaxValue; // first cycle in which gpioInputs or inputs may change
+        private bool inputsPending;  // the last change of gpioInputs is not in inputs yet
+        private uint padOut, padOe, syncBypass, irqFlags, fdebug, inte0, inte1, intf0, intf1;
         private uint levelMask, levelValue, dirMask, dirValue, irqSet, irqClear, fifoMoved, rose, fell, unwatched, unconnected;
 
         private const int SmCount = 4;
@@ -868,7 +883,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 3: take = y == 0; break;
                     case 4: take = y-- != 0; break;
                     case 5: take = x != y; break;
-                    case 6: take = (p.inputs >> jmpPin & 1) != 0; break;
+                    case 6: take = (p.gpioInputs >> jmpPin & 1) != 0; break;
                     default: take = osrCount < pullThreshold; break;
                     }
                     if(take) Jump((uint)n);
@@ -877,7 +892,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     var polarity = op >> 7 & 1;
                     switch(op >> 5 & 3)
                     {
-                    case 0: return (p.inputs >> n & 1) == polarity ? Stall.None : Stall.Pin;
+                    case 0: return (p.gpioInputs >> n & 1) == polarity ? Stall.None : Stall.Pin;
                     case 1: return (p.inputs >> (n + inBase & 31) & 1) == polarity ? Stall.None : Stall.Pin;
                     case 2:
                         var f = IrqIndex(n);
