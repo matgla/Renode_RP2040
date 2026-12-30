@@ -1,13 +1,13 @@
 # Missing features and tests
 
-What is implemented is in [peripherals.md](peripherals.md), what is tested in [tests.md](tests.md).
+What is implemented is in [peripherals](peripherals/README.md), what is tested in [tests.md](tests.md).
 
 ## Peripherals
 
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC, reset of cores by the PSM |
+| RP2040 | RTC, reset of cores by the PSM, DMA and slave mode of [I2C](peripherals/i2c.md) |
 | RP2350 | DMA, PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
 
 ## pico-examples without a test
@@ -58,7 +58,7 @@ These directories are not in `tests/tests.yaml` because the tests do not work:
 1. Write the model in `emulation/peripherals/<name>/`.
 2. Add the file to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source.resc`.
 3. Register it in `cores/rp2040.repl` or `cores/rp2350a.repl` with its address, interrupts and DMA requests.
-4. Add unit tests in `tests/unit/<name>/` and update [peripherals.md](peripherals.md).
+4. Add unit tests in `tests/unit/<name>/` and update [peripherals](peripherals/README.md).
 
 ## Adding a test
 

@@ -25,7 +25,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
 | **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
-| **I2C** | 🟢 Full | 🔴 None | Master mode, interrupts, DMA support |
+| **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🔴 None | 🔴 None | Not implemented |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
@@ -376,7 +376,7 @@ emulation SetGlobalQuantum "0.000001"
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)
 3. Add tests in `tests/testcases/`
 4. Run `./scripts/run_tests.sh` to verify
-5. Update `docs/peripherals.md` (and the short table in README.md) if needed
+5. Update `docs/peripherals/README.md` (and the short table in README.md) if needed. Details of one model go to its own page in `docs/peripherals/`
 
 ## License
 

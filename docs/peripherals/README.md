@@ -1,5 +1,7 @@
 # Supported peripherals
 
+Peripherals with a link have their own page with details and limitations. Add a page here when a model needs more than a line in the table.
+
 $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $${\color{red}✗}$$ not supported, — not present in the chip
 
 |    Peripheral   |  RP2040  |  RP2350  | Known Limitations  |
@@ -15,11 +17,11 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
 | **SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | IRQ and DMA supported, no `OUT_STICKY` |
+| **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **UART** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Reimplemented PL011 to support DREQ generation for DMA and PIO interworking (in the future, not done yet) |
 | **SPI** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
-| **I2C** | $${\color{green}✓}$$ | $${\color{red}✗}$$ | Master mode, interrupts, DMA support |
+| **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Master mode with whole bytes, interrupts. No DMA, register aliases or slave mode |
 | **PWM** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **Timers** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Alarms implemented, but not all registers. RP2350: TIMER0 and TIMER1 |
 | **Watchdog** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | RP2040: tick generator is stubbed with just LimitTimer. RP2350: counts ticks of the TICKS block, scratch registers and reboot reason are kept over reboot |
