@@ -266,14 +266,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 foreach(var s in sm)
                 {
                     if((value >> (4 + s.Index) & 1) != 0) s.Restart();
-                    if((value >> (8 + s.Index) & 1) != 0) s.Due = cycle << 8;
+                    if((value >> (8 + s.Index) & 1) != 0) s.RestartDivider();
                     var enable = (value >> s.Index & 1) != 0;
                     if(enable && !s.Enabled)
                     {
                         s.Enabled = true;
                         RefreshInputs();
                         s.Unpark(cycle);
+                        s.ResumeDelay();
                     }
+                    else if(!enable && s.Enabled) s.HoldDelay();
                     s.Enabled = enable;
                 }
                 break;
@@ -649,10 +651,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public void Restart()
             {
                 isr = 0; isrCount = 0; osrCount = 32; pending = -1; ForcedAt = ulong.MaxValue;
+                HoldDelay(); heldDelay = 0;
                 // The wait ends, but until the old flag is cleared an irq wait only sets its flag and goes on (checked on a Pico H)
                 if(irqWaiting) { irqReleased = irqMoved = true; irqWaitForced = false; }
                 if(Parked != Stall.None) Unpark(p.cycle);
             }
+
+            // Due contains both the phase of the clock divider and the rest of a delay. Stop, start and restart handle them separately
+            private ulong DelayLeft => Due > p.cycle << 8 ? (Due - (p.cycle << 8)) / div : 0;
+
+            // While the state machine is stopped, its divider keeps running and the delay is paused
+            public void HoldDelay()
+            {
+                heldDelay = DelayLeft;
+                Due -= heldDelay * div;
+            }
+
+            public void ResumeDelay()
+            {
+                Due += heldDelay * div;
+                heldDelay = 0;
+            }
+
+            // Resets only the phase, the rest of the delay stays
+            public void RestartDivider() { Due = (p.cycle << 8) + DelayLeft * div; }
 
             public void Unpark(ulong at)
             {
@@ -680,8 +702,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 switch(r)
                 {
                 case 0x00:
+                    var left = DelayLeft;
                     clkdiv = v & 0xffffff00;
+                    Due -= left * div;
                     div = (v >> 16 == 0 ? 65536u : v >> 16) << 8 | (v >> 8 & 0xff);
+                    Due += left * div;
                     break;
                 case 0x04:
                     exec = v & 0x7fffffff;
@@ -1025,7 +1050,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             private readonly RP2040ManagedPio p;
             private uint clkdiv, exec, shift, pin, x, y, osr, isr, sideMask, sideValue, loopPc;
-            private ulong div = 256;
+            private ulong div = 256, heldDelay;
             public ulong ForcedAt = ulong.MaxValue;
             private ushort forcedOp;
             private int pc, osrCount = 32, isrCount, pending = -1, newPending, wrapTop, wrapBottom, jmpPin;
