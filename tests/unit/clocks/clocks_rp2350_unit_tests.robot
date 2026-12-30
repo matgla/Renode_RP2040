@@ -1,0 +1,200 @@
+*** Settings ***
+Resource        clocks_common.resource
+Resource        ../../common.resource
+Suite Setup     Setup
+Suite Teardown  Teardown
+Test Timeout    120 seconds
+
+*** Variables ***
+${CLOCKS_BASE}       0x40010000
+${XOSC_BASE}         0x40048000
+${PLL_BASE}          0x40050000
+${PLLUSB_BASE}       0x40058000
+${GPIO_BASE}         0x40028000
+${CLOCKS_IRQ}        30
+${XOSC_HZ}           12000000
+${ROSC_HZ}           11000000
+
+# clocks offsets (datasheet 8.1); clocks are 0xc apart: gpout0..3, ref, sys,
+# peri, hstx, usb, adc
+${GPOUT0_CTRL}       0x00
+${GPOUT0_DIV}        0x04
+${GPOUT0_SELECTED}   0x08
+${REF_CTRL}          0x30
+${REF_DIV}           0x34
+${REF_SELECTED}      0x38
+${SYS_CTRL}          0x3c
+${SYS_DIV}           0x40
+${SYS_SELECTED}      0x44
+${PERI_CTRL}         0x48
+${PERI_DIV}          0x4c
+${PERI_SELECTED}     0x50
+${HSTX_CTRL}         0x54
+${HSTX_DIV}          0x58
+${HSTX_SELECTED}     0x5c
+${USB_CTRL}          0x60
+${USB_DIV}           0x64
+${USB_SELECTED}      0x68
+${ADC_CTRL}          0x6c
+${ADC_DIV}           0x70
+${ADC_SELECTED}      0x74
+${RESUS_CTRL}        0x84
+${RESUS_STATUS}      0x88
+${FC0_REF}           0x8c
+${FC0_MIN}           0x90
+${FC0_MAX}           0x94
+${FC0_DELAY}         0x98
+${FC0_INTERVAL}      0x9c
+${FC0_SRC}           0xa0
+${FC0_STATUS}        0xa4
+${FC0_RESULT}        0xa8
+${WAKE_EN0}          0xac
+${WAKE_EN1}          0xb0
+${SLEEP_EN0}         0xb4
+${SLEEP_EN1}         0xb8
+${ENABLED0}          0xbc
+${ENABLED1}          0xc0
+${INTR}              0xc4
+${INTE}              0xc8
+${INTF}              0xcc
+${INTS}              0xd0
+
+*** Keywords ***
+Prepare Clocks
+    Execute Command    include @${CURDIR}/clocks_rp2350_unit_tests.resc
+
+*** Test Cases ***
+# --- Behaviour that is already right ---
+
+Reset Values That Are Correct
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0
+    Register Should Be    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x10000
+    Register Should Be    ${CLOCKS_BASE}    ${GPOUT0_SELECTED}    1
+    Register Should Be    ${CLOCKS_BASE}    ${PERI_CTRL}    0
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_MIN}    0
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_MAX}    0x1ffffff
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_DELAY}    1
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_INTERVAL}    8
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_SRC}    0
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xff
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
+    Register Should Be    ${CLOCKS_BASE}    ${INTE}    0
+    Register Should Be    ${CLOCKS_BASE}    ${INTF}    0
+    Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
+
+Selected Follows Src Of Ref And Sys
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Register Should Be    ${CLOCKS_BASE}    ${REF_SELECTED}    0x4
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    1
+    Register Should Be    ${CLOCKS_BASE}    ${REF_SELECTED}    0x2
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Register Should Be    ${CLOCKS_BASE}    ${REF_SELECTED}    0x1
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_SELECTED}    0x2
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x40
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_SELECTED}    0x1
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x800
+    Register Should Be    ${CLOCKS_BASE}    ${PERI_SELECTED}    1
+    Register Should Be    ${CLOCKS_BASE}    ${HSTX_SELECTED}    1
+    Register Should Be    ${CLOCKS_BASE}    ${USB_SELECTED}    1
+    Register Should Be    ${CLOCKS_BASE}    ${ADC_SELECTED}    1
+
+Ref From XOSC And Divider
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Clock Frequency Should Be    ReferenceClockFrequency    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${REF_DIV}    0x20000
+    Clock Frequency Should Be    ReferenceClockFrequency    6000000
+
+Sys From XOSC And Fractional Divider
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${SYS_DIV}    0x18000
+    Clock Frequency Should Be    SystemClockFrequency    8000000
+
+Peri From Sys And From XOSC
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x800
+    Clock Frequency Should Be    PeripheralClockFrequency    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x880
+    Clock Frequency Should Be    PeripheralClockFrequency    ${XOSC_HZ}
+
+Hstx From Sys
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${HSTX_CTRL}    0x800
+    Clock Frequency Should Be    HstxClockFrequency    ${XOSC_HZ}
+
+Usb And Adc From XOSC
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x860
+    Clock Frequency Should Be    UsbClockFrequency    ${XOSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
+    Clock Frequency Should Be    AdcClockFrequency    ${XOSC_HZ}
+
+Pll Usb Reaches Ref Through Aux
+    Prepare Clocks
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    1
+    Clock Frequency Should Be    ReferenceClockFrequency    48000000
+
+Pll Sys Reaches Sys
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    125000000
+
+Fc0 Result For Sources
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    5
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    384000
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    0x0e
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    1024
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    1
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    4000000
+
+Fc0 Status Pass With Default Range
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    5
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0x11
+
+Intf With Inte Sets Ints And Irq
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTE}    1
+    Write Register    ${CLOCKS_BASE}    ${INTF}    1
+    Register Should Be    ${CLOCKS_BASE}    ${INTS}    1
+    Clocks IRQ Should Be    True
+
+Ints Zero When Inte Clear
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTF}    1
+    Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
+    Clocks IRQ Should Be    False
+
+Xor Set Clear Aliases Of Sys Ctrl
+    Prepare Clocks
+    # SET alias at +0x2000, CLEAR at +0x3000, XOR at +0x1000
+    Execute Command    sysbus WriteDoubleWord 0x4001203c 0x41
+    Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x41
+    Execute Command    sysbus WriteDoubleWord 0x4001303c 0x40
+    Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x01
+    Execute Command    sysbus WriteDoubleWord 0x4001103c 0x01
+    Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x00
+
+Xosc Count Write Reads Back
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x10    100
+    Register Should Be    ${XOSC_BASE}    0x10    100
