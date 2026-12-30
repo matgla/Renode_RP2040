@@ -446,16 +446,23 @@ Hi Oe Width
     Write SIO As Core    0    ${HI_OE}    0xffffffff
     SIO Register Should Be    0    ${HI_OE}    0x3f
 
+Nvic Pending Bit Should Be
+    [Arguments]    ${core}    ${irq}    ${expected}
+    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu${core}
+    ${bit}=     Evaluate    (int("${value.strip()}", 0) >> ${irq}) & 1
+    Should Be Equal As Integers    ${bit}    ${expected}
+
 Fifo Irq Reaches Both Cores
+    # IRQ 15 is the FIFO of core 0, IRQ 16 the FIFO of core 1
     Fifo Write    0    5
-    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu0
-    ${text}=    Set Variable    ${value.strip()}
-    ${bit}=     Evaluate    (int("${text}", 0) >> 16) & 1
-    Should Be Equal As Integers    ${bit}    1
-    ${value}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 sysbus.cpu1
-    ${text}=    Set Variable    ${value.strip()}
-    ${bit}=     Evaluate    (int("${text}", 0) >> 16) & 1
-    Should Be Equal As Integers    ${bit}    1
+    FOR    ${core}    IN    0    1
+        Nvic Pending Bit Should Be    ${core}    16    1
+        Nvic Pending Bit Should Be    ${core}    15    0
+    END
+    Fifo Write    1    6
+    FOR    ${core}    IN    0    1
+        Nvic Pending Bit Should Be    ${core}    15    1
+    END
 
 Every Operand Write Sets Dirty
     Write SIO As Core    0    ${DIV_UDIVIDEND}    10
