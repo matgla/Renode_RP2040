@@ -67,7 +67,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             Array.Clear(framebuffer, 0, framebuffer.Length);
             displayOn = false;
             inverted = false;
-            entireDisplayOn = false;
             scrolling = false;
             memoryMode = 0;
             columnStart = 0;
@@ -250,10 +249,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                 switch (cmd)
                 {
                     case SET_ENTIRE_ON:
-                        entireDisplayOn = false;
-                        break;
                     case SET_ALL_ON:
-                        entireDisplayOn = true;
+                        // Forcing all pixels on is not modelled
                         break;
                     case SET_NORM_DISP:
                         inverted = false;
@@ -426,7 +423,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private byte[] framebuffer;
         private bool displayOn;
         private bool inverted;
-        private bool entireDisplayOn;
         private bool scrolling;
         private byte memoryMode;
         private byte columnStart, columnEnd;

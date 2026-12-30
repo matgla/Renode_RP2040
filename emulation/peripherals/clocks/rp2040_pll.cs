@@ -129,8 +129,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(19, 11);
         }
 
-        public long Size { get { return 0x1000; } }
-
         private bool bypass;
         private byte refdiv;
         private bool vcopd;

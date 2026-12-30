@@ -99,7 +99,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             currentRegister = 0;
             isFirstWrite = true;
             fifoReadIndex = 0;
-            fifoWriteIndex = 0;
             fifoCount = 0;
 
             // Default sensor values
@@ -391,7 +390,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                 // FIFO disabled - clear it
                 fifoCount = 0;
                 fifoReadIndex = 0;
-                fifoWriteIndex = 0;
             }
             else
             {
@@ -477,7 +475,6 @@ namespace Antmicro.Renode.Peripherals.I2C
 
             fifoCount = FIFO_SIZE;
             fifoReadIndex = 0;
-            fifoWriteIndex = 0;
 
             // A full FIFO with new samples is an overflow (the sensor only fills it while sampling into it)
             if (IsFifoEnabled())
@@ -581,7 +578,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private byte currentRegister;
         private bool isFirstWrite;
         private int fifoReadIndex;
-        private int fifoWriteIndex;
         private int fifoCount;
         private bool fifoOverflow;
         

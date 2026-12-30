@@ -1,6 +1,0 @@
-using "../cores/rp2040_managed_pio.repl"
-
-led: Miscellaneous.LED @ gpio 25
-
-gpio: 
-    25 -> led@0

@@ -11,11 +11,9 @@
 
 import clr
 import os
-import System
 
 clr.AddReference("Infrastructure")
 
-from Antmicro.Renode.Core import EmulationManager
 from Antmicro.Renode.Utilities import TypeManager
 
 
@@ -41,12 +39,3 @@ if not os.path.exists(peripherals_dll):
 type_manager = TypeManager.Instance
 if not type_manager.ScanFile(peripherals_dll, False):
     raise Exception("Failed to scan peripheral assembly: {}".format(peripherals_dll))
-
-assembly = System.Reflection.Assembly.LoadFrom(peripherals_dll)
-pio_sim_path_type = assembly.GetType("Antmicro.Renode.Peripherals.CPU.PioSimPath")
-if pio_sim_path_type is None:
-    raise Exception("PioSimPath type not found in {}".format(peripherals_dll))
-
-pio_sim_path = System.Activator.CreateInstance(pio_sim_path_type)
-pio_sim_path.path = os.path.normpath(os.path.join(script_dir, "..", "piosim"))
-EmulationManager.Instance.CurrentEmulation.ExternalsManager.AddExternal(pio_sim_path, "piosim_path")

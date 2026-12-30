@@ -10,129 +10,50 @@
 // RP2040 PIO, written only from chapter 3 of the RP2040 datasheet. It needs no external library.
 // It talks to the pins only through IPioPins (output levels, output enables, inputs), so it does not depend on a specific GPIO or clock model.
 //
-// Time: the model does not run on its own. It executes instructions up to the current time when
-//   - the CPU accesses a register (after the CPU time is synchronized), an input pin changes, or the periodic timer fires (syncPeriodUs)
-// State machines that wait for a FIFO, a pin or an IRQ cost nothing until what they wait for changes.
+// Time, DMA, interrupts and the other PIO block are handled by PioBlock, which is common for all PIO models. The engine goes from event
+// to event: state machines that wait for a FIFO, a pin or an IRQ cost nothing until what they wait for changes.
 //
-// Limitation: other peripherals see a pin change at the time of the catch-up (virtual time). Only the StartTrace log has clock-exact times.
 // Not supported: OUT_STICKY.
 //
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.Linq;
-using System.Threading;
 
 using Antmicro.Renode.Core;
-using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.CPU;
-using Antmicro.Renode.Peripherals.Timers;
-using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    // Boundary between the PIO and the pins (IO bank, pads). The PIO knows nothing about function select, overrides and pulls.
-    // Up to 64 pins.
-    public interface IPioPins : IPeripheral
+    public class RP2040ManagedPio : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource, IDisposable
     {
-        // Called once from the PIO constructor. The pin side then calls pio.OnPinChanged on the same thread for every input change,
-        // pio.CatchUp before the CPU reads the pins if the PIO has to be up to date, and sets pio.Frequency when the clock changes.
-        void Attach(RP2040ManagedPio pio, int id);
-
-        // All output levels and output enables of the PIO. Called on every write of the levels, even if they stay the same,
-        // when an enable changes and when a reset clears them
-        void Drive(int id, ulong levels, ulong enables);
-
-        // Current input levels
-        ulong Inputs { get; }
-    }
-
-    // Lets a DMA model ask for the number of requests instead of counting pulses. Optional: the pulses are the same either way.
-    // line is the number in Connections (0-3: TX, 4-7: RX). Both methods take no lock and may be called at any time.
-    public interface IDataRequestSource : INumberedGPIOOutput
-    {
-        // Words that can be moved now without overflow or underflow (TX: free entries, RX: stored entries)
-        int GetRequestLevel(int line);
-
-        // Total number of FIFO events so far (TX: words taken, RX: words added). A reset does not clear it
-        ulong GetRequestTotal(int line);
-    }
-
-    public class RP2040ManagedPio : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource
-    {
-        public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000, uint syncPeriodUs = 10)
+        public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000)
         {
             this.machine = machine;
-            this.pins = pins;
-            this.id = id;
-            this.frequency = (ulong)frequency;
-            IRQ0 = new GPIO();
-            IRQ1 = new GPIO();
-            Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, 2 * SmCount).ToDictionary(i => i, i => (IGPIO)new GPIO()));
-            for(var i = 0; i < SmCount; i++)
-            {
-                sm[i] = new StateMachine(this, i);
-            }
+            block = new ManagedPioBlock(machine, address, id, pins, frequency);
+            engine = block.Engine;
+            Pins = pins;
 
             var bus = machine.GetSystemBus(this);
             bus.Register(this, new BusMultiRegistration(address + 0x1000, 0x1000, "XOR"));
             bus.Register(this, new BusMultiRegistration(address + 0x2000, 0x1000, "SET"));
             bus.Register(this, new BusMultiRegistration(address + 0x3000, 0x1000, "CLEAR"));
 
-            pins.Attach(this, id);
-
-            syncTimer = new LimitTimer(machine.ClockSource, 1000000, this, "sync", syncPeriodUs, enabled: false, eventEnabled: true, autoUpdate: true);
-            syncTimer.LimitReached += OnSyncTimer;
+            machine.StateChanged += OnMachineStateChanged;
             Reset();
         }
 
-        public void Reset()
+        public void Reset() => block.Reset();
+
+        public void Dispose()
         {
-            lock(sync)
-            {
-                Array.Clear(instructions, 0, instructions.Length);
-                foreach(var s in sm) s.Reset();
-                irqFlags = 0; fdebug = 0; syncBypass = 0;
-                forcedCpu = null;
-                if((padOut | padOe) != 0) pins.Drive(id, 0, 0);
-                padOut = 0; padOe = 0;
-                inte0 = inte1 = intf0 = intf1 = 0;
-                events.Clear();
-                syncTimer.Enabled = false;
-                used = false;
-                IRQ0.Unset();
-                IRQ1.Unset();
-            }
+            machine.StateChanged -= OnMachineStateChanged;
+            block.Dispose();
         }
 
-        public uint ReadDoubleWord(long offset)
-        {
-            lock(sync)
-            {
-                if(forcedCpu != null)
-                {
-                    // Only a read by the very next CPU instruction still sees the state before the written instruction is executed
-                    if(IsNextInstruction()) return Read(offset);
-                    Synchronize();
-                    FlushForced();
-                    AfterAccess();
-                }
-                else if(syncTimer.Enabled || foreignChange) Synchronize();
-                return Read(offset);
-            }
-        }
-
-        public void WriteDoubleWord(long offset, uint value)
-        {
-            lock(sync)
-            {
-                used = true;
-                Synchronize();
-                Write(offset, value);
-                AfterAccess();
-            }
-        }
+        public uint ReadDoubleWord(long offset) => block.ReadDoubleWord(offset);
+        public void WriteDoubleWord(long offset, uint value) => block.WriteDoubleWord(offset, value);
+        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation) => block.WriteAlias(offset, value, operation);
 
         // Byte and halfword writes are replicated on all lanes of the 32-bit bus (datasheet 2.1.4)
         public void WriteByte(long offset, byte value) => WriteDoubleWord(offset & ~3L, value * 0x01010101u);
@@ -148,16 +69,197 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         [ConnectionRegion("CLEAR")] public uint ReadClear(long offset) => ReadDoubleWord(offset);
 
         // For checks: writes every change of the pin outputs as "system clock number, levels, enables"
-        public void StartTrace(string path) => trace = new System.IO.StreamWriter(path);
-        public void StopTrace() { lock(sync) { trace?.Dispose(); trace = null; } }
+        public void StartTrace(string path) => engine.StartTrace(path);
+        public void StopTrace() => engine.StopTrace();
 
-        public string Statistics => $"cycles={cycle} executed={executed} runs={runs}";
+        public string Statistics => engine.Statistics;
+
+        // System clock in Hz
+        public long Frequency
+        {
+            get => block.Frequency;
+            set => block.Frequency = value;
+        }
+
+        // Number of the current system clock cycle, the same as in IPioPins.Driven
+        public ulong Cycle => block.Cycle;
+        public IPioPins Pins { get; }
+        public bool DmaStreams
+        {
+            get => block.DmaStreams;
+            set => block.DmaStreams = value;
+        }
+
+        // Runs a fixed number of clocks past the current time
+        public void RunAhead(uint steps) => block.RunAhead(steps);
 
         public long Size => 0x1000;
-        public GPIO IRQ0 { get; }
-        public GPIO IRQ1 { get; }
+        public GPIO IRQ0 => block.IRQ0;
+        public GPIO IRQ1 => block.IRQ1;
         // 0-3: TX DREQ, 4-7: RX DREQ
-        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
+        public IReadOnlyDictionary<int, IGPIO> Connections => block.Connections;
+
+        public int GetRequestLevel(int line) => engine.GetRequestLevel(line);
+        public ulong GetRequestTotal(int line) => engine.GetRequestTotal(line);
+
+        private void OnMachineStateChanged(IMachine source, MachineStateChangedEventArgs state)
+        {
+            if(state.CurrentState == MachineStateChangedEventArgs.State.Started) block.Start();
+        }
+
+        private readonly IMachine machine;
+        private readonly ManagedPioBlock block;
+        private readonly ManagedPioEngine engine;
+    }
+
+    // Accesses to the registers right after a written instruction
+    public class ManagedPioBlock : PioBlock
+    {
+        public ManagedPioBlock(IMachine machine, ulong address, int id, IPioPins pins, long frequency)
+            : this(machine, address, id, pins, new ManagedPioEngine(id, pins), frequency)
+        {
+        }
+
+        private ManagedPioBlock(IMachine machine, ulong address, int id, IPioPins pins, ManagedPioEngine engine, long frequency)
+            : base(machine, address, id, pins, engine, frequency)
+        {
+            this.machine = machine;
+            Engine = engine;
+        }
+
+        public ManagedPioEngine Engine { get; }
+
+        public override void Reset()
+        {
+            forcedCpu = null;
+            base.Reset();
+        }
+
+        public override void Dispose()
+        {
+            base.Dispose();
+            Engine.StopTrace();
+        }
+
+        public override uint ReadDoubleWord(long offset)
+        {
+            if(forcedCpu != null)
+            {
+                // Only a read by the very next CPU instruction still sees the state before the written instruction is executed
+                if(IsNextInstruction()) return ReadWithoutSynchronization(() => Engine.ReadBeforeForced((uint)offset));
+                forcedCpu = null;
+            }
+            return base.ReadDoubleWord(offset);
+        }
+
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            forcedCpu = null;
+            base.WriteDoubleWord(offset, value);
+            RememberForcedWrite(offset);
+        }
+
+        public override void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
+        {
+            forcedCpu = null;
+            base.WriteAlias(offset, value, operation);
+            RememberForcedWrite(offset);
+        }
+
+        // If the quantum ends between a write to SMx_INSTR and the next CPU instruction, its cycles wait.
+        // Otherwise that instruction would already see the state after the execution
+        protected override bool Postpone()
+        {
+            var cpu = forcedCpu;
+            if(cpu == null || postponed || cpu.PC.RawValue != NextAfterForced()) return false;
+            postponed = true;
+            return true;
+        }
+
+        private ulong NextAfterForced() => forcedPc + InstructionSize(machine.SystemBus.ReadWord(forcedPc));
+
+        // Renode does not advance time inside a block of instructions, so a distance of one instruction is detected from the CPU address.
+        private bool IsNextInstruction()
+        {
+            return machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu == forcedCpu && cpu.PC.RawValue == NextAfterForced();
+        }
+
+        // Length of a Thumb instruction. On a Cortex-M33 the store can take 4 bytes
+        private static ulong InstructionSize(ushort first) => first >> 11 >= 0x1d ? 4u : 2u;
+
+        private void RememberForcedWrite(long offset)
+        {
+            if(offset < 0xc8 || offset >= 0x128 || (offset - 0xc8) % 0x18 != 0x10) return;
+            if(machine.SystemBus.TryGetCurrentCPU(out var cpu)) { forcedPc = cpu.PC.RawValue; postponed = false; forcedCpu = cpu; }
+        }
+
+        private readonly IMachine machine;
+        private volatile ICPU forcedCpu;
+        private ulong forcedPc;
+        private bool postponed;
+    }
+
+    public class ManagedPioEngine : IPioEngine
+    {
+        public ManagedPioEngine(int id, IPioPins pins)
+        {
+            this.id = id;
+            this.pins = pins;
+            for(var i = 0; i < SmCount; i++)
+            {
+                sm[i] = new StateMachine(this, i);
+            }
+        }
+
+        public void Reset()
+        {
+            Array.Clear(instructions, 0, instructions.Length);
+            foreach(var s in sm) s.Reset();
+            irqFlags = 0; fdebug = 0; syncBypass = 0; inputs = gpioInputs = previousInputs = 0; inputsPending = false; nextInputs = ulong.MaxValue;
+            padOut = 0; padOe = 0; rose = 0; fell = 0; pinsSkipped = false; stopOnPins = false; fifoMoved = 0; irqChanged = false;
+            inte0 = inte1 = intf0 = intf1 = 0;
+            newInputs.Clear();
+            events.Clear();
+        }
+
+        public ulong Cycle => cycle;
+
+        public uint Signals
+        {
+            get
+            {
+                var r = RawInterrupts();
+                return ((r & inte0 | intf0) != 0 ? 1u : 0) | ((r & inte1 | intf1) != 0 ? 2u : 0) | (r >> 4 & 0xf) << 8 | (r & 0xf) << 12;
+            }
+        }
+
+        public uint FifoLevels => ReadBeforeForced(0x0c);
+
+        public ulong NextEvent
+        {
+            get
+            {
+                if(!newInputs.IsEmpty) return cycle;
+                var next = ulong.MaxValue;
+                foreach(var s in sm)
+                {
+                    if(s.Active) next = Math.Min(next, s.Due >> 8);
+                    if(s.Parked == Stall.Pin) next = Math.Min(next, nextInputs);
+                    next = Math.Min(next, s.ForcedAt);
+                }
+                return Math.Max(next, cycle);
+            }
+        }
+
+        public void SetInputs(uint levels, uint mask) => newInputs.Enqueue(new InputEvent { Mask = mask, Value = levels & mask });
+        public void StopOnPins(bool enable) => stopOnPins = enable;
+        public void ReportAllWrites(bool enable) => reportAllWrites = enable;
+        public void SetUnwatchedPins(uint unwatched, uint unconnected) { this.unwatched = unwatched; this.unconnected = unconnected; }
+        public void AttachStreams(uint[] memory) => streams = memory;
+
+        public void StartTrace(string path) => trace = new System.IO.StreamWriter(path);
+        public void StopTrace() { trace?.Dispose(); trace = null; }
+        public string Statistics => $"cycles={cycle} executed={executed} runs={runs}";
 
         public int GetRequestLevel(int line)
         {
@@ -167,19 +269,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public ulong GetRequestTotal(int line) => line < SmCount ? sm[line].TxTaken : sm[line & 3].RxAdded;
 
-        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> op)
+        // A written instruction is executed before any other access, however short the time between them was
+        public uint Read(uint offset)
         {
-            lock(sync)
-            {
-                Synchronize();
-                var plain = offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
-                    || (offset >= 0xc8 && offset < 0x128 && (offset - 0xc8) % 0x18 == 0x10);
-                Write(offset, plain ? value : op(Read(offset), value));
-                AfterAccess();
-            }
+            FlushForced();
+            return ReadBeforeForced(offset);
         }
 
-        private uint Read(long offset)
+        public uint ReadBeforeForced(uint offset)
         {
             if(offset >= 0x20 && offset < 0x30)
             {
@@ -191,7 +288,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 var word = s.Rx.Dequeue();
                 Wake(s, Stall.Rx);
-                AfterAccess();
                 return word;
             }
             if(offset >= 0xc8 && offset < 0x128)
@@ -232,7 +328,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return 0;
         }
 
-        private void Write(long offset, uint value)
+        public void Write(uint offset, uint value)
         {
             // Keep the order of CPU writes (e.g. PINCTRL restored after SMx_INSTR in the SDK's pio_sm_set_consecutive_pindirs)
             FlushForced();
@@ -244,9 +340,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     fdebug |= 1u << (16 + s.Index);
                     return;
                 }
-                s.Tx.Enqueue(value);
-                if(!s.NextIsOut) s.BackgroundPull();
-                Wake(s, Stall.Tx);
+                s.PushTx(value);
                 return;
             }
             if(offset >= 0x48 && offset < 0xc8)
@@ -271,7 +365,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     if(enable && !s.Enabled)
                     {
                         s.Enabled = true;
-                        RefreshInputs();
                         s.Unpark(cycle);
                         s.ResumeDelay();
                     }
@@ -292,41 +385,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void FlushForced()
         {
-            forcedCpu = null;
-            foreach(var s in sm) if(s.ForcedAt != ulong.MaxValue) { s.ExecuteForced(); requestCheck = true; }
-        }
-
-        private void OnSyncTimer()
-        {
-            lock(sync)
-            {
-                // If the period ends between a write to SMx_INSTR and the next CPU instruction, skip this one catch-up.
-                // Otherwise that instruction would already see the state after the execution
-                if(forcedCpu != null && !postponed && forcedCpu.PC.RawValue == NextAfterForced())
-                {
-                    postponed = true;
-                    return;
-                }
-                requestCheck = true;
-                Run(ToCycle(machine.ElapsedVirtualTime.TimeElapsed));
-                if(requestCheck && !running) ServiceRequests();
-            }
-        }
-
-        private ulong NextAfterForced() => forcedPc + InstructionSize(machine.GetSystemBus(this).ReadWord(forcedPc));
-
-        // Renode does not advance time inside a block of instructions, so a distance of one instruction is detected from the CPU address.
-        private bool IsNextInstruction()
-        {
-            return machine.GetSystemBus(this).TryGetCurrentCPU(out var cpu) && cpu == forcedCpu && cpu.PC.RawValue == NextAfterForced();
-        }
-
-        // Length of a Thumb instruction. On a Cortex-M33 the store can take 4 bytes
-        private static ulong InstructionSize(ushort first) => first >> 11 >= 0x1d ? 4u : 2u;
-
-        private void RememberForcedWrite()
-        {
-            if(machine.GetSystemBus(this).TryGetCurrentCPU(out var cpu)) { forcedCpu = cpu; forcedPc = cpu.PC.RawValue; postponed = false; }
+            foreach(var s in sm) if(s.ForcedAt != ulong.MaxValue) s.ExecuteForced();
         }
 
         private uint RawInterrupts()
@@ -340,228 +399,107 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return r;
         }
 
-        private void AfterAccess()
-        {
-            if(running) return;
-            requestCheck = true;
-            ServiceRequests();
-            UpdateTimer();
-        }
-
-        private void UpdateTimer()
-        {
-            var on = events.Count != 0;
-            foreach(var s in sm)
-            {
-                // A DMA channel may be started later, so repeat the request every period while it is active
-                on |= s.Active || s.ForcedAt != ulong.MaxValue
-                    || used && (s.Tx.Count < s.TxDepth && Connections[s.Index].IsConnected || s.Rx.Count != 0 && Connections[4 + s.Index].IsConnected);
-            }
-            if(syncTimer.Enabled != on) syncTimer.Enabled = on;
-        }
-
-        // DMA request, repeated until the other side stops moving words.
-        // It depends only on the FIFO level and is active even while the state machine is stopped (checked on a Pico H)
-        private void ServiceRequests()
-        {
-            if((inte0 | inte1 | intf0 | intf1) != 0 || IRQ0.IsSet || IRQ1.IsSet)
-            {
-                var raw = RawInterrupts();
-                IRQ0.Set((raw & inte0 | intf0) != 0);
-                IRQ1.Set((raw & inte1 | intf1) != 0);
-            }
-            if(inRequest || !requestCheck) return;
-            requestCheck = false;
-            inRequest = true;
-            foreach(var s in sm)
-            {
-                var tx = Connections[s.Index];
-                var rx = Connections[4 + s.Index];
-                for(var n = 0; n < 64 && s.Tx.Count < s.TxDepth && tx.IsConnected; n++)
-                {
-                    var c = s.Tx.Count;
-                    tx.Toggle();
-                    if(s.Tx.Count == c) break;
-                }
-                for(var n = 0; n < 64 && s.Rx.Count != 0 && rx.IsConnected; n++)
-                {
-                    var c = s.Rx.Count;
-                    rx.Toggle();
-                    if(s.Rx.Count == c) break;
-                }
-            }
-            inRequest = false;
-        }
-
         // ---- Time ----
 
-        private void Synchronize()
+        public uint Execute(uint cycles)
         {
-            if(running) return;
-            if(machine.GetSystemBus(this).TryGetCurrentCPU(out var cpu) && cpu is BaseCPU c)
-            {
-                c.SyncTime();
-                Run(ToCycle(c.TimeHandle.TotalElapsedTime));
-            }
-            else
-            {
-                Run(ToCycle(machine.ElapsedVirtualTime.TimeElapsed));
-            }
-        }
-
-        private ulong ToCycle(TimeInterval t)
-        {
-            var ns = t.TotalNanoseconds;
-            if(ns <= baseNs) return baseCycle;
-            var d = ns - baseNs;
-            if(d > 1000000000)
-            {
-                var whole = d / 1000000000;
-                baseCycle += whole * frequency;
-                baseNs += whole * 1000000000;
-                d -= whole * 1000000000;
-            }
-            return baseCycle + d * frequency / 1000000000;
-        }
-
-        // System clock in Hz
-        public long Frequency
-        {
-            get => (long)frequency;
-            set
-            {
-                lock(sync)
-                {
-                    if(value <= 0 || (ulong)value == frequency) return;
-                    var now = machine.ElapsedVirtualTime.TimeElapsed;
-                    Run(ToCycle(now));
-                    baseCycle = Math.Max(cycle, ToCycle(now));
-                    baseNs = now.TotalNanoseconds;
-                    frequency = (ulong)value;
-                }
-            }
-        }
-
-        // Runs up to the current time. The pin side calls it before the CPU reads the pins
-        public void CatchUp()
-        {
-            lock(sync)
-            {
-                if(running) return;
-                Synchronize();
-                AfterAccess();
-            }
-        }
-
-        // Runs a fixed number of clocks past the current time
-        public void RunAhead(uint steps)
-        {
-            lock(sync) { if(!running) Run(cycle + steps); }
-        }
-
-        public void OnPinChanged(int pin, bool level)
-        {
-            // If another thread is running, only hand over the value and do not wait (avoids a deadlock with the GPIO lock)
-            if(!Monitor.TryEnter(sync))
-            {
-                foreignChange = true;
-                return;
-            }
-            try
-            {
-                var bit = 1u << pin;
-                ulong delay;
-                if(running)
-                {
-                    delay = (syncBypass & bit) != 0 ? 2u : 4u;
-                }
-                else
-                {
-                    Synchronize();
-                    delay = (syncBypass & bit) != 0 ? 0u : 2u;
-                }
-                // A newer value never becomes visible first
-                events.Enqueue(new InputEvent { When = cycle + delay, Mask = bit, Value = level ? bit : 0 }, (syncBypass & bit) != 0);
-                if(!running) AfterAccess();
-            }
-            finally
-            {
-                Monitor.Exit(sync);
-            }
-        }
-
-        private void RefreshInputs()
-        {
-            if(events.Count == 0) inputs = (uint)pins.Inputs;
-        }
-
-        private void Run(ulong target)
-        {
-            if(running) return;
-            if(foreignChange)
-            {
-                foreignChange = false;
-                events.Clear();
-                inputs = (uint)pins.Inputs;
-                WakeAll(Stall.Pin);
-            }
-            if(target <= cycle) return;
+            var start = cycle;
+            var target = start + cycles;
+            var limit = target << 8;
             running = true;
+            pinsReported = false;
             runs++;
             try
             {
-                var limit = target << 8;
+                TakeInputs(SynchronizerLatency);
+                if(!ServeStreams(0)) return 0;
+                var interruptLines = Signals & 3;
                 while(true)
                 {
-                    // Time of the next event
+                    // Time of the next event. Input changes matter only for a state machine that waits for them or executes something
                     var next = ulong.MaxValue;
-                    foreach(var s in sm) if(s.Active && s.Due < next) next = s.Due;
-                    var t = next >> 8;
+                    var waitingForPin = false;
                     StateMachine forced = null;
-                    foreach(var s in sm) if(s.ForcedAt <= t && (forced == null || s.ForcedAt < forced.ForcedAt)) forced = s;
-                    if(forced != null && forced.ForcedAt < target && (events.Count == 0 || events.Peek().When > forced.ForcedAt))
+                    foreach(var s in sm)
                     {
+                        if(s.Active && s.Due < next) next = s.Due;
+                        waitingForPin |= s.Parked == Stall.Pin;
+                        if(s.ForcedAt != ulong.MaxValue && (forced == null || s.ForcedAt < forced.ForcedAt)) forced = s;
+                    }
+                    var t = next == ulong.MaxValue ? next : next >> 8;
+                    if(waitingForPin) t = Math.Min(t, nextInputs);
+                    if(forced != null && forced.ForcedAt <= t)
+                    {
+                        if(forced.ForcedAt >= target) break;
                         cycle = Math.Max(cycle, forced.ForcedAt);
+                        ApplyInputs();
                         forced.ExecuteForced();
-                        requestCheck = true;
-                        continue;
+                        // It may have done anything, the caller checks it
+                        return (uint)(cycle - start);
                     }
-                    if(events.Count != 0 && events.Peek().When <= t)
-                    {
-                        var when = Math.Max(events.Peek().When, cycle);
-                        if(when >= target) break;
-                        cycle = when;
-                        while(events.Count != 0 && events.Peek().When <= cycle)
-                        {
-                            var e = events.Dequeue();
-                            inputs = inputs & ~e.Mask | e.Value;
-                        }
-                        WakeAll(Stall.Pin);
-                        continue;
-                    }
-                    if(next == ulong.MaxValue || t >= target) break;
+                    if(t >= target) break;
                     if(t > cycle) cycle = t;
+                    ApplyInputs();
 
-                    levelMask = dirMask = 0; irqSet = irqClear = 0; fifoChanged = false;
+                    levelMask = dirMask = 0; irqSet = irqClear = 0; fifoMoved = 0; irqChanged = false;
                     foreach(var s in sm) if(s.Active && s.Due >> 8 <= cycle) { executed++; s.Step(limit); }
 
                     if((irqSet | irqClear) != 0)
                     {
+                        irqChanged = true;
                         irqFlags = irqFlags & ~irqClear | irqSet;
                         cycle++; WakeAll(Stall.Irq); cycle--;
                     }
                     if((levelMask | dirMask) != 0) ApplyPads();
-                    if(fifoChanged) requestCheck = true;
-                    if(fifoChanged || (irqSet | irqClear) != 0) ServiceRequests();
+                    var stop = stopOnPins && pinsReported;
+                    if(fifoMoved != 0 || irqChanged || stop)
+                    {
+                        cycle++;
+                        var served = ServeStreams(fifoMoved);
+                        if(served && !stop && !irqChanged && (Signals & 3) == interruptLines) continue;
+                        if(cycle >= target) ReportSkippedPins();
+                        return (uint)(cycle - start);
+                    }
                 }
                 cycle = target;
+                ReportSkippedPins();
+                return cycles;
             }
             finally
             {
                 running = false;
             }
-            ServiceRequests();
-            UpdateTimer();
+        }
+
+        // Moves words between FIFOs and streams. Returns false when the caller has to serve one of the moved FIFOs or a stream has ended
+        private bool ServeStreams(uint moved)
+        {
+            var served = true;
+            for(var i = 0; i < SmCount; i++)
+            {
+                var s = sm[i];
+                var tx = i * StreamStride;
+                var count = streams[tx];
+                if(count != 0)
+                {
+                    while(streams[tx + 1] < count && s.Tx.Count < s.TxDepth) s.PushTx(streams[tx + 2 + streams[tx + 1]++]);
+                    served &= streams[tx + 1] < count || s.Tx.Count >= s.TxDepth;
+                }
+                var rx = (SmCount + i) * StreamStride;
+                count = streams[rx];
+                if(count != 0)
+                {
+                    while(streams[rx + 1] < count && s.Rx.Count != 0)
+                    {
+                        streams[rx + 2 + streams[rx + 1]++] = s.Rx.Dequeue();
+                        Wake(s, Stall.Rx);
+                    }
+                    served &= streams[rx + 1] < count || s.Rx.Count == 0;
+                }
+                served &= (moved >> i & 1) == 0 || s.Tx.Count >= s.TxDepth;
+                served &= (moved >> (4 + i) & 1) == 0 || s.Rx.Count == 0;
+            }
+            return served;
         }
 
         // ---- Pins ----
@@ -570,11 +508,78 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var newOut = padOut & ~levelMask | levelValue & levelMask;
             var newOe = padOe & ~dirMask | dirValue & dirMask;
-            var changed = newOut != padOut || newOe != padOe;
-            if(!changed && levelMask == 0) return;
+            var levels = newOut ^ padOut;
+            var enables = newOe ^ padOe;
+            // A released pin keeps its last level, so that level has to be known first
+            if(enables != 0) ReportSkippedPins();
             padOut = newOut; padOe = newOe;
-            if(changed) trace?.WriteLine($"{cycle} {padOut:x8} {padOe:x8}");
-            pins.Drive(id, padOut, padOe);
+            if((levels | enables) != 0) trace?.WriteLine($"{cycle} {padOut:x8} {padOe:x8}");
+
+            // The receiver sees only the last level of an unwatched pin, so its edges are followed here
+            var own = levels & unwatched & newOe & ~enables;
+            if(own != 0)
+            {
+                rose |= own & newOut;
+                fell |= own & ~newOut;
+                AddInputs(newOut, own, 1 + SynchronizerLatency);
+            }
+            var watched = (levels & ~unwatched | enables) & ~unconnected;
+            if(reportAllWrites || watched != 0 || !running && (levels | enables) != 0) ReportPins();
+            else if((levels | enables) != 0) pinsSkipped = true;
+        }
+
+        private void ReportPins()
+        {
+            var r = rose;
+            var f = fell;
+            rose = fell = 0;
+            pinsSkipped = false;
+            pinsReported = true;
+            pins.Drive(id, cycle, padOut, padOe, r, f);
+            // The pads follow in the next cycle, then the synchronizers
+            TakeInputs(1 + SynchronizerLatency);
+        }
+
+        private void ReportSkippedPins()
+        {
+            if(pinsSkipped) ReportPins();
+        }
+
+        private void TakeInputs(uint latency)
+        {
+            while(newInputs.TryDequeue(out var e)) AddInputs(e.Value, e.Mask, latency);
+        }
+
+        private void AddInputs(uint levels, uint mask, uint latency)
+        {
+            var direct = mask & syncBypass;
+            nextInputs = Math.Min(nextInputs, cycle + latency - (direct != 0 ? SynchronizerLatency : 0));
+            if(direct != 0) events.Enqueue(new InputEvent { When = cycle + latency - SynchronizerLatency, Mask = direct, Value = levels & direct }, true);
+            var synchronized = mask & ~syncBypass;
+            if(synchronized != 0) events.Enqueue(new InputEvent { When = cycle + latency, Mask = synchronized, Value = levels & synchronized }, false);
+        }
+
+        // Input changes that passed the synchronizers
+        private void ApplyInputs()
+        {
+            if(nextInputs <= cycle) TakeEvents();
+        }
+
+        private void TakeEvents()
+        {
+            while(events.Count != 0 && events.Peek().When <= cycle)
+            {
+                var e = events.Dequeue();
+                if(!inputsPending || e.When != inputsChanged) previousInputs = gpioInputs;
+                inputsChanged = e.When;
+                inputsPending = true;
+                gpioInputs = gpioInputs & ~e.Mask | e.Value;
+            }
+            inputsPending = inputsChanged == cycle;
+            inputs = inputsPending ? previousInputs : gpioInputs;
+            nextInputs = inputsPending ? inputsChanged + 1 : ulong.MaxValue;
+            if(events.Count != 0) nextInputs = Math.Min(nextInputs, events.Peek().When);
+            WakeAll(Stall.Pin);
         }
 
         private void Wake(StateMachine s, Stall reason)
@@ -587,29 +592,33 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             foreach(var s in sm) if(s.Parked != Stall.None && (reason == Stall.Any || s.Parked == reason)) s.Unpark(cycle);
         }
 
-        private readonly object sync = new object();
-        private readonly IMachine machine;
         private readonly IPioPins pins;
         private readonly int id;
         // Clocks between a write to SMx_INSTR and its execution. The datasheet gives no value.
         // On a Pico H the very next instruction reads the state before the execution, and with one nop in between the state after it, for any clock divider.
         // With immediate execution the SDK's pio_sm_drain_tx_fifo leaves the last word in the OSR and the pico-examples i2c program hangs.
         private const uint ExecLatency = 2;
-        private ICPU forcedCpu;
-        private ulong forcedPc;
-        private bool postponed;
-        private readonly LimitTimer syncTimer;
+        private const uint SynchronizerLatency = 2;
+        private const int StreamStride = 258; // see IPioEngine.AttachStreams
         private readonly StateMachine[] sm = new StateMachine[SmCount];
         private readonly ushort[] instructions = new ushort[32];
         private readonly InputQueue events = new InputQueue();
+        private readonly ConcurrentQueue<InputEvent> newInputs = new ConcurrentQueue<InputEvent>();
+        private uint[] streams = new uint[2 * SmCount * StreamStride];
         private System.IO.StreamWriter trace;
 
-        private ulong cycle, baseCycle, baseNs, frequency, executed, runs;
-        private bool running, inRequest, requestCheck, fifoChanged;
-        private bool used; // Written since the reset? An unused PIO does not repeat requests
-        private volatile bool foreignChange;
-        private uint inputs, padOut, padOe, syncBypass, irqFlags, fdebug, inte0, inte1, intf0, intf1;
-        private uint levelMask, levelValue, dirMask, dirValue, irqSet, irqClear;
+        private ulong cycle, executed, runs;
+        private bool running, irqChanged, stopOnPins, pinsReported, pinsSkipped, reportAllWrites;
+        // JMP PIN and WAIT GPIO see a pin driven by the program after 3 cycles (output register and synchronizer), 1 with the synchronizer
+        // bypassed. IN, MOV and WAIT PIN, which use the input mapping, see it one cycle later. Measured on RP2040 by OyasanBa2, IN also
+        // on RP2350 with tests/hardware/pio_questions
+        private uint gpioInputs, inputs;
+        private uint previousInputs; // gpioInputs before the changes made in the cycle inputsChanged
+        private ulong inputsChanged;
+        private ulong nextInputs = ulong.MaxValue; // first cycle in which gpioInputs or inputs may change
+        private bool inputsPending;  // the last change of gpioInputs is not in inputs yet
+        private uint padOut, padOe, syncBypass, irqFlags, fdebug, inte0, inte1, intf0, intf1;
+        private uint levelMask, levelValue, dirMask, dirValue, irqSet, irqClear, fifoMoved, rose, fell, unwatched, unconnected;
 
         private const int SmCount = 4;
 
@@ -635,7 +644,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private class StateMachine
         {
-            public StateMachine(RP2040ManagedPio parent, int index) { p = parent; Index = index; }
+            public StateMachine(ManagedPioEngine parent, int index) { p = parent; Index = index; }
 
             public void Reset()
             {
@@ -725,7 +734,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case 0x10:
                     forcedOp = (ushort)v;
                     ForcedAt = p.cycle + ExecLatency;
-                    p.RememberForcedWrite();
                     return;
                 case 0x14:
                     pin = v;
@@ -761,6 +769,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 p.running = nested;
             }
 
+            // The FIFO must not be full
+            public void PushTx(uint value)
+            {
+                Tx.Enqueue(value);
+                if(!NextIsOut) BackgroundPull();
+                p.Wake(this, Stall.Tx);
+            }
+
             // Not active while stopped (checked on a Pico H)
             public void BackgroundPull() { if(Enabled) Pull(); }
 
@@ -772,7 +788,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 if(autopull && osrCount >= pullThreshold && Tx.Count != 0)
                 {
-                    osr = Tx.Dequeue(); osrCount = 0; TxTaken++; p.fifoChanged = true;
+                    osr = Tx.Dequeue(); osrCount = 0; TxTaken++; p.fifoMoved |= 1u << Index;
                 }
             }
 
@@ -867,7 +883,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 3: take = y == 0; break;
                     case 4: take = y-- != 0; break;
                     case 5: take = x != y; break;
-                    case 6: take = (p.inputs >> jmpPin & 1) != 0; break;
+                    case 6: take = (p.gpioInputs >> jmpPin & 1) != 0; break;
                     default: take = osrCount < pullThreshold; break;
                     }
                     if(take) Jump((uint)n);
@@ -876,7 +892,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     var polarity = op >> 7 & 1;
                     switch(op >> 5 & 3)
                     {
-                    case 0: return (p.inputs >> n & 1) == polarity ? Stall.None : Stall.Pin;
+                    case 0: return (p.gpioInputs >> n & 1) == polarity ? Stall.None : Stall.Pin;
                     case 1: return (p.inputs >> (n + inBase & 31) & 1) == polarity ? Stall.None : Stall.Pin;
                     case 2:
                         var f = IrqIndex(n);
@@ -956,7 +972,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         if(block) { p.fdebug |= 1u << (24 + Index); return Stall.Tx; }
                         osr = x;
                     }
-                    else { osr = Tx.Dequeue(); TxTaken++; p.fifoChanged = true; }
+                    else { osr = Tx.Dequeue(); TxTaken++; p.fifoMoved |= 1u << Index; }
                     osrCount = 0;
                     return Stall.None;
                 case 5: // MOV
@@ -1004,7 +1020,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             private void Jump(uint target) { pc = (int)target; jumped = true; }
-            private void Push() { Rx.Enqueue(isr); RxAdded++; isr = 0; isrCount = 0; p.fifoChanged = true; }
+            private void Push() { Rx.Enqueue(isr); RxAdded++; isr = 0; isrCount = 0; p.fifoMoved |= 0x10u << Index; }
             private uint Pins() => inBase == 0 ? p.inputs : p.inputs >> inBase | p.inputs << (32 - inBase);
             private int IrqIndex(int n) => (n & 16) == 0 ? n & 7 : n & 4 | n + Index & 3;
 
@@ -1048,7 +1064,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public ulong TxTaken, RxAdded; // totals for IDataRequestSource
             public readonly Queue<uint> Tx = new Queue<uint>(8), Rx = new Queue<uint>(8);
 
-            private readonly RP2040ManagedPio p;
+            private readonly ManagedPioEngine p;
             private uint clkdiv, exec, shift, pin, x, y, osr, isr, sideMask, sideValue, loopPc;
             private ulong div = 256, heldDelay;
             public ulong ForcedAt = ulong.MaxValue;

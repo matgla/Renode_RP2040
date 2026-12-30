@@ -26,10 +26,6 @@ jobs:
             libstdc++-arm-none-eabi-newlib \
             ninja-build \
             python3-pip
-      - name: Validate PioSim
-        run: |
-          pip3 install --break-system-packages requests
-          python3 piosim/fetch_piosim.py --verify
       - name: Setup .NET
         uses: actions/setup-dotnet@v4
         with:
@@ -94,11 +90,19 @@ jobs:
     needs: [build_pico_examples]
     uses: ./.github/workflows/rp2040_renode_windows_tests.yml
 
+  run_benchmark:
+    name: Run PIO Benchmark
+    needs: [build_pico_examples]
+    permissions:
+      # The history of results is kept on the benchmark-history branch
+      contents: write
+    uses: ./.github/workflows/rp2040_renode_benchmark.yml
+
   delete_artifacts:
     name: Post removal of artifacts
     if: ${{ always() }}
     runs-on: ubuntu-latest
-    needs: [run_linux_tests, run_osx_tests, run_windows_tests]
+    needs: [run_linux_tests, run_osx_tests, run_windows_tests, run_benchmark]
     steps:
       - uses: GeekyEggo/delete-artifact@v5.1.0
         with:

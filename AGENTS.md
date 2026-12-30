@@ -21,7 +21,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | **PLL** | 🟢 Full | 🟢 Full | System and USB PLL |
 | **SysConfig** | 🔴 None | 🔴 None |  |
 | **SysInfo** | 🔴 None | 🔴 None |  |
-| **PIO** | 🟡 Partial | 🔴 None | External C++ simulator, manual sync needed |
+| **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
 | **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
@@ -43,9 +43,8 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 ## Technology Stack
 
 - **Primary Language**: C# (for Renode peripherals)
-- **PIO Simulator**: C++ (external library)
 - **Testing**: Robot Framework + Python + xUnit (C#)
-- **Build System**: .NET SDK (for C#), CMake (for PIO simulator)
+- **Build System**: .NET SDK (for C#)
 - **Visualization**: Python (websockets, aiohttp)
 
 ## Project Structure
@@ -54,15 +53,12 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 .
 ├── boards/                    # Board configuration files
 │   ├── raspberry_pico.repl   # Raspberry Pi Pico board definition
-│   ├── raspberry_pico_managed_pio.repl # Raspberry Pi Pico with the C# PIO
 │   ├── raspberry_pico2.repl  # Raspberry Pi Pico 2 (RP2350A) board definition
 │   ├── initialize_raspberry_pico.resc  # Initialization script
 │   └── initialize_custom_board.resc    # Custom board template
 ├── bootroms/                  # RP2040 bootrom binaries
 │   └── rp2040/
 ├── cores/                     # MCU core definitions
-│   ├── rp2040_base.repl      # RP2040 peripherals without the PIO
-│   ├── rp2040_managed_pio.repl # RP2040 with the C# PIO
 │   ├── rp2040.repl           # RP2040 peripheral description
 │   ├── rp2350a.repl          # RP2350A peripheral description (basic support)
 │   ├── initialize_peripherals.resc     # Peripheral loading script (DLL mode)
@@ -87,12 +83,6 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 │   ├── Peripherals.csproj    # .NET project file
 │   ├── Peripherals.Tests.csproj # Unit test project
 │   └── emulation.sln         # Visual Studio solution
-├── piosim/                    # PIO simulator (C++ shared library)
-│   ├── libpiosim.so          # Linux shared library
-│   ├── libpiosim.dll         # Windows DLL
-│   ├── libpiosim.dylib       # macOS library
-│   ├── fetch_piosim.py       # Download script for libraries
-│   └── version               # Version specifier
 ├── tests/                     # Test suite
 │   ├── testcases/            # Robot Framework integration tests
 │   │   └── i2c/              # I2C peripheral tests
@@ -131,7 +121,6 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 - **Renode Version**: 1.17.1 (highly coupled, use exactly this version)
 - **.NET SDK**: 10.0, for building C# peripherals (Renode 1.17 runs on .NET 10)
 - **Python 3**: For tests and visualization
-- **CMake + GCC**: For building PIO simulator from source (optional)
 
 ### Setup
 
@@ -214,6 +203,15 @@ python scripts/run_unit_tests.py -r
 python scripts/run_unit_tests.py -v          # Verbose output
 python scripts/run_unit_tests.py -h          # Show all options
 ```
+
+### Running the PIO Benchmark
+
+```bash
+python3 benchmarks/run_benchmarks.py                     # All scenarios, host time / virtual time
+python3 benchmarks/run_benchmarks.py bus -b /other/tree  # Compare with another built tree
+```
+
+Scenarios and models are defined in `benchmarks/run_benchmarks.py`, `benchmarks/scenario.py` runs inside Renode. Don't run anything else at the same time.
 
 See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentation on I2C unit testing.
 
@@ -303,12 +301,10 @@ Run successfully 'example' example
 
 ### PIO Simulation
 
-PIO is implemented as an **external C++ simulator** (`piosim`) due to performance issues with C# implementation. PIO is modeled as an additional CPU.
+The PIO is written in C#. `ManagedPioEngine` (`rp2040_managed_pio.cs`) simulates the state machines behind `IPioEngine`, `PioBlock` (`pio_block.cs`) does the rest: time, DMA, interrupts, the other block. `tests/unit/pio/pio_connected_traces.txt` stores pin changes of random programs, a deliberate change of the timing needs new ones.
 
-- **Synchronization**: Renode executes multiple steps at once per CPU, so manual synchronization is necessary for PIO interworking
-- **Download**: Use `piosim/fetch_piosim.py` to download pre-built libraries
-- **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
-- **Managed PIO (optional)**: `RP2040ManagedPio` is a C# model without the library, used by `cores/rp2040_managed_pio.repl` and `boards/raspberry_pico_managed_pio.repl`. `RP2040PioPins` connects it to the GPIO and clocks. Tests are in `tests/testcases/pio/managed_pio` and `tests/unit/pio`
+- **Synchronization**: PIO has no thread. A block is executed up to the current time on accesses to its registers and to the DMA, on changes of pins it reads and at the end of every quantum. Blocks that read pins of each other run in turns (`RP2040PioPins.RunInTurns`), checked against a quantum of one cycle by `tests/unit/pio/pio_connected.robot`
+- **Pin interface**: `PioBlock` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RP2040PioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
 
 ### Peripheral Implementation Pattern
 
@@ -370,10 +366,9 @@ emulation SetGlobalQuantum "0.000001"
 
 ## Common Issues
 
-1. **Segmentation faults on Windows**: Ensure `piosim.dll` is compiled in MSYS environment with matching compiler
-2. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
-3. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
-4. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
+1. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
+2. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
+3. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
 
 ## Development Workflow
 

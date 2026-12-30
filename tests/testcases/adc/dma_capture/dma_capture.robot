@@ -65,7 +65,3 @@ Captured Samples Should Form A Triangle Wave
 Run successfully 'dma_capture' example
     Execute Command    include @${CURDIR}/dma_capture.resc
     Captured Samples Should Form A Triangle Wave
-
-Run successfully 'dma_capture' example with the C# PIO
-    Execute Command    include @${CURDIR}/dma_capture_managed_pio.resc
-    Captured Samples Should Form A Triangle Wave

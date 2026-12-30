@@ -6,4 +6,6 @@ include $ORIGIN/../../../prepare.resc
 
 showAnalyzer sysbus.uart0
 
-emulation SetGlobalQuantum "0.0000005"
+# GPOUT pins are toggled by clocks of Renode. All their ticks between two synchronizations of the cores are executed at the
+# same virtual time, so LED testers see wrong periods. The fastest pin changes every 4 us and 2 us are already too much
+emulation SetGlobalQuantum "0.000001"

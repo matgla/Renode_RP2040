@@ -1,0 +1,11 @@
+$machine_name="pio_edge_timing"
+$platform_file?=$ORIGIN/../../../boards/raspberry_pico.repl
+
+path add $ORIGIN/../../..
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+include $ORIGIN/pio_edge_timing.py
+
+# Only the PIO runs, it is programmed from the monitor
+sysbus.cpu0 IsHalted true
+sysbus.cpu1 IsHalted true
+emulation SetGlobalQuantum "0.000001"

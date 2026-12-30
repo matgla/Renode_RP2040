@@ -4,7 +4,7 @@
 $machine_name="managed_pio_unit_tests"
 path add $ORIGIN/../..
 
-$platform_file=$ORIGIN/../../../boards/raspberry_pico_managed_pio.repl
+$platform_file=$ORIGIN/../../../boards/raspberry_pico.repl
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
 
 cpu0 IsHalted true

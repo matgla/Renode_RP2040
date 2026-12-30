@@ -13,7 +13,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Reset();
         }
 
-        public void Reset()
+        public override void Reset()
         {
         }
 

@@ -1,3 +1,0 @@
-$dma_capture_platform=$ORIGIN/raspberry_pico_with_resistor_dac_managed_pio.repl
-
-include $ORIGIN/dma_capture.resc
