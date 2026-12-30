@@ -23,8 +23,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public bool Roe { get; set; }
         public bool Wof { get; set; }
-        public bool Rdy { get; set; }
-        public bool Vld { get; set; }
     }
 
     public class Divider
