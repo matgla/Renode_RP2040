@@ -21,11 +21,11 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **SIO** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Shared `RpSioBase` (CPUID, GPIO, inter-core FIFOs — depth 8 on RP2040, 4 on RP2350 — spinlocks). RP2040 adds dividers and the QSPI HI GPIO bank, FIFO interrupts on both cores. RP2350 adds doorbells, per-core `PERI_NONSEC` (inert, interpolators/TMDS are not modelled) and erratum E2. No XOR/SET/CLEAR aliases; 8/16-bit writes replicate the value on all byte lanes. Not modelled: interpolators, TMDS encoder, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` on RP2350 (`GPIO_HI_IN` reads 0, HI writes are stored only) |
 | **IRQ** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Propagation from some peripherals is implemented |
 | **DMA** | $${\color{green}✓}$$ | $${\color{red}✗}$$ | DMA implemented with ringing and control blocks support |
-| **Clocks** | $${\color{yellow}✓}$$ | $${\color{green}✓}$$ | RP2040: mostly just stubs, but with tree propagation, virtual time is always correct |
+| **Clocks** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | One implementation (`RpClocksBase`) for both chips: CTRL/DIV/SELECTED registers, frequencies computed on demand, resus, FC0 frequency counter, GPOUT (shared `RpClockOutput`) and GPIN inputs (set `Gpin0Frequency`/`Gpin1Frequency` from the monitor or a `.repl`; they count only while a pin has the `CLOCK_GPINn` function). SysTick follows `clk_sys` on both chips. Not modelled: clock gating by `WAKE_EN`/`SLEEP_EN` and the SLEEP state, DORMANT wake-up, resus by TIMEOUT, FC0 timing (the measurement completes at once), duty cycle/PHASE/NUDGE, and core speed (still 125/150 MHz whatever `clk_sys` is) |
 | **GPIO** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | Pins manipulation implemented, with interrupts support. Output enable from the selected peripheral is kept separate from the `OEOVER` field of `GPIOx_CTRL`; SIO keeps the written OUT/OE values and applies them when a pin gets the SIO function. `OUTOVER`, `OEOVER` and the pad `OD` bit act on the last level written by the peripheral. PIO may need to be manually reevaluated due to CPU emulation (it's not step by step). Look for RP2040_SPI (PL022) peripheral as an example. Statuses may not be adequate to simplify simulation for now. RP2350: GPIO30-47 (RP2350B) not supported |
-| **XOSC** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
-| **ROSC** | $${\color{green}✓}$$ | $${\color{red}✗}$$ |  |
-| **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
+| **XOSC** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Register behaviour follows the datasheets (invalid codes, `BADWRITE` write-1-to-clear, `COUNT` reads 1 while running). `STABLE`/`LOCK` are set at once instead of after the startup delay. DORMANT writes only log a warning, the chip is not stopped |
+| **ROSC** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Shared `RpRoscBase`: range and divider follow the datasheets, drive strength is the popcount of the DS field, randomisation is stored only. The absolute frequency is a model (RP2040 reset 0x5fbe9b, RP2350 reset 11 MHz), not characterised in the datasheets either. DORMANT writes only log a warning |
+| **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Output is 0 when powered down or a divider is 0, BYPASS gives the XOSC frequency. RP2350 adds the `LOCK_N` sticky interrupt (IRQ 42/43) |
 | **SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Manual reevaluation may be necessary to synchronize PIO together with actions on MCU. IRQ and DMA not yet supported |
@@ -34,8 +34,8 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **SPI** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
 | **I2C** | $${\color{green}✓}$$ | $${\color{red}✗}$$ | Master mode, interrupts, DMA support |
 | **PWM** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **Timers** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Alarms implemented, but not all registers. RP2350: TIMER0 and TIMER1 |
-| **Watchdog** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | RP2040: tick generator is stubbed with just LimitTimer. RP2350: counts ticks of the TICKS block, scratch registers and reboot reason are kept over reboot |
+| **Timers** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Alarms implemented, but not all registers. The counter and alarms follow the tick source: the watchdog tick generator on RP2040 (`clk_ref` / `CYCLES` while `ENABLE` is set) and TICKS Timer0/Timer1 on RP2350, standing still at frequency 0. RP2350: TIMER0 and TIMER1 |
+| **Watchdog** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | RP2040: LimitTimer tick generator (with the RP2040-E1 doubling in the watchdog counter only). RP2350: counts ticks of the TICKS block, scratch registers and reboot reason are kept over reboot |
 | **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
 | **ADC** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Implemented, but RESD files were not verified. Resets and IRQs to be checked and to be added in all cases. |
 | **SSI** | $${\color{yellow}✓}$$ | — | Implemented, XIP support/caches are stubbed. Resets/IRQs/DMA requests to be filled. RP2350 has QMI instead |
@@ -43,7 +43,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **Resets** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2040: device resetting works, added to support watchdog fully. RP2350: RESET_DONE reports all peripherals ready |
 | **PSM** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Just a stub, doesn't reset anything, but model states |
 | **Coprocessors** | — | $${\color{yellow}✓}$$ | Not implemented by Renode, so emulated with CPU hooks (`RP2350Coprocessors`). RCP (p7) checks always pass and salt is reported as initialised, GPIO coprocessor (p0) is fully emulated, double coprocessor (p4) arithmetic is not emulated yet |
-| **TICKS** | — | $${\color{green}✓}$$ | Tick generators, COUNT is not modelled |
+| **TICKS** | — | $${\color{green}✓}$$ | Tick generators (`clk_ref` / `CYCLES` while enabled), `COUNT` counts down the remaining `clk_ref` cycles |
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only Cortex-M33 cores are simulated |
 | **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | $${\color{red}✗}$$ |  |
 
