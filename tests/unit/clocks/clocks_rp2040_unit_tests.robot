@@ -251,3 +251,313 @@ Xosc Count Write Reads Back
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x1c    100
     Register Should Be    ${XOSC_BASE}    0x1c    100
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+
+C1 Peri Auxsrc 3 Is ROSC And 4 Is XOSC
+    [Tags]    robot:skip-on-failure    C1
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x860
+    Clock Frequency Should Be    PeripheralClockFrequency    ${ROSC_HZ}
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x880
+    Clock Frequency Should Be    PeripheralClockFrequency    ${XOSC_HZ}
+
+C2 Adc Uses Its Own Source Not Rtc
+    [Tags]    robot:skip-on-failure    C2
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0x840
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
+    Clock Frequency Should Be    AdcClockFrequency    ${XOSC_HZ}
+
+C3 Enable And Kill Stop The Clock
+    [Tags]    robot:skip-on-failure    C3
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x60
+    Clock Frequency Should Be    PeripheralClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x60
+    Clock Frequency Should Be    UsbClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x60
+    Clock Frequency Should Be    AdcClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0x60
+    Clock Frequency Should Be    RtcClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x460
+    Clock Frequency Should Be    UsbClockFrequency    0
+
+C4 Peri Follows Pll Usb Change
+    [Tags]    robot:skip-on-failure    C4
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x840
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Clock Frequency Should Be    PeripheralClockFrequency    48000000
+
+C5 Reset Clears Src And Auxsrc
+    [Tags]    robot:skip-on-failure    C5
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x60
+    Reset Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0
+
+C6 Ctrl Write Selects New Auxsrc At Once
+    [Tags]    robot:skip-on-failure    C6
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
+
+C7 Resus Keeps Sys Ctrl
+    [Tags]    robot:skip-on-failure    C7
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+
+C8 Only Clear Clears Resussed
+    [Tags]    robot:skip-on-failure    C8
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xfe
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+
+C9 Frce Does Not Raise Irq Without Inte And Ints Ignores Inte
+    [Tags]    robot:skip-on-failure    C9
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Clocks IRQ Should Be    False
+    Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
+
+C10 Irq Drops When Intf Cleared
+    [Tags]    robot:skip-on-failure    C10
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTF}    1
+    Write Register    ${CLOCKS_BASE}    ${INTF}    0
+    Clocks IRQ Should Be    False
+
+C11 Fc0 Compares Khz And Reset Status Is Zero
+    [Tags]    robot:skip-on-failure    C11
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    11000
+    Write Register    ${CLOCKS_BASE}    ${FC0_MAX}    13000
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    5
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0x11
+
+C12 Wake And Sleep En Are Writable
+    [Tags]    robot:skip-on-failure    C12
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${WAKE_EN0}    0
+    Register Should Be    ${CLOCKS_BASE}    ${WAKE_EN0}    0
+    Write Register    ${CLOCKS_BASE}    ${WAKE_EN1}    0
+    Register Should Be    ${CLOCKS_BASE}    ${WAKE_EN1}    0
+    Write Register    ${CLOCKS_BASE}    ${SLEEP_EN0}    0
+    Register Should Be    ${CLOCKS_BASE}    ${SLEEP_EN0}    0
+    Write Register    ${CLOCKS_BASE}    ${SLEEP_EN1}    0
+    Register Should Be    ${CLOCKS_BASE}    ${SLEEP_EN1}    0
+
+C13 Reset Values Of Resus And Fc0
+    [Tags]    robot:skip-on-failure    C13
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xff
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_DELAY}    1
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_INTERVAL}    8
+    Register Should Be    ${CLOCKS_BASE}    ${WAKE_EN1}    0x7fff
+
+C14 Gpout Enable Zero Stops Output
+    [Tags]    robot:skip-on-failure    C14
+    Prepare Clocks
+    Enable XOSC
+    Select Pin Function    21    8
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x300
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Start Pin Change Count    21
+    Execute Command    emulation RunFor "0.01"
+    Clear Pin Change Count
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0xa0
+    Execute Command    emulation RunFor "0.01"
+    Pin Change Count Is    0
+
+C15 Gpout Fractional Divider Changes Frequency
+    [Tags]    robot:skip-on-failure    C15
+    Prepare Clocks
+    Enable XOSC
+    Select Pin Function    21    8
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Start Pin Change Count    21
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x200
+    Execute Command    emulation RunFor "0.005"
+    ${int_count}=    Execute Command    python "print(len(levels))"
+    Clear Pin Change Count
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x280
+    Execute Command    emulation RunFor "0.005"
+    ${frac_count}=    Execute Command    python "print(len(levels))"
+    Should Be True    int("${frac_count.strip()}") < int("${int_count.strip()}")
+
+C16 Gpout Does Not Drive Pin Of Other Function
+    [Tags]    robot:skip-on-failure    C16
+    Prepare Clocks
+    Enable XOSC
+    Select Pin Function    21    8
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x100
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Execute Command    emulation RunFor "0.01"
+    # pin 21 is now SIO with OE set and OUT clear: GPOUT must not move it
+    Select Pin Function    21    5
+    Execute Command    sysbus WriteDoubleWord 0xd0000010 0 sysbus.cpu0
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0x200000 sysbus.cpu0
+    Start Pin Change Count    21
+    Execute Command    emulation RunFor "0.01"
+    Pin Change Count Is    0
+    Gpio In Bits Should Be    0x200000    0
+
+C25 Pll Powered Down Or Bypassed
+    [Tags]    robot:skip-on-failure    C25
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    125000000
+    Write Register    ${PLL_BASE}    0x04    0x2d
+    Clock Frequency Should Be    SystemClockFrequency    0
+    Prepare Clocks
+    Write Register    ${PLL_BASE}    0x04    0x20
+    Register Bits Should Be    ${PLL_BASE}    0x00    0x80000000    0
+    Prepare Clocks
+    Write Register    ${PLL_BASE}    0x00    0x101
+    Write Register    ${PLL_BASE}    0x04    0x2c
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
+
+C27 Pll Prim Change Reaches Sys
+    [Tags]    robot:skip-on-failure    C27
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Clock Frequency Should Be    SystemClockFrequency    125000000
+    Write Register    ${PLL_BASE}    0x0c    0x52800
+    Clock Frequency Should Be    SystemClockFrequency    150000000
+
+C28 Xosc Stop Starts Resus
+    [Tags]    robot:skip-on-failure    C28
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x60
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
+    Disable XOSC
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+
+C29 Rosc Div Recalculates Frequency
+    [Tags]    robot:skip-on-failure    C29
+    Prepare Clocks
+    ${before}=    Clock Frequency Is    ReferenceClockFrequency
+    Write Register    ${ROSC_BASE}    0x10    0xaa8
+    ${after}=    Clock Frequency Is    ReferenceClockFrequency
+    Should Be True    int("${after}", 0) > int("${before}", 0) * 1.9 and int("${after}", 0) < int("${before}", 0) * 2.1
+
+C30 Count Resets To Zero
+    [Tags]    robot:skip-on-failure    C30
+    Prepare Clocks
+    Register Should Be    ${XOSC_BASE}    0x1c    0
+    Register Should Be    ${ROSC_BASE}    0x20    0
+
+C31 Badwrite Clears Only On Writing One
+    [Tags]    robot:skip-on-failure    C31
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x00    0x123aa0
+    Write Register    ${XOSC_BASE}    0x04    0
+    Register Bits Should Be    ${XOSC_BASE}    0x04    0x1000000    0x1000000
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x00    0x123aa0
+    Write Register    ${ROSC_BASE}    0x18    0
+    Register Bits Should Be    ${ROSC_BASE}    0x18    0x1000000    0x1000000
+
+C32 Invalid Enable Code Enables Oscillator
+    [Tags]    robot:skip-on-failure    C32
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x00    0x123aa0
+    Register Bits Should Be    ${XOSC_BASE}    0x04    0x01001000    0x01001000
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x00    0x123aa0
+    Register Bits Should Be    ${ROSC_BASE}    0x18    0x01001000    0x01001000
+
+C33 Invalid Dormant Selects Wake
+    [Tags]    robot:skip-on-failure    C33
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x08    0x1234
+    Register Should Be    ${XOSC_BASE}    0x08    0x77616b65
+
+C35 Rosc Freq Range Scales Frequency
+    [Tags]    robot:skip-on-failure    C35
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa4
+    ${low}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa5
+    ${medium}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa7
+    ${high}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa6
+    ${toohigh}=    Execute Command    sysbus.rosc Frequency
+    Should Be True    1.2 < int("${medium.strip()}", 0) / int("${low.strip()}", 0) < 1.45
+    Should Be True    1.8 < int("${high.strip()}", 0) / int("${low.strip()}", 0) < 2.2
+    Should Be True    3.6 < int("${toohigh.strip()}", 0) / int("${low.strip()}", 0) < 4.4
+
+C36 Rosc Div Outside Range Gives 31
+    [Tags]    robot:skip-on-failure    C36
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x10    0xaa0
+    ${low}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x10    0xac8
+    ${div31}=    Execute Command    sysbus.rosc Frequency
+    Should Be True    int("${div31.strip()}", 0) > int("${low.strip()}", 0)
+
+C37 Rosc Drive Strength Is Popcount
+    [Tags]    robot:skip-on-failure    C37
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x04    0x96960001
+    ${first}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x04    0x96960002
+    ${second}=    Execute Command    sysbus.rosc Frequency
+    Should Be Equal As Integers    ${first.strip()}    ${second.strip()}
+
+C38 Rosc Status Stable And Div Running Only When On
+    [Tags]    robot:skip-on-failure    C38
+    Prepare Clocks
+    Register Should Be    ${ROSC_BASE}    0x18    0x80011000
+    Write Register    ${ROSC_BASE}    0x00    0xd1efa4
+    Register Should Be    ${ROSC_BASE}    0x18    0
+
+C39 Resus Irq Reaches Both Cores
+    [Tags]    robot:skip-on-failure    C39
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTE}    1
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Nvic Pending Bit Should Be    1    ${CLOCKS_IRQ}    1
+
+C40 Adc Keeps Converting After Frequency Change
+    [Tags]    robot:skip-on-failure    C40
+    Prepare Clocks
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    Write Register    ${ADC_BASE}    0x00    0x09
+    Write Register    ${ADC_BASE}    0x08    0x01
+    Execute Command    emulation RunFor "0.05"
+    ${before}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
+    ${before_level}=    Evaluate    (int("${before.strip()}", 0) >> 16) & 0xf
+    Should Be True    ${before_level} > 0
+    # drain the FIFO, then the level must rise again after the frequency change
+    FOR    ${i}    IN RANGE    8
+        Execute Command    sysbus ReadDoubleWord 0x4004c00c
+    END
+    Write Register    ${CLOCKS_BASE}    ${ADC_DIV}    0x200
+    Execute Command    emulation RunFor "0.05"
+    ${after}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
+    ${after_level}=    Evaluate    (int("${after.strip()}", 0) >> 16) & 0xf
+    Should Be True    ${after_level} > 0

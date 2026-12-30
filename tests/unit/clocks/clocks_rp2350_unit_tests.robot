@@ -198,3 +198,89 @@ Xosc Count Write Reads Back
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x10    100
     Register Should Be    ${XOSC_BASE}    0x10    100
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+
+C17 Nvic Follows Sys
+    [Tags]    robot:skip-on-failure    C17
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
+    Nvic Frequency Should Be    0    ${XOSC_HZ}
+    Nvic Frequency Should Be    1    ${XOSC_HZ}
+
+C18 Divider Zero Depends On Width
+    [Tags]    robot:skip-on-failure    C18
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x880
+    Write Register    ${CLOCKS_BASE}    ${PERI_DIV}    0
+    Clock Frequency Should Be    PeripheralClockFrequency    3000000
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${CLOCKS_BASE}    ${REF_DIV}    0
+    Clock Frequency Should Be    ReferenceClockFrequency    46875
+
+C19 Reserved Bits Of Ctrl And Div Read Zero
+    [Tags]    robot:skip-on-failure    C19
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${PERI_DIV}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${PERI_DIV}    0x30000
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${PERI_CTRL}    0x10000ce0
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${REF_CTRL}    0
+
+C20 Sys Ctrl Resets To 0x41
+    [Tags]    robot:skip-on-failure    C20
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41
+
+C21 Kill Stops The Clock
+    [Tags]    robot:skip-on-failure    C21
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0xc80
+    Clock Frequency Should Be    PeripheralClockFrequency    0
+
+C22 Fc0 Compares Min And Max And Keeps Fraction
+    [Tags]    robot:skip-on-failure    C22
+    Prepare Clocks
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    1
+    Write Register    ${CLOCKS_BASE}    ${FC0_MAX}    2
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    5
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0x01010010
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
+    Write Register    ${CLOCKS_BASE}    ${REF_DIV}    0x70000
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    8
+    Register Bits Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    0x1f    9
+
+C23 Resus By Frce
+    [Tags]    robot:skip-on-failure    C23
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTE}    1
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+    Clocks IRQ Should Be    True
+
+C24 Intf Raises Irq Without Inte
+    [Tags]    robot:skip-on-failure    C24
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTF}    1
+    Register Should Be    ${CLOCKS_BASE}    ${INTS}    1
+    Clocks IRQ Should Be    True
+
+C34 Xosc Freq Range Is Stored
+    [Tags]    robot:skip-on-failure    C34
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x00    0xfabaa1
+    Register Should Be    ${XOSC_BASE}    0x00    0xfabaa1
+    Register Bits Should Be    ${XOSC_BASE}    0x04    0x3    1
+
+C39 Clocks Irq Reaches Both Cores
+    [Tags]    robot:skip-on-failure    C39
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${INTE}    1
+    Write Register    ${CLOCKS_BASE}    ${INTF}    1
+    Nvic Pending Bit Should Be    1    ${CLOCKS_IRQ}    1
