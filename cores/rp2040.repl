@@ -137,8 +137,8 @@ sio: Miscellaneous.RP2040SIO @ sysbus 0xd0000000 {
     address: 0xd0000000
 }
 sio:
-    Core0IRQ -> nvic0@15
-    Core1IRQ -> nvic1@16
+    Core0IRQ -> nvic0@15 | nvic1@15
+    Core1IRQ -> nvic0@16 | nvic1@16
 
 spi0: SPI.PL022 @ sysbus 0x4003c000 {
     gpio: gpio;

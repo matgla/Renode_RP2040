@@ -217,7 +217,7 @@ B17 GPIO_HI_OE Width Is Six Bits
     Hi Oe Width
 
 B18 FIFO IRQ Reaches Both Cores
-    [Tags]    B18    robot:skip-on-failure
+    [Tags]    B18
     Prepare SIO
     Fifo Irq Reaches Both Cores
 
