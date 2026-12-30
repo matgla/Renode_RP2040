@@ -17,6 +17,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [adc/onboard_temperature](https://github.com/raspberrypi/pico-examples/tree/master/adc/onboard_temperature) | ✅ | — |  |
 | [adc/read_vsys](https://github.com/raspberrypi/pico-examples/tree/master/adc/read_vsys) | ✅ | — |  |
 | [blink](https://github.com/raspberrypi/pico-examples/tree/master/blink) | ✅ | ✅ |  |
+| [blink_simple](https://github.com/raspberrypi/pico-examples/tree/master/blink_simple) | ✅ | — |  |
 | [clocks/detached_clk_peri](https://github.com/raspberrypi/pico-examples/tree/master/clocks/detached_clk_peri) | ✅ | — |  |
 | [clocks/hello_48MHz](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_48MHz) | ✅ | ✅ |  |
 | [clocks/hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | ✅ | — |  |
@@ -67,7 +68,6 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 
 | Test | RP2040 | RP2350 |
 | :--- | :---: | :---: |
-| [blink_simple](../tests/testcases/blink_simple) | ✅ | — |
 | [button](../tests/testcases/button) | ✅ | — |
 | [dma/dreq_with_ring](../tests/testcases/dma/dreq_with_ring) | ✅ | — |
 | [dma/ring_tests](../tests/testcases/dma/ring_tests) | ✅ | — |
