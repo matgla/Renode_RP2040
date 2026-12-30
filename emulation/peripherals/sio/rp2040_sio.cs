@@ -46,41 +46,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO Core1IRQ => fifoIrq[1];
 
         // HI GPIO bank: the 6 QSPI pins, 6 bits wide
-        protected override uint ReadGpioHiOut()
-        {
-            return gpioQspi.GetGpioStateBitmap();
-        }
-
         protected override uint ReadGpioHiIn()
         {
             return gpioQspi.GetGpioStateBitmap();
         }
 
-        protected override uint ReadGpioHiOe()
+        protected override void DriveGpioHiOut(uint setMask, uint clearMask)
         {
-            return gpioQspi.GetOutputEnableBitmap();
+            gpioQspi.SetGpioBitset(setMask, RpGpioFunction.SIO);
+            gpioQspi.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
         }
 
-        protected override void WriteGpioHiOut(GpioOperation operation, uint value)
+        protected override void DriveGpioHiOe(uint setMask, uint clearMask)
         {
-            switch (operation)
-            {
-                case GpioOperation.Put: gpioQspi.SetGpioBitmap(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Xor: gpioQspi.XorGpioBitset(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Set: gpioQspi.SetGpioBitset(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Clear: gpioQspi.ClearGpioBitset(value, RpGpioFunction.SIO); break;
-            }
-        }
-
-        protected override void WriteGpioHiOe(GpioOperation operation, uint value)
-        {
-            switch (operation)
-            {
-                case GpioOperation.Put: gpioQspi.SetOutputEnableBitmap(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Xor: gpioQspi.XorOutputEnableBitset(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Set: gpioQspi.SetOutputEnableBitset(value, RpGpioFunction.SIO); break;
-                case GpioOperation.Clear: gpioQspi.ClearOutputEnableBitset(value, RpGpioFunction.SIO); break;
-            }
+            gpioQspi.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
+            gpioQspi.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
         }
 
         private void DefineDividerRegisters()

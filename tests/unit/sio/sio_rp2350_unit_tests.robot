@@ -202,12 +202,12 @@ B7 WOF Survives Successful Write
     Wof Survives Successful Write
 
 B13 GPIO_OUT Reads Back Written Value And XOR Uses It
-    [Tags]    B13    robot:skip-on-failure
+    [Tags]    B13
     Prepare SIO
     Gpio Out Reads Back Written Value And Xor Uses It
 
 B14 GPIO_OE Reads Back Without SIO Function
-    [Tags]    B14    robot:skip-on-failure
+    [Tags]    B14
     Prepare SIO
     Oe Reads Back Without Sio Function
 
@@ -217,7 +217,7 @@ B14 GPIO_OE_SET Does Not Change OEOVER
     Oe Set Does Not Change Oeover
 
 B14 Rewriting GPIOx_CTRL Keeps GPIO_OE
-    [Tags]    B14    robot:skip-on-failure
+    [Tags]    B14
     Prepare SIO
     Rewriting Ctrl Keeps Oe
 
@@ -272,7 +272,7 @@ B23 Alias Range Is Not Mapped
     Alias Range Not Mapped
 
 B24 Byte Write Replicates To All Lanes
-    [Tags]    B24    robot:skip-on-failure
+    [Tags]    B24
     Prepare SIO
     Byte Write Replicates To All Lanes
 

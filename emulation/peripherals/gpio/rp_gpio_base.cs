@@ -456,22 +456,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void SetGpioBitmap(ulong bitmap, RpGpioFunction peri)
-        {
-            lock (State)
-            {
-                ulong changed = bitmap ^ stateBitmap;
-                while (changed != 0)
-                {
-                    int i = TrailingZeroCount(changed);
-                    if (i >= NumberOfPins) break;
-                    WritePin(i, (bitmap & (1UL << i)) != 0, peri);
-                    changed &= changed - 1;
-                }
-                OperationDone.Toggle();
-            }
-        }
-
         public void SetGpioBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
             lock (State)
@@ -523,21 +507,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void XorGpioBitset(ulong bitset, RpGpioFunction peri)
-        {
-            lock (State)
-            {
-                ulong masked = bitset;
-                while (masked != 0)
-                {
-                    int i = TrailingZeroCount(masked);
-                    if (i >= NumberOfPins) break;
-                    WritePin(i, !State[i], peri);
-                    masked &= masked - 1;
-                }
-            }
-        }
-
         public void ClearOutputEnableBitset(ulong bitset, RpGpioFunction peri)
         {
             lock (outputEnableOverride)
@@ -567,41 +536,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void XorOutputEnableBitset(ulong bitset, RpGpioFunction peri)
-        {
-            lock (outputEnableOverride)
-            {
-                for (int i = 0; i < NumberOfPins; ++i)
-                {
-                    bool state;
-
-                    bool enable = (bitset & (1UL << i)) != 0;
-                    if (outputEnableOverride[i] == OutputEnableOverride.Peripheral || outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                    {
-                        if (GetFunction(i) != peri)
-                        {
-                            continue;
-                        }
-
-                        if (outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                        {
-                            enable = !enable;
-                        }
-                    }
-
-                    if (enable)
-                    {
-                        state = IsPinOutput(i) ^ true;
-                    }
-                    else
-                    {
-                        state = IsPinOutput(i) ^ false;
-                    }
-                    outputEnableOverride[i] = state ? OutputEnableOverride.Enable : OutputEnableOverride.Disable;
-                }
-            }
-        }
-
         public uint GetOutputEnableBitmap()
         {
             lock (outputEnableOverride)
@@ -612,38 +546,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     output |= Convert.ToUInt32(outputEnableOverride[i] == OutputEnableOverride.Enable) << i;
                 }
                 return output;
-            }
-        }
-
-        public void SetOutputEnableBitmap(ulong bitmap, RpGpioFunction peri)
-        {
-            lock (outputEnableOverride)
-            {
-                for (int i = 0; i < NumberOfPins; ++i)
-                {
-                    bool enable = (bitmap & (1UL << i)) != 0;
-                    if (outputEnableOverride[i] == OutputEnableOverride.Peripheral || outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                    {
-                        if (GetFunction(i) != peri)
-                        {
-                            continue;
-                        }
-
-                        if (outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                        {
-                            enable = !enable;
-                        }
-                    }
-
-                    if (enable)
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Enable;
-                    }
-                    else
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Disable;
-                    }
-                }
             }
         }
 

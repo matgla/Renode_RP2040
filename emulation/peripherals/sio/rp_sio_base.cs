@@ -30,6 +30,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             fifoStatus = new[] { new FifoStatus(), new FifoStatus() };
             spinlocks = new bool[NumberOfSpinlocks];
             fifoIrq = new[] { new GPIO(), new GPIO() };
+            gpioOut = new uint[2];
+            gpioOe = new uint[2];
             for (var i = 0; i < validBitsByRegister.Length; ++i)
             {
                 validBitsByRegister[i] = 0xffffffff;
@@ -41,6 +43,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.Reset();
             lock (sync)
             {
+                gpioOut[0] = 0;
+                gpioOut[1] = 0;
+                gpioOe[0] = 0;
+                gpioOe[1] = 0;
                 for (var i = 0; i < NumberOfCores; ++i)
                 {
                     fifo[i].Clear();
@@ -126,22 +132,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        // GPIO access shared by SIO registers and GPIO coprocessor
+        // GPIO access shared by SIO registers and GPIO coprocessor.
+        // OUT and OE read back the last written value, not the pin state (B13, B14);
+        // only IN reflects the pins.
         public uint ReadGpio(GpioRegister register)
         {
             switch (register)
             {
                 case GpioRegister.OutLo:
+                    return gpioOut[0];
+                case GpioRegister.OeLo:
+                    return gpioOe[0];
+                case GpioRegister.OutHi:
+                    return gpioOut[1];
+                case GpioRegister.OeHi:
+                    return gpioOe[1];
                 case GpioRegister.InLo:
                     return gpio.GetGpioStateBitmap();
-                case GpioRegister.OeLo:
-                    return gpio.GetOutputEnableBitmap();
-                case GpioRegister.OutHi:
-                    return ReadGpioHiOut();
                 case GpioRegister.InHi:
                     return ReadGpioHiIn();
-                case GpioRegister.OeHi:
-                    return ReadGpioHiOe();
                 default:
                     return 0;
             }
@@ -150,32 +159,39 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void WriteGpio(GpioRegister register, GpioOperation operation, uint value)
         {
             value &= validBitsByRegister[(int)register];
-            switch (register)
+            var isHi = register == GpioRegister.OutHi || register == GpioRegister.OeHi;
+            var isOe = register == GpioRegister.OeLo || register == GpioRegister.OeHi;
+            var bank = isHi ? 1 : 0;
+            var values = isOe ? gpioOe : gpioOut;
+            var old = values[bank];
+            var newValue = Apply(old, operation, value);
+            values[bank] = newValue;
+
+            // Put rewrites the whole register, but pins that already have the level are left alone
+            var touched = operation == GpioOperation.Put ? validBitsByRegister[(int)register] & (newValue ^ old) : value;
+            var setMask = newValue & touched;
+            var clearMask = ~newValue & touched;
+
+            if (!isHi)
             {
-                case GpioRegister.OutLo:
-                    switch (operation)
-                    {
-                        case GpioOperation.Put: gpio.SetGpioBitmap(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Xor: gpio.XorGpioBitset(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Set: gpio.SetGpioBitset(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Clear: gpio.ClearGpioBitset(value, RpGpioFunction.SIO); break;
-                    }
-                    break;
-                case GpioRegister.OeLo:
-                    switch (operation)
-                    {
-                        case GpioOperation.Put: gpio.SetOutputEnableBitmap(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Xor: gpio.XorOutputEnableBitset(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Set: gpio.SetOutputEnableBitset(value, RpGpioFunction.SIO); break;
-                        case GpioOperation.Clear: gpio.ClearOutputEnableBitset(value, RpGpioFunction.SIO); break;
-                    }
-                    break;
-                case GpioRegister.OutHi:
-                    WriteGpioHiOut(operation, value);
-                    break;
-                case GpioRegister.OeHi:
-                    WriteGpioHiOe(operation, value);
-                    break;
+                if (isOe)
+                {
+                    gpio.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
+                    gpio.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
+                }
+                else
+                {
+                    gpio.SetGpioBitset(setMask, RpGpioFunction.SIO);
+                    gpio.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
+                }
+            }
+            else if (isOe)
+            {
+                DriveGpioHiOe(setMask, clearMask);
+            }
+            else
+            {
+                DriveGpioHiOut(setMask, clearMask);
             }
         }
 
@@ -191,11 +207,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // HI GPIO bank: RP2350 keeps values without pins, RP2040 drives the QSPI bank.
-        protected abstract uint ReadGpioHiOut();
         protected abstract uint ReadGpioHiIn();
-        protected abstract uint ReadGpioHiOe();
-        protected abstract void WriteGpioHiOut(GpioOperation operation, uint value);
-        protected abstract void WriteGpioHiOe(GpioOperation operation, uint value);
+        protected abstract void DriveGpioHiOut(uint setMask, uint clearMask);
+        protected abstract void DriveGpioHiOe(uint setMask, uint clearMask);
 
         private void DefineFifoRegisters()
         {
@@ -341,6 +355,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected readonly FifoStatus[] fifoStatus;
         protected readonly bool[] spinlocks;
         protected readonly GPIO[] fifoIrq;
+        // Written OUT and OE values, index 0 = LO bank, 1 = HI bank
+        protected readonly uint[] gpioOut;
+        protected readonly uint[] gpioOe;
         private readonly uint[] validBitsByRegister = new uint[(int)GpioRegister.InHi + 1];
         protected readonly object sync = new object();
 

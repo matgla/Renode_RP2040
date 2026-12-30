@@ -42,8 +42,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public override void Reset()
         {
-            gpioHiOut = 0;
-            gpioHiOe = 0;
             lock (sync)
             {
                 for (var i = 0; i < NumberOfCores; ++i)
@@ -71,11 +69,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public GPIO Core0DoorbellIRQ => DoorbellIRQ[0];
         public GPIO Core1DoorbellIRQ => DoorbellIRQ[1];
 
-        protected override uint ReadGpioHiOut()
-        {
-            return gpioHiOut;
-        }
-
         protected override uint ReadGpioHiIn()
         {
             // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI), so it reads 0
@@ -83,20 +76,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return 0;
         }
 
-        protected override uint ReadGpioHiOe()
+        // GPIO32-47, USB and QSPI pins: values are kept in the base but drive no pin
+        protected override void DriveGpioHiOut(uint setMask, uint clearMask)
         {
-            return gpioHiOe;
         }
 
-        protected override void WriteGpioHiOut(GpioOperation operation, uint value)
+        protected override void DriveGpioHiOe(uint setMask, uint clearMask)
         {
-            // GPIO32-47, USB and QSPI pins, values are kept but don't drive any pin
-            gpioHiOut = Apply(gpioHiOut, operation, value);
-        }
-
-        protected override void WriteGpioHiOe(GpioOperation operation, uint value)
-        {
-            gpioHiOe = Apply(gpioHiOe, operation, value);
         }
 
         private void DefineDoorbellRegisters()
@@ -138,8 +124,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] doorbells;
         private readonly uint[] periNonsec;
         private readonly GPIO[] DoorbellIRQ;
-        private uint gpioHiOut;
-        private uint gpioHiOe;
 
         private enum Registers
         {
