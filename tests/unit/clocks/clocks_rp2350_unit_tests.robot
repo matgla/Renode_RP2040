@@ -379,6 +379,37 @@ Pll Interrupt Follows Inte Intf And Ints
     Register Should Be    ${PLL_BASE}    0x1c    1
     Nvic Pending Bit Should Be    1    42    1
 
+C47 Pll Lock N Ignores State Between Fields
+    [Tags]    C47
+    # PD falls and VCOPD rises in one write: the PLL is never locked
+    Prepare Clocks
+    Write Register    ${PLL_BASE}    0x04    0x01
+    Write Register    ${PLL_BASE}    0x14    1
+    Write Register    ${PLL_BASE}    0x04    0x20
+    Register Bits Should Be    ${PLL_BASE}    0x00    0xc0000000    0
+    Register Should Be    ${PLL_BASE}    0x1c    0
+
+C48 Pll Aliases Keep Lock N
+    [Tags]    C48
+    Prepare Clocks
+    FOR    ${alias}    IN    0x1000    0x2000    0x3000
+        ${intr_alias}=    Evaluate    hex(${alias} + 0x10)
+        ${cs_alias}=    Evaluate    hex(${alias})
+        Write Register    ${PLL_BASE}    0x04    0
+        Write Register    ${PLL_BASE}    0x04    0x01
+        Register Should Be    ${PLL_BASE}    0x10    1
+        # another bit of CS is written: LOCK_N stays
+        Write Register    ${PLL_BASE}    ${cs_alias}    0x100
+        Register Should Be    ${PLL_BASE}    0x10    1
+        # the bit itself is written: it is cleared
+        Write Register    ${PLL_BASE}    ${intr_alias}    1
+        Register Should Be    ${PLL_BASE}    0x10    0
+        Write Register    ${PLL_BASE}    0x04    0
+        Write Register    ${PLL_BASE}    0x04    0x01
+        Write Register    ${PLL_BASE}    ${cs_alias}    0x40000000
+        Register Should Be    ${PLL_BASE}    0x10    0
+    END
+
 Pll Usb Interrupt Reaches Both Cores
     Prepare Clocks
     Set Pll 48MHz    ${PLLUSB_BASE}

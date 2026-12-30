@@ -48,6 +48,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateUsers();
         }
 
+        [ConnectionRegion("XOR")]
+        public override void WriteDoubleWordXor(long offset, uint value)
+        {
+            WriteAlias(offset, value, current => current ^ value);
+        }
+
+        [ConnectionRegion("SET")]
+        public override void WriteDoubleWordSet(long offset, uint value)
+        {
+            WriteAlias(offset, value, current => current | value);
+        }
+
+        [ConnectionRegion("CLEAR")]
+        public override void WriteDoubleWordClear(long offset, uint value)
+        {
+            WriteAlias(offset, value, current => current & ~value);
+        }
+
         public GPIO IRQ { get; }
 
         public void RegisterClient(Action callback)
@@ -73,6 +91,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return 0;
             }
             return (ulong)Math.Round((double)frequency * fbdiv_int / ((double)refdiv * postdiv1 * postdiv2));
+        }
+
+        // The aliases are a read and a write, and LOCK_N is write-one-to-clear:
+        // without this a pending LOCK_N would be written back and cleared. It is
+        // cleared only when the write names its bit.
+        private void WriteAlias(long offset, uint value, Func<uint, uint> modify)
+        {
+            var writeToClear = 0u;
+            if (hasLockInterrupt && offset == (long)Registers.CS)
+            {
+                writeToClear = 1u << 30;
+            }
+            else if (hasLockInterrupt && offset == (long)Registers.INTR)
+            {
+                writeToClear = 1u;
+            }
+            var current = RegistersCollection.Read(offset);
+            RegistersCollection.Write(offset, (modify(current) & ~writeToClear) | (value & writeToClear));
         }
 
         private bool IsLocked => !pd && !vcopd;
@@ -112,6 +148,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Called once per register write, when all its fields are stored: a
+        // state between two fields must not reach the latches of LOCK_N and resus.
+        private void OnConfigurationWrite()
+        {
+            CheckLockFall();
+            UpdateUsers();
+        }
+
         private void UpdateUsers()
         {
             foreach (var a in users)
@@ -124,19 +168,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var cs = Registers.CS.Define(this)
                 .WithValueField(0, 6, valueProviderCallback: _ => refdiv,
-                    writeCallback: (_, value) =>
-                    {
-                        refdiv = (byte)value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => refdiv = (byte)value,
                     name: "PLL_CS_REFDIV")
                 .WithReservedBits(6, 2)
                 .WithFlag(8, valueProviderCallback: _ => bypass,
-                    writeCallback: (_, value) =>
-                    {
-                        bypass = value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => bypass = value,
                     name: "PLL_CS_BYPASS")
                 .WithReservedBits(9, hasLockInterrupt ? 21 : 22);
             if (hasLockInterrupt)
@@ -153,71 +189,45 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     name: "PLL_CS_LOCK_N");
             }
             cs.WithFlag(31, FieldMode.Read, valueProviderCallback: _ => IsLocked,
-                name: "PLL_CS_LOCK");
+                name: "PLL_CS_LOCK")
+                .WithWriteCallback((_, __) => OnConfigurationWrite());
 
             Registers.PWR.Define(this)
                 .WithFlag(0, valueProviderCallback: _ => pd,
-                    writeCallback: (_, value) =>
-                    {
-                        pd = value;
-                        CheckLockFall();
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => pd = value,
                     name: "PLL_PWR_PD")
                 .WithReservedBits(1, 1)
                 .WithFlag(2, valueProviderCallback: _ => dsmpd,
-                    writeCallback: (_, value) =>
-                    {
-                        dsmpd = value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => dsmpd = value,
                     name: "PLL_PWR_DSMPD")
                 .WithFlag(3, valueProviderCallback: _ => postdivpd,
-                    writeCallback: (_, value) =>
-                    {
-                        postdivpd = value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => postdivpd = value,
                     name: "PLL_PWR_POSTDIVPD")
                 .WithReservedBits(4, 1)
                 .WithFlag(5, valueProviderCallback: _ => vcopd,
-                    writeCallback: (_, value) =>
-                    {
-                        vcopd = value;
-                        CheckLockFall();
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => vcopd = value,
                     name: "PLL_PWR_VCOPD")
-                .WithReservedBits(6, 26);
+                .WithReservedBits(6, 26)
+                .WithWriteCallback((_, __) => OnConfigurationWrite());
 
             Registers.FBDIV_INT.Define(this)
                 .WithValueField(0, 12, valueProviderCallback: _ => fbdiv_int,
-                    writeCallback: (_, value) =>
-                    {
-                        fbdiv_int = (ushort)value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => fbdiv_int = (ushort)value,
                     name: "PLL_FBDIV_INT")
-                .WithReservedBits(12, 20);
+                .WithReservedBits(12, 20)
+                .WithWriteCallback((_, __) => OnConfigurationWrite());
 
             Registers.PRIM.Define(this)
                 .WithReservedBits(0, 12)
                 .WithValueField(12, 3, valueProviderCallback: _ => postdiv2,
-                    writeCallback: (_, value) =>
-                    {
-                        postdiv2 = (byte)value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => postdiv2 = (byte)value,
                     name: "PLL_PRIM_POSTDIV2")
                 .WithReservedBits(15, 1)
                 .WithValueField(16, 3, valueProviderCallback: _ => postdiv1,
-                    writeCallback: (_, value) =>
-                    {
-                        postdiv1 = (byte)value;
-                        UpdateUsers();
-                    },
+                    writeCallback: (_, value) => postdiv1 = (byte)value,
                     name: "PLL_PRIM_POSTDIV1")
-                .WithReservedBits(19, 13);
+                .WithReservedBits(19, 13)
+                .WithWriteCallback((_, __) => OnConfigurationWrite());
 
             if (hasLockInterrupt)
             {

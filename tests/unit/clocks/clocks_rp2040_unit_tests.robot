@@ -543,6 +543,17 @@ C27 Pll Reset Restores Defaults
     Register Should Be    ${PLL_BASE}    0x0c    0x77000
     Clock Frequency Should Be    SystemClockFrequency    0
 
+C47 Pll Change In One Write Does Not Start Resus
+    [Tags]    C47
+    # REFDIV = 0 and BYPASS = 1 in one write: the PLL runs before and after it
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
+    Write Register    ${PLL_BASE}    0x00    0x100
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
+    Clock Frequency Should Be    SystemClockFrequency    ${XOSC_HZ}
+
 C28 Disabled Xosc Gives No Clock
     [Tags]    C28
     Prepare Clocks
