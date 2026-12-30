@@ -66,12 +66,12 @@ index 0000000..34a68ce
 +    channel_config_set_dreq(&c, uart_get_dreq(uart_default, true));
 +    channel_config_set_ring(&c, true, 3);
 +
-+    uint8_t from[100];
++    uint8_t from[100] __attribute__((aligned(8)));
 +    for (int i = 0; i < sizeof(from); ++i)
 +    {
 +        from[i] = i;
 +    }
-+    uint8_t to[16];
++    uint8_t to[16] __attribute__((aligned(8)));
 +    memset(to, 0, 16);
 +    dma_channel_configure(
 +        chan,

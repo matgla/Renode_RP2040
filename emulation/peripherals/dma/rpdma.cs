@@ -205,17 +205,28 @@ namespace Antmicro.Renode.Peripherals.DMA
         .WithValueField(0, 16, valueProviderCallback: (_) => 0,
           writeCallback: (_, value) =>
           {
-            for (int i = 0; i < 16; ++i)
+            for (int i = 0; i < channels.Length; ++i)
             {
-              if ((value & (1u << i)) == 1)
+              if ((value & (1u << i)) != 0)
               {
-                if (channels[i].Enabled)
-                {
-                  channels[i].TriggerTransfer();
-                }
+                channels[i].TriggerTransfer();
               }
             }
           }, name: "MULTI_CHAN_TRIGGER")
+        .WithReservedBits(16, 16);
+
+      Registers.CHAN_ABORT.Define(this)
+        .WithValueField(0, 16, valueProviderCallback: (_) => 0,
+          writeCallback: (_, value) =>
+          {
+            for (int i = 0; i < channels.Length; ++i)
+            {
+              if ((value & (1u << i)) != 0)
+              {
+                channels[i].Abort();
+              }
+            }
+          }, name: "CHAN_ABORT")
         .WithReservedBits(16, 16);
 
       Registers.INTR.Define(this)
@@ -396,6 +407,11 @@ namespace Antmicro.Renode.Peripherals.DMA
           this.Log(LogLevel.Debug, "Transfer rejected, channel: {0} not enabled!", channelNumber);
           return;
         }
+        if (!parent.channelFinished[channelNumber])
+        {
+          this.Log(LogLevel.Debug, "Transfer rejected, channel: {0} is already running!", channelNumber);
+          return;
+        }
         if (transferRequestSignal != 0x3f)
         {
           this.Log(LogLevel.Debug, "Transfer waiting for trigger {0} on channel {1}", transferRequestSignal, channelNumber);
@@ -410,6 +426,25 @@ namespace Antmicro.Renode.Peripherals.DMA
         ProcessTransfer(false);
       }
 
+      public void Abort()
+      {
+        if (parent.channelFinished[channelNumber])
+        {
+          return;
+        }
+        parent.channelFinished[channelNumber] = true;
+        // RP2040 treats an abort as a completion: a channel waiting for DREQ raises
+        // the interrupt and starts the chained channel
+        if (!irqQuiet.Value)
+        {
+          InterruptRaised = true;
+        }
+        if (chainTo != channelNumber)
+        {
+          parent.machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => this.parent.Trigger(chainTo));
+        }
+      }
+
       public void PacedTransfer(int dreq)
       {
         if (!Enabled)
@@ -417,7 +452,8 @@ namespace Antmicro.Renode.Peripherals.DMA
           this.Log(LogLevel.Debug, "Transfer rejected, channel: {0} not enabled!", channelNumber);
           return;
         }
-        if (dreq != transferRequestSignal || transferCounter >= transferCount)
+        // DREQ only paces a running channel, it doesn't start one
+        if (dreq != transferRequestSignal || transferCounter >= transferCount || parent.channelFinished[channelNumber])
         {
           return;
         }
@@ -430,6 +466,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         {
           RPXXXXDmaRequest request = CreateRequest(paced);
           parent.channelFinished[channelNumber] = false;
+          ResponseWithCrc response;
           if (sniffEnable.Value)
           {
             ChecksumRequest.Type checksumType = ChecksumRequest.Type.Crc32;
@@ -466,21 +503,19 @@ namespace Antmicro.Renode.Peripherals.DMA
               type = checksumType,
               init = this.parent.sniffData,
             };
-            var response = parent.engine.IssueCopy(request, null, req);
+            response = parent.engine.IssueCopy(request, null, req);
             this.parent.sniffData = response.crc;
           }
           else
           {
-            var response = parent.engine.IssueCopy(request);
-            if (!paced)
-            {
-              readAddress = (uint)response.response.ReadAddress.Value;
-              writeAddress = (uint)response.response.WriteAddress.Value;
-            }
+            response = parent.engine.IssueCopy(request);
           }
 
           if (paced)
           {
+            uint size = 1u << (int)dataSize.Value;
+            readAddress = NextAddress(readAddress, size, incrementRead.Value, !ringSelect.Value);
+            writeAddress = NextAddress(writeAddress, size, incrementWrite.Value, ringSelect.Value);
             transferCounter++;
             if (transferCounter == transferCount)
             {
@@ -489,6 +524,8 @@ namespace Antmicro.Renode.Peripherals.DMA
           }
           else
           {
+            readAddress = (uint)response.response.ReadAddress.Value;
+            writeAddress = (uint)response.response.WriteAddress.Value;
             parent.channelFinished[channelNumber] = true;
           }
           if (!irqQuiet.Value)
@@ -504,6 +541,21 @@ namespace Antmicro.Renode.Peripherals.DMA
           }
         }
       }
+
+      private uint NextAddress(uint address, uint size, bool increment, bool ringApplies)
+      {
+        if (!increment)
+        {
+          return address;
+        }
+        if (ringSize == 0 || !ringApplies)
+        {
+          return address + size;
+        }
+        uint mask = (1u << ringSize) - 1;
+        return (address & ~mask) | ((address + size) & mask);
+      }
+
       private RPXXXXDmaRequest CreateRequest(bool paced = false)
       {
         TransferType transferType = TransferType.Byte;
@@ -528,7 +580,7 @@ namespace Antmicro.Renode.Peripherals.DMA
           transferCounter = 0;
         }
         var request = new Request(readAddress, writeAddress, size, transferType, transferType, incrementRead.Value, incrementWrite.Value);
-        return new RPXXXXDmaRequest(request, ringSize == 0 ? 0 : 1 << ringSize, ringSelect.Value, transferCounter);
+        return new RPXXXXDmaRequest(request, ringSize == 0 ? 0 : 1 << ringSize, ringSelect.Value, 0);
       }
 
       private void DefineRegisters()
