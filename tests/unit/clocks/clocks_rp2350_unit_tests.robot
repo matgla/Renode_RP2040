@@ -11,6 +11,7 @@ ${XOSC_BASE}         0x40048000
 ${PLL_BASE}          0x40050000
 ${PLLUSB_BASE}       0x40058000
 ${WATCHDOG_BASE}     0x400d8000
+${ROSC_BASE}         0x400e8000
 ${GPIO_BASE}         0x40028000
 ${CLOCKS_IRQ}        30
 ${XOSC_HZ}           12000000
@@ -493,18 +494,45 @@ Pll Usb Interrupt Reaches Both Cores
     Nvic Pending Bit Should Be    1    43    1
 
 C30 Xosc Count Resets To Zero
-    [Tags]    robot:skip-on-failure    C30
+    [Tags]    C30
     Prepare Clocks
     Register Should Be    ${XOSC_BASE}    0x10    0
 
 C30 Xosc Count Reads One While Running
-    [Tags]    robot:skip-on-failure    C30
+    [Tags]    C30
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x10    100
     Register Should Be    ${XOSC_BASE}    0x10    1
 
+Rosc Reset Values And Fields
+    Prepare Clocks
+    Register Should Be    ${ROSC_BASE}    0x00    0xfabaa0
+    Register Should Be    ${ROSC_BASE}    0x04    0x88
+    Register Should Be    ${ROSC_BASE}    0x08    0
+    Register Should Be    ${ROSC_BASE}    0x0c    0x3f04b16d
+    Register Should Be    ${ROSC_BASE}    0x10    0x77616b65
+    Register Should Be    ${ROSC_BASE}    0x14    0xaa08
+    Register Should Be    ${ROSC_BASE}    0x18    8
+    Register Should Be    ${ROSC_BASE}    0x1c    0x80011000
+    Register Should Be    ${ROSC_BASE}    0x24    0
+    Clock Frequency Should Be    ReferenceClockFrequency    ${ROSC_HZ}
+
+Rosc Freq Range Scales Frequency
+    Prepare Clocks
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa4
+    ${low}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa5
+    ${medium}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa7
+    ${high}=    Execute Command    sysbus.rosc Frequency
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa6
+    ${toohigh}=    Execute Command    sysbus.rosc Frequency
+    Should Be True    1.2 < int("${medium.strip()}", 0) / int("${low.strip()}", 0) < 1.45
+    Should Be True    1.8 < int("${high.strip()}", 0) / int("${low.strip()}", 0) < 2.2
+    Should Be True    3.6 < int("${toohigh.strip()}", 0) / int("${low.strip()}", 0) < 4.4
+
 C34 Xosc Freq Range Is Stored
-    [Tags]    robot:skip-on-failure    C34
+    [Tags]    C34
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x00    0xfabaa1
     Register Should Be    ${XOSC_BASE}    0x00    0xfabaa1

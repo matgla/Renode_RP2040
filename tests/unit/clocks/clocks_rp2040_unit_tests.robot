@@ -620,39 +620,39 @@ C28 Disabled Xosc Gives No Clock
     Clock Frequency Should Be    SystemClockFrequency    0
 
 C30 Count Resets To Zero
-    [Tags]    robot:skip-on-failure    C30
+    [Tags]    C30
     Prepare Clocks
     Register Should Be    ${XOSC_BASE}    0x1c    0
     Register Should Be    ${ROSC_BASE}    0x20    0
 
 C30 Xosc Count Reads One While Running
-    [Tags]    robot:skip-on-failure    C30
+    [Tags]    C30
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x1c    100
     Register Should Be    ${XOSC_BASE}    0x1c    1
 
 C31 Xosc Badwrite Clears Only On Writing One
-    [Tags]    robot:skip-on-failure    C31
+    [Tags]    C31
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x00    0x123aa0
     Write Register    ${XOSC_BASE}    0x04    0
     Register Bits Should Be    ${XOSC_BASE}    0x04    0x1000000    0x1000000
 
 C31 Rosc Badwrite Clears Only On Writing One
-    [Tags]    robot:skip-on-failure    C31
+    [Tags]    C31
     Prepare Clocks
     Write Register    ${ROSC_BASE}    0x00    0x123aa0
     Write Register    ${ROSC_BASE}    0x18    0
     Register Bits Should Be    ${ROSC_BASE}    0x18    0x1000000    0x1000000
 
 C32 Invalid Enable Code Enables Xosc
-    [Tags]    robot:skip-on-failure    C32
+    [Tags]    C32
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x00    0x123aa0
     Register Bits Should Be    ${XOSC_BASE}    0x04    0x01001000    0x01001000
 
 C32 Invalid Enable Code Enables Rosc
-    [Tags]    robot:skip-on-failure    C32
+    [Tags]    C32
     Prepare Clocks
     # ROSC runs after reset, stop it first
     Disable ROSC
@@ -660,13 +660,13 @@ C32 Invalid Enable Code Enables Rosc
     Register Bits Should Be    ${ROSC_BASE}    0x18    0x01001000    0x01001000
 
 C33 Invalid Dormant Selects Wake
-    [Tags]    robot:skip-on-failure    C33
+    [Tags]    C33
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x08    0x1234
     Register Should Be    ${XOSC_BASE}    0x08    0x77616b65
 
 C35 Rosc Freq Range Scales Frequency
-    [Tags]    robot:skip-on-failure    C35
+    [Tags]    C35
     Prepare Clocks
     Write Register    ${ROSC_BASE}    0x00    0xfabfa4
     ${low}=    Execute Command    sysbus.rosc Frequency
@@ -681,7 +681,7 @@ C35 Rosc Freq Range Scales Frequency
     Should Be True    3.6 < int("${toohigh.strip()}", 0) / int("${low.strip()}", 0) < 4.4
 
 C36 Rosc Div Outside Range Gives 31
-    [Tags]    robot:skip-on-failure    C36
+    [Tags]    C36
     Prepare Clocks
     # The FREQA writes recalculate the frequency, so that C29 does not hide this bug
     Write Register    ${ROSC_BASE}    0x10    0xaa0
@@ -694,7 +694,7 @@ C36 Rosc Div Outside Range Gives 31
     Should Be True    1.03 < int("${div31.strip()}", 0) / int("${low.strip()}", 0) < 1.035
 
 C37 Rosc Drive Strength Is Popcount
-    [Tags]    robot:skip-on-failure    C37
+    [Tags]    C37
     Prepare Clocks
     Write Register    ${ROSC_BASE}    0x04    0x96960001
     ${first}=    Execute Command    sysbus.rosc Frequency
@@ -703,7 +703,7 @@ C37 Rosc Drive Strength Is Popcount
     Should Be Equal As Integers    ${first.strip()}    ${second.strip()}
 
 C38 Rosc Status Stable And Div Running Only When On
-    [Tags]    robot:skip-on-failure    C38
+    [Tags]    C38
     Prepare Clocks
     Register Should Be    ${ROSC_BASE}    0x18    0x80011000
     Write Register    ${ROSC_BASE}    0x00    0xd1efa4

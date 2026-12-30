@@ -15,7 +15,11 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRP2040Peripheral"
 
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_xosc.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040XOSC"
+include $ORIGIN/../emulation/peripherals/clocks/rp_rosc_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpRoscBase"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_rosc.cs
+include $ORIGIN/../emulation/peripherals/clocks/rp2350_rosc.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350ROSC"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ROSC"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_pll.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040PLL"

@@ -84,7 +84,12 @@ xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40048000 {
     frequency: 12000000;
     address: 0x40048000;
     countOffset: 0x10;
-    countWidth: 16
+    countWidth: 16;
+    rp2350: true
+}
+
+rosc: Miscellaneous.RP2350ROSC @ sysbus 0x400e8000 {
+    address: 0x400e8000
 }
 
 pll: Miscellaneous.RP2040PLL @ sysbus 0x40050000 {
@@ -110,7 +115,8 @@ clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
     nvic0: nvic0;
     nvic1: nvic1;
     address: 0x40010000;
-    gpio: gpio
+    gpio: gpio;
+    rosc: rosc
 }
 
 clocks:
