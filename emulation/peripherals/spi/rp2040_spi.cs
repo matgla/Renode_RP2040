@@ -253,6 +253,7 @@ namespace Antmicro.Renode.Peripherals.SPI
           transmitCounter = 16;
           SetMultiplePins(txPins, false);
           SetMultiplePins(clockPins, false);
+          clockLevel = false;
           gpio.ReevaluatePio((uint)steps);
           _executionThread.Stop();
           running = false;
@@ -264,7 +265,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         UpdateInterrupts();
       }
 
-      bool clockWasHigh = ReadMultiplePins(clockPins);
+      // Not read back from the pins, OUTOVER may invert or force their level
+      bool clockWasHigh = clockPins.Count != 0 && clockLevel;
 
       // SPI Mode 0: set data BEFORE raising clock so data is stable at rising edge
       if (!clockWasHigh)
@@ -274,6 +276,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
 
       SetMultiplePins(clockPins, !clockWasHigh);
+      clockLevel = !clockWasHigh;
       gpio.ReevaluatePio((uint)steps);
 
       if (!clockWasHigh)
@@ -340,6 +343,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       rxPins.Clear();
       clockPins.Clear();
       csPins.Clear();
+      clockLevel = false;
 
       rxBuffer.Clear();
       txBuffer.Clear();
@@ -512,6 +516,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private HashSet<int> rxPins;
     private HashSet<int> clockPins;
     private HashSet<int> csPins;
+    private bool clockLevel;
     private int id;
 
     private byte dataSize;

@@ -56,13 +56,13 @@ jobs:
           path: |
             tests/pico-examples/build
             tests/pico-examples/build_pico2
-          key: pico-examples-build-${{ hashFiles('tests/pico_examples_revision', 'tests/pico_examples_patches/*.patch', 'tests/build_pico_examples.sh') }}
+          key: pico-examples-build-${{ hashFiles('tests/pico_examples_revision', 'tests/pico_examples_patches/*.patch', 'scripts/build_pico_examples.sh') }}
 
       - name: Build Pico Examples
         shell: bash
         if: steps.pico-examples-cache.outputs.cache-hit != 'true'
         run: |
-          cd tests && ./build_pico_examples.sh && ./build_pico_examples.sh pico2
+          ./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2
 
       - uses: actions/upload-artifact@v4
         with:

@@ -15,6 +15,8 @@ import subprocess
 import signal
 import psutil
 
+import repo_lock
+
 
 STATUS_INTERVAL_SECONDS = 30
 
@@ -96,9 +98,9 @@ def get_physical_cores():
     return max(1, logical // 2)
 
 
-def resolve_test_file(script_dir, file_argument):
+def resolve_test_file(tests_dir, file_argument):
     if file_argument is None:
-        return script_dir / "tests.yaml"
+        return tests_dir / "tests.yaml"
 
     candidate = Path(file_argument)
     if not candidate.is_absolute():
@@ -107,7 +109,7 @@ def resolve_test_file(script_dir, file_argument):
     return candidate.resolve()
 
 
-def load_tests(script_dir, test_file):
+def load_tests(tests_dir, test_file):
     tests_to_run = []
 
     with open(test_file, "r") as file:
@@ -120,7 +122,7 @@ def load_tests(script_dir, test_file):
                 continue
 
             relative_path = line.removeprefix("-").strip()
-            tests_to_run.append(str((script_dir / relative_path).resolve()))
+            tests_to_run.append(str((tests_dir / relative_path).resolve()))
 
     return tests_to_run
 
@@ -262,20 +264,13 @@ def run_test(command, test, retries, output_dir=None, timeout=300, status_interv
 
 
 def main():
-    # Global set to track all spawned process IDs for cleanup
-    spawned_pids = set()
-    
     def signal_handler(signum, frame):
-        """Handle signals by cleaning up all spawned processes."""
+        """Stop the tests started by this process, and only them."""
         print(f"\nReceived signal {signum}, cleaning up processes...", flush=True)
-        # Kill all tracked processes
-        for pid in list(spawned_pids):
-            try:
-                kill_process_tree(pid)
-            except:
-                pass
-        sys.exit(128 + signum)
-    
+        kill_process_tree(os.getpid(), including_parent=False)
+        # sys.exit would wait for worker threads, which start the next attempts
+        os._exit(128 + signum)
+
     # Register signal handlers
     signal.signal(signal.SIGINT, signal_handler)
     signal.signal(signal.SIGTERM, signal_handler)
@@ -291,8 +286,10 @@ def main():
 
     args, _ = parser.parse_known_args()
 
-    script_dir = Path(os.path.dirname(os.path.realpath(__file__)))
-    test_files = [resolve_test_file(script_dir, f) for f in (args.file or [None])]
+    repo_lock.acquire(" ".join(sys.argv))
+
+    tests_dir = REPO_DIR / "tests"
+    test_files = [resolve_test_file(tests_dir, f) for f in (args.file or [None])]
     for test_file in test_files:
         print("Running tests from:", test_file, flush=True)
     runner = shutil.which(args.renode_test)
@@ -322,7 +319,7 @@ def main():
         output_dir = str(output_path.resolve())
         print("Output directory:", output_dir, flush=True)
 
-    tests_to_run = [test for test_file in test_files for test in load_tests(script_dir, test_file)]
+    tests_to_run = [test for test_file in test_files for test in load_tests(tests_dir, test_file)]
 
     if thread_count < 0:
         print("Thread count cannot be negative", flush=True)

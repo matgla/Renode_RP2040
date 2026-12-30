@@ -4,7 +4,14 @@ set -euo pipefail
 START="$(pwd)"
 SCRIPT_DIR="$(cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd)"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
-PICO_EXAMPLES_DIR="$SCRIPT_DIR/pico-examples"
+TESTS_DIR="$REPO_DIR/tests"
+
+# Only one script may use this checkout at a time, see repo_lock.py
+if ! [ "${RENODE_RP2040_LOCK_HELD:-}" -ef "$REPO_DIR" ]; then
+    exec python3 "$SCRIPT_DIR/repo_lock.py" -- "$BASH" "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "$@"
+fi
+
+PICO_EXAMPLES_DIR="$TESTS_DIR/pico-examples"
 # Usage: build_pico_examples.sh [board], board defaults to pico (RP2040).
 # pico builds into pico-examples/build, other boards into pico-examples/build_<board>.
 BOARD="${1:-pico}"
@@ -13,8 +20,9 @@ if [ "$BOARD" = "pico" ]; then
 else
     BUILD_DIR="$PICO_EXAMPLES_DIR/build_$BOARD"
 fi
-PATCHES_DIR="$SCRIPT_DIR/pico_examples_patches"
-REVISION_FILE="$SCRIPT_DIR/pico_examples_revision"
+PATCHES_DIR="$TESTS_DIR/pico_examples_patches"
+REVISION_FILE="$TESTS_DIR/pico_examples_revision"
+PATCHES_MARKER="$PICO_EXAMPLES_DIR/.git/renode-patches"
 CACHE_ROOT="${PICO_EXAMPLES_CACHE_DIR:-$REPO_DIR/tmp/pico-examples-cache}"
 FORCE_REBUILD="${PICO_EXAMPLES_FORCE_REBUILD:-0}"
 
@@ -46,6 +54,72 @@ compute_cache_key() {
             done
         fi
     } | sha256sum | awk '{print $1}'
+}
+
+compute_patches_key() {
+    {
+        printf 'revision=%s\n' "$revision"
+        if compgen -G "$PATCHES_DIR/*.patch" > /dev/null; then
+            cat "$PATCHES_DIR"/*.patch
+        fi
+    } | sha256sum | awk '{print $1}'
+}
+
+# PATCHES_MARKER holds the key of applied patches and the commit they ended at
+patches_applied() {
+    local key commit
+
+    [ -f "$PATCHES_MARKER" ] || return 1
+    read -r key commit < "$PATCHES_MARKER" || return 1
+    [ "$key" = "$(compute_patches_key)" ] && git merge-base --is-ancestor "$commit" HEAD 2>/dev/null
+}
+
+# Reset the clone to $revision and apply all patches, without losing local work
+apply_patches() {
+    local key commit="" backup="" patch
+
+    if ! git diff --quiet HEAD --; then
+        echo "ERROR: patches have to be applied again, but $PICO_EXAMPLES_DIR has uncommitted changes:"
+        git status --short --untracked-files=no
+        echo "Commit, stash or discard them and run this script again."
+        exit 1
+    fi
+
+    git fetch origin 2>/dev/null || true
+
+    # Keep commits that this script did not create
+    if [ -f "$PATCHES_MARKER" ]; then
+        read -r key commit < "$PATCHES_MARKER" || true
+    fi
+    if [ "$(git rev-parse HEAD)" != "$commit" ] && ! git merge-base --is-ancestor HEAD "$revision" 2>/dev/null; then
+        backup="renode-backup-$(git rev-parse --short HEAD)"
+        git branch -f "$backup" HEAD
+    fi
+
+    echo "Resetting pico-examples to revision $revision and applying patches..."
+    rm -f "$PATCHES_MARKER"
+    git reset --hard "$revision"
+
+    for patch in "$PATCHES_DIR"/*.patch; do
+        if [ -f "$patch" ]; then
+            echo "Applying patch: $patch"
+            git am --ignore-space-change --ignore-whitespace < "$patch"
+        fi
+    done
+
+    printf '%s %s\n' "$(compute_patches_key)" "$(git rev-parse HEAD)" > "$PATCHES_MARKER"
+
+    if [ -n "$backup" ]; then
+        if git diff --quiet "$backup" HEAD --; then
+            # The same content, nothing to keep
+            git branch -q -D "$backup"
+        else
+            echo "Previous commits of pico-examples are kept in branch $backup"
+        fi
+    fi
+
+    # Force reconfigure after patches change source.
+    rm -f "$PICO_EXAMPLES_DIR"/build*/build.ninja
 }
 
 build_outputs_present() {
@@ -92,7 +166,7 @@ CACHE_DIR="$CACHE_ROOT/$CACHE_KEY"
 echo "Using Pico Examples revision: $revision, board: $BOARD"
 echo "Using pico-examples cache key: $CACHE_KEY"
 
-cd "$SCRIPT_DIR"
+cd "$TESTS_DIR"
 
 # Clone pico-examples if not present
 if [ ! -d "$PICO_EXAMPLES_DIR" ]; then
@@ -104,40 +178,13 @@ cd "$PICO_EXAMPLES_DIR"
 
 recover_interrupted_git_am
 
-# Ensure we're at the correct revision with patches applied.
-PATCHES_APPLIED=false
+# Ensure we're at the correct revision with patches applied. Local commits on top are kept.
 if [ -d .git ]; then
-    last_patch=""
-    for patch in "$PATCHES_DIR"/*.patch; do
-        if [ -f "$patch" ]; then
-            last_patch="$patch"
-        fi
-    done
-    if [ -n "$last_patch" ]; then
-        patch_subject="$(head -20 "$last_patch" | grep "^Subject:" | sed 's/^Subject: \[PATCH\] //')"
-        if [ -n "$patch_subject" ] && git log --oneline -20 | grep -qF "$patch_subject"; then
-            PATCHES_APPLIED=true
-            echo "Patches already applied"
-        fi
+    if patches_applied; then
+        echo "Patches already applied"
     else
-        PATCHES_APPLIED=true
+        apply_patches
     fi
-fi
-
-if [ "$PATCHES_APPLIED" = false ] && [ -d .git ]; then
-    echo "Resetting pico-examples to revision $revision and applying patches..."
-    git fetch origin 2>/dev/null || true
-    git reset --hard "$revision"
-
-    for patch in "$PATCHES_DIR"/*.patch; do
-        if [ -f "$patch" ]; then
-            echo "Applying patch: $patch"
-            git am --ignore-space-change --ignore-whitespace < "$patch"
-        fi
-    done
-
-    # Force reconfigure after patches change source.
-    rm -f "$PICO_EXAMPLES_DIR"/build*/build.ninja
 fi
 
 if [ "$FORCE_REBUILD" != "1" ]; then

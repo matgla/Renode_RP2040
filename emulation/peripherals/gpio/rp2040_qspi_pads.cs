@@ -94,10 +94,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 .WithTaggedFlag("SLEWFAST", 0)
                 .WithTaggedFlag("SCHMITT", 1)
                 .WithFlag(2, valueProviderCallback: _ => gpio.GetPullDown(1),
-                    writeCallback: (_, value) => gpio.SetPullDown(0, value),
+                    writeCallback: (_, value) => gpio.SetPullDown(1, value),
                     name: "PDE")
                 .WithFlag(3, valueProviderCallback: _ => gpio.GetPullUp(1),
-                    writeCallback: (_, value) => gpio.SetPullUp(0, value),
+                    writeCallback: (_, value) => gpio.SetPullUp(1, value),
                     name: "PUE")
                 .WithValueField(4, 2, name: "DRIVE")
                 .WithTaggedFlag("IE", 6)

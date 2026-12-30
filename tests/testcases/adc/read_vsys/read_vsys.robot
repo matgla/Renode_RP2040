@@ -32,7 +32,7 @@ Run successfully 'read_vsys' example
 
 
     Execute Command           sysbus.adc SetDefaultVoltageOnChannel 3 1.0
-    Execute Command           sysbus.gpio WritePin 24 true
+    Execute Command           sysbus.gpio OnGPIO 24 true
     ${l}     Wait For Next Line On Uart    timeout=10
     ${text}=    Set Variable    ${l['Line']}
     Should Start With    ${text}    Power POWERED,
