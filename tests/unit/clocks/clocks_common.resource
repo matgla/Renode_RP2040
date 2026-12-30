@@ -41,6 +41,10 @@ Gpout Frequency Should Be
     ${value}=    Execute Command    sysbus.clocks GpoutClockFrequency ${id}
     Should Be Equal As Integers    ${value.strip()}    ${expected}
 
+Set Gpin Frequency
+    [Arguments]    ${id}    ${frequency}
+    Execute Command    sysbus.clocks Gpin${id}Frequency ${frequency}
+
 Nvic Frequency Should Be
     [Arguments]    ${core}    ${expected}
     ${value}=    Execute Command    sysbus.nvic${core} Frequency

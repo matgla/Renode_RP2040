@@ -85,6 +85,44 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public ulong GpoutClockFrequency(int id) => Frequency(indexByName["Gpout" + id]);
 
+        // Input frequencies of the GPIN pins, set from the monitor or a .repl.
+        // They count only while a pin has the CLOCK_GPINn function; the chip
+        // class reports that through SetGpinActive.
+        public ulong Gpin0Frequency
+        {
+            get => gpinFrequency[0];
+            set
+            {
+                if (gpinFrequency[0] != value)
+                {
+                    gpinFrequency[0] = value;
+                    NotifyClockChanges();
+                }
+            }
+        }
+
+        public ulong Gpin1Frequency
+        {
+            get => gpinFrequency[1];
+            set
+            {
+                if (gpinFrequency[1] != value)
+                {
+                    gpinFrequency[1] = value;
+                    NotifyClockChanges();
+                }
+            }
+        }
+
+        protected void SetGpinActive(int id, bool active)
+        {
+            if (gpinActive[id] != active)
+            {
+                gpinActive[id] = active;
+                NotifyClockChanges();
+            }
+        }
+
         public void OnSystemClockChange(Action<long> action)
         {
             watchersByName["Sys"].Subscribe(action);
@@ -258,7 +296,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var aux = AuxSource(sys);
             if (aux >= (ulong)clocks[sys].AuxSources.Length || clocks[sys].AuxSources[aux] == ClockSource.None)
             {
-                return; // GPIN inputs are not modelled yet
+                return;
             }
             // A stopped source gives frequency 0 in the tree: a powered-down
             // PLL, a disabled XOSC or ROSC, or a clock that is off or killed.
@@ -389,6 +427,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case ClockSource.Adc: return Frequency(indexByName["Adc"]);
                 case ClockSource.Rtc: return Frequency(indexByName["Rtc"]);
                 case ClockSource.Hstx: return Frequency(indexByName["Hstx"]);
+                case ClockSource.Gpin0: return gpinActive[0] ? gpinFrequency[0] : 0;
+                case ClockSource.Gpin1: return gpinActive[1] ? gpinFrequency[1] : 0;
                 default: return 0;
             }
         }
@@ -511,6 +551,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Adc,
             Rtc,
             Hstx,
+            Gpin0,
+            Gpin1,
             Aux,
         }
 
@@ -545,5 +587,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly Dictionary<string, ClockWatcher> watchersByName;
         private bool sysFrequencyKnown;
         private ulong lastSysFrequency;
+        private readonly ulong[] gpinFrequency = new ulong[2];
+        private readonly bool[] gpinActive = new bool[2];
     }
 }

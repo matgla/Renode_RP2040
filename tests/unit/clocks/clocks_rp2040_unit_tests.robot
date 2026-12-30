@@ -299,6 +299,27 @@ Gpout Toggles Pin
     ${count}=    Execute Command    python "print(len(levels))"
     Should Be True    int("${count.strip()}") > 0
 
+Gpin0 Reaches Ref Peri Fc0 And Gpout
+    Prepare Clocks
+    Set Gpin Frequency    0    10000000
+    # SRC = Aux, AUXSRC = 1 (GPIN0)
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0x21
+    Clock Frequency Should Be    ReferenceClockFrequency    0
+    # GPIO20 select 8 is CLOCK_GPIN0 on RP2040
+    Select Pin Function    20    8
+    Clock Frequency Should Be    ReferenceClockFrequency    10000000
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x8a0
+    Clock Frequency Should Be    PeripheralClockFrequency    10000000
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    6
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    320000
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x100
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x820
+    Gpout Frequency Should Be    0    10000000
+    # the pin no longer has the GPIN function: the input is gone
+    Select Pin Function    20    5
+    Clock Frequency Should Be    ReferenceClockFrequency    0
+    Gpout Frequency Should Be    0    0
+
 Gpout Every Aux Source
     Prepare Clocks
     Set Pll 125MHz    ${PLL_BASE}
