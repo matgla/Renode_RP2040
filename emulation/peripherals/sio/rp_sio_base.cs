@@ -36,6 +36,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 validBitsByRegister[i] = 0xffffffff;
             }
+            gpio.SubscribeOnFunctionChange(OnFunctionChange);
+        }
+
+        // A pin that gets the SIO function takes the stored OE and, if it is 1,
+        // the stored OUT level. Called from RpGpioBase, which has already set
+        // peripheralOutputEnable to its reset value.
+        private void OnFunctionChange(int pin, RpGpioFunction function)
+        {
+            if (function != RpGpioFunction.SIO || pin >= 32)
+            {
+                return;
+            }
+            lock (sync)
+            {
+                var bit = 1u << pin;
+                if ((gpioOe[0] & bit) != 0)
+                {
+                    gpio.SetOutputEnableBitset(bit, RpGpioFunction.SIO);
+                    // Drive the stored level, clear first so the set signals OperationDone last
+                    if ((gpioOut[0] & bit) != 0)
+                    {
+                        gpio.ClearGpioBitset(bit, RpGpioFunction.SIO);
+                        gpio.SetGpioBitset(bit, RpGpioFunction.SIO);
+                    }
+                    else
+                    {
+                        gpio.ClearGpioBitset(bit, RpGpioFunction.SIO);
+                    }
+                }
+                else
+                {
+                    gpio.ClearOutputEnableBitset(bit, RpGpioFunction.SIO);
+                }
+            }
         }
 
         public override void Reset()
@@ -177,10 +211,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
                 if (!isHi)
                 {
+                    // Only pins with the SIO function are affected; other pins keep
+                    // the peripheral output enable of their own function.
+                    var sioPins = (uint)gpio.GetFunctionBitmask(RpGpioFunction.SIO);
+                    setMask &= sioPins;
+                    clearMask &= sioPins;
                     if (isOe)
                     {
                         gpio.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
                         gpio.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
+                        // A pin whose OE goes to 1 takes its stored OUT level
+                        var driveClear = ~gpioOut[bank] & setMask;
+                        var driveSet = gpioOut[bank] & setMask;
+                        gpio.ClearGpioBitset(driveClear, RpGpioFunction.SIO);
+                        gpio.SetGpioBitset(driveSet, RpGpioFunction.SIO);
                     }
                     else
                     {

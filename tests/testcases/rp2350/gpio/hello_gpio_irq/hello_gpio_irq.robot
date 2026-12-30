@@ -12,7 +12,7 @@ Run successfully 'hello_gpio_irq' example on RP2350
     Create Terminal Tester      sysbus.uart0
 
     Wait For Line On Uart       Hello GPIO IRQ    timeout=4
-    Execute Command             sysbus.gpio WritePin 2 true
+    Execute Command             sysbus.gpio OnGPIO 2 true
     Wait For Line On Uart       GPIO 2 EDGE_RISE    timeout=4
-    Execute Command             sysbus.gpio WritePin 2 false
+    Execute Command             sysbus.gpio OnGPIO 2 false
     Wait For Line On Uart       GPIO 2 EDGE_FALL    timeout=4

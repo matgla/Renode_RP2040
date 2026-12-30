@@ -274,7 +274,7 @@ namespace Antmicro.Renode.Peripherals.CPU
         [Export]
         protected virtual void GpioPindirWriteBitset(uint bitset, uint bitmap)
         {
-            gpio.SetPinDirectionBitset(bitset, bitmap);
+            gpio.SetPinDirectionBitset(bitset, gpioFunction, bitmap);
         }
 
         [Export]

@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/gpio/gpio_level_first/gpio_level_first.elf
+
+include $ORIGIN/../../../prepare.resc
+showAnalyzer sysbus.uart0

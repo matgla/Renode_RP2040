@@ -752,6 +752,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 rawIntrStat |= (uint)InterruptBits.STOP_DET;
                 rawIntrStat |= (uint)InterruptBits.TX_EMPTY;
                 txAbrtSource.Value = ABRT_7B_ADDR_NOACK;
+                ReleaseBusLines();
                 UpdateInterrupts();
                 UpdateDreqSignals();
                 return true;
@@ -786,6 +787,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 currentDevice.FinishTransmission();
                 currentDevice = null;
                 rawIntrStat |= (uint)InterruptBits.STOP_DET;
+                ReleaseBusLines();
             }
 
             rawIntrStat |= (uint)InterruptBits.TX_EMPTY;

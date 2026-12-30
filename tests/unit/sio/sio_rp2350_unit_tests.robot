@@ -212,7 +212,7 @@ B14 GPIO_OE Reads Back Without SIO Function
     Oe Reads Back Without Sio Function
 
 B14 GPIO_OE_SET Does Not Change OEOVER
-    [Tags]    B14    robot:skip-on-failure
+    [Tags]    B14
     Prepare SIO
     Oe Set Does Not Change Oeover
 
@@ -222,22 +222,22 @@ B14 Rewriting GPIOx_CTRL Keeps GPIO_OE
     Rewriting Ctrl Keeps Oe
 
 B15 Stored GPIO_OUT Applied When OE Enabled
-    [Tags]    B15    robot:skip-on-failure
+    [Tags]    B15
     Prepare SIO
     Stored Out Applied When Oe Enabled
 
 B15 Selecting SIO Applies Stored GPIO_OUT And GPIO_OE
-    [Tags]    B15    robot:skip-on-failure
+    [Tags]    B15
     Prepare SIO
     Selecting Sio Applies Stored Out And Oe
 
 B16 GPIO_OUT Does Not Drive Pin With OE Zero
-    [Tags]    B16    robot:skip-on-failure
+    [Tags]    B16
     Prepare SIO
     Out Does Not Drive Pin With Oe Zero
 
 B16 GPIO_OUT Does Not Drive Pin Of Other Function
-    [Tags]    B16    robot:skip-on-failure
+    [Tags]    B16
     Prepare SIO
     Out Does Not Drive Pin Of Other Function
 

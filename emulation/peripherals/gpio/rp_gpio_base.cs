@@ -35,6 +35,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             pullUp = new bool[NumberOfPins];
             externallyDriven = new bool[NumberOfPins];
             outputEnableOverride = new OutputEnableOverride[NumberOfPins];
+            peripheralOutputEnable = new bool[NumberOfPins];
+            functionBitmasks = new Dictionary<RpGpioFunction, ulong>();
             forcedOutputDisableMap = new bool[NumberOfPins];
             outputOverride = new OutputOverride[NumberOfPins];
             peripheralDrive = new PeripheralDrive[NumberOfPins];
@@ -68,6 +70,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 pullDown[i] = true;
                 pullUp[i] = false;
                 outputEnableOverride[i] = OutputEnableOverride.Peripheral;
+                peripheralOutputEnable[i] = true;
                 forcedOutputDisableMap[i] = false;
                 outputOverride[i] = OutputOverride.Peripheral;
                 peripheralDrive[i] = PeripheralDrive.None;
@@ -86,6 +89,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 }
 
             }
+            RebuildFunctionBitmasks();
         }
 
         [ConnectionRegion("XOR")]
@@ -124,9 +128,25 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return registers.Read(offset);
         }
 
+        // Effective output enable: the OEOVER field of GPIOx_CTRL selects how the
+        // peripheral's own output enable (peripheralOutputEnable) applies.
         protected bool IsPinOutput(int pin)
         {
-            return forcedOutputDisableMap[pin] == false && outputEnableOverride[pin] != OutputEnableOverride.Disable;
+            if (forcedOutputDisableMap[pin])
+            {
+                return false;
+            }
+            switch (outputEnableOverride[pin])
+            {
+                case OutputEnableOverride.Peripheral:
+                    return peripheralOutputEnable[pin];
+                case OutputEnableOverride.InversePeripheral:
+                    return !peripheralOutputEnable[pin];
+                case OutputEnableOverride.Disable:
+                    return false;
+                default:
+                    return true;
+            }
         }
 
         public void SubscribeOnFunctionChange(Action<int, RpGpioFunction> callback)
@@ -141,18 +161,53 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private RpGpioFunction GetFunction(int pin)
         {
+            return GetFunction(pin, functionSelect[pin]);
+        }
+
+        private RpGpioFunction GetFunction(int pin, int select)
+        {
             // temporary check for QSPI GPIO, provide this by flag
             if (NumberOfPins == 6)
             {
                 return RpGpioFunction.NONE;
             }
 
-            if (pin >= pinMapping.GetLength(0) || functionSelect[pin] >= pinMapping.GetLength(1))
+            if (pin >= pinMapping.GetLength(0) || select >= pinMapping.GetLength(1))
             {
                 return RpGpioFunction.NONE;
             }
 
-            return pinMapping[pin, functionSelect[pin]];
+            return pinMapping[pin, select];
+        }
+
+        // Cached bitmask of pins with a given function, kept up to date on function change
+        // so that a peripheral write does not check every pin.
+        public ulong GetFunctionBitmask(RpGpioFunction function)
+        {
+            return functionBitmasks.TryGetValue(function, out var mask) ? mask : 0;
+        }
+
+        private void RebuildFunctionBitmasks()
+        {
+            functionBitmasks.Clear();
+            for (int i = 0; i < NumberOfPins; ++i)
+            {
+                AddFunctionBit(i, GetFunction(i));
+            }
+        }
+
+        private void AddFunctionBit(int pin, RpGpioFunction function)
+        {
+            functionBitmasks.TryGetValue(function, out var mask);
+            functionBitmasks[function] = mask | (1UL << pin);
+        }
+
+        private void RemoveFunctionBit(int pin, RpGpioFunction function)
+        {
+            if (functionBitmasks.TryGetValue(function, out var mask))
+            {
+                functionBitmasks[function] = mask & ~(1UL << pin);
+            }
         }
 
         private void EvaluatePinInterconnections(int[] previous)
@@ -161,6 +216,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 if (previous[i] != functionSelect[i])
                 {
+                    RemoveFunctionBit(i, GetFunction(i, previous[i]));
+                    AddFunctionBit(i, GetFunction(i));
+                    // A peripheral that does not control its output enable keeps the
+                    // reset value; callbacks (I2C, SIO) set their own value next.
+                    peripheralOutputEnable[i] = true;
                     this.NoisyLog("GPIO{0}: has function: {1}", i, GetFunction(i));
                     foreach (var action in functionSelectCallbacks)
                     {
@@ -429,7 +489,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPinOutput(int pin, bool state)
         {
-            outputEnableOverride[pin] = state ? OutputEnableOverride.Enable : OutputEnableOverride.Disable;
+            peripheralOutputEnable[pin] = state;
         }
 
         // Disable from PADS has greater priority than from GPIO
@@ -472,22 +532,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
-        public void SetPinDirectionBitset(ulong bitset, ulong bitmask = 0xffffffff)
+        public void SetPinDirectionBitset(ulong bitset, RpGpioFunction function, ulong bitmask = 0xffffffff)
         {
             lock (State)
             {
+                ulong pins = bitmask & GetFunctionBitmask(function);
                 for (int i = 0; i < NumberOfPins; ++i)
                 {
-                    if ((bitmask & (1UL << i)) == 0) continue;
-
-                    if ((bitset & (1UL << i)) != 0)
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Enable;
-                    }
-                    else
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Disable;
-                    }
+                    if ((pins & (1UL << i)) == 0) continue;
+                    peripheralOutputEnable[i] = (bitset & (1UL << i)) != 0;
                 }
             }
         }
@@ -509,41 +562,31 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void ClearOutputEnableBitset(ulong bitset, RpGpioFunction peri)
         {
-            lock (outputEnableOverride)
+            lock (peripheralOutputEnable)
             {
-                for (int i = 0; i < NumberOfPins; ++i)
+                ulong masked = bitset & GetFunctionBitmask(peri);
+                while (masked != 0)
                 {
-                    bool enable = (bitset & (1UL << i)) != 0;
-                    if (outputEnableOverride[i] == OutputEnableOverride.Peripheral || outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                    {
-                        if (GetFunction(i) != peri)
-                        {
-                            continue;
-                        }
-
-                        if (outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                        {
-                            enable = !enable;
-                        }
-                    }
-
-
-                    if (enable)
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Disable;
-                    }
+                    int i = TrailingZeroCount(masked);
+                    if (i >= NumberOfPins) break;
+                    peripheralOutputEnable[i] = false;
+                    masked &= masked - 1;
                 }
             }
         }
 
         public uint GetOutputEnableBitmap()
         {
-            lock (outputEnableOverride)
+            lock (peripheralOutputEnable)
             {
                 uint output = 0;
-                for (int i = 0; i < NumberOfPins; ++i)
+                for (int i = 0; i < NumberOfPins && i < 32; ++i)
                 {
-                    output |= Convert.ToUInt32(outputEnableOverride[i] == OutputEnableOverride.Enable) << i;
+                    // A pin with no function selected has no peripheral enable to report
+                    if (GetFunction(i) != RpGpioFunction.NONE && IsPinOutput(i))
+                    {
+                        output |= 1u << i;
+                    }
                 }
                 return output;
             }
@@ -551,33 +594,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetOutputEnableBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
-            lock (outputEnableOverride)
+            lock (peripheralOutputEnable)
             {
-                for (int i = 0; i < NumberOfPins; ++i)
+                ulong masked = bitset & bitmask & GetFunctionBitmask(peri);
+                while (masked != 0)
                 {
-                    if ((bitmask & (1UL << i)) == 0)
-                    {
-                        continue;
-                    }
-
-                    bool enable = (bitset & (1UL << i)) != 0;
-                    if (outputEnableOverride[i] == OutputEnableOverride.Peripheral || outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                    {
-                        if (GetFunction(i) != peri)
-                        {
-                            continue;
-                        }
-
-                        if (outputEnableOverride[i] == OutputEnableOverride.InversePeripheral)
-                        {
-                            enable = !enable;
-                        }
-                    }
-
-                    if (enable)
-                    {
-                        outputEnableOverride[i] = OutputEnableOverride.Enable;
-                    }
+                    int i = TrailingZeroCount(masked);
+                    if (i >= NumberOfPins) break;
+                    peripheralOutputEnable[i] = true;
+                    masked &= masked - 1;
                 }
             }
         }
@@ -835,6 +860,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             Enable = 3
         };
         private OutputEnableOverride[] outputEnableOverride;
+        // Output enable from the selected peripheral; the OEOVER field of GPIOx_CTRL
+        // (outputEnableOverride) selects how it applies. Reset value: true.
+        private bool[] peripheralOutputEnable;
+        private Dictionary<RpGpioFunction, ulong> functionBitmasks;
         private bool[] forcedOutputDisableMap;
 
         private List<Action<int, RpGpioFunction>> functionSelectCallbacks;
