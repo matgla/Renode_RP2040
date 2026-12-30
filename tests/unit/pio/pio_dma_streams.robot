@@ -15,7 +15,7 @@ Run Transfers
     Reset Emulation
     Execute Command             include @${CURDIR}/pio_edge_timing.resc
     Execute Command             include @${CURDIR}/pio_dma_streams.py
-    Execute Command             emulation SetGlobalQuantum "0.00002"
+    Execute Command             emulation SetGlobalQuantum "0.0001"
     Execute Command             sysbus.piocpu0 Frequency 125000000
     Execute Command             emulation RunFor "0.0001"
     Execute Command             start_pio_dma ${size} ${ring} ${streams}

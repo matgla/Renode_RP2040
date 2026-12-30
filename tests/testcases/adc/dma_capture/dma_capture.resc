@@ -18,4 +18,3 @@ showAnalyzer sysbus.uart0
 # Deterministic CPU interleaving, see tests/testers/load_testers.resc
 emulation SetGlobalSerialExecution true
 
-emulation SetGlobalQuantum "0.00001"
