@@ -1,11 +1,12 @@
 #!/bin/bash
 
 # Run a single test or tests matching a pattern
-# Usage: ./run_single_test.sh <test_name_or_pattern> [--skip-build]
+# Usage: ./run_single_test.sh <test_name_or_pattern> [--skip-build] [--board rp2040|rp2350|all]
 # Examples:
 #   ./run_single_test.sh blink
 #   ./run_single_test.sh dma
 #   ./run_single_test.sh blink --skip-build
+#   ./run_single_test.sh blink --board rp2350
 
 set -e
 
@@ -14,24 +15,56 @@ VENV_DIR="$SCRIPT_DIR/venv"
 VENV_PYTHON="$VENV_DIR/bin/python3"
 
 if [ $# -lt 1 ]; then
-    echo "Usage: $0 <test_name_or_pattern> [--skip-build]"
+    echo "Usage: $0 <test_name_or_pattern> [--skip-build] [--board rp2040|rp2350|all]"
     echo ""
     echo "Examples:"
     echo "  $0 blink              # Run tests matching 'blink'"
     echo "  $0 hello_dma          # Run specific test"
     echo "  $0 dma --skip-build   # Run DMA tests, skip build"
+    echo "  $0 blink --board rp2350  # Run RP2350 tests matching 'blink'"
     exit 1
 fi
 
 PATTERN="$1"
 SKIP_BUILD=0
+BOARD="all"
 
-# Check for --skip-build in remaining args
-for arg in "${@:2}"; do
-    if [ "$arg" = "--skip-build" ]; then
-        SKIP_BUILD=1
-    fi
+shift
+while [[ $# -gt 0 ]]; do
+    case $1 in
+        --skip-build)
+            SKIP_BUILD=1
+            shift
+            ;;
+        -b|--board)
+            BOARD="$2"
+            shift 2
+            ;;
+        *)
+            echo "Unknown option: $1"
+            exit 1
+            ;;
+    esac
 done
+
+case "$BOARD" in
+    rp2040)
+        TEST_LISTS=(tests/tests.yaml)
+        EXAMPLE_BOARDS=(pico)
+        ;;
+    rp2350)
+        TEST_LISTS=(tests/tests_rp2350.yaml)
+        EXAMPLE_BOARDS=(pico2)
+        ;;
+    all)
+        TEST_LISTS=(tests/tests.yaml tests/tests_rp2350.yaml)
+        EXAMPLE_BOARDS=(pico pico2)
+        ;;
+    *)
+        echo "Unknown board: $BOARD (expected rp2040, rp2350 or all)"
+        exit 1
+        ;;
+esac
 
 # Check if virtual environment exists
 if [ -d "$VENV_DIR" ] && [ -f "$VENV_PYTHON" ]; then
@@ -45,7 +78,9 @@ fi
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "Building RP2040 peripherals DLL"
     dotnet build ./emulation/Peripherals.csproj -c Release
-    ./tests/build_pico_examples.sh
+    for example_board in "${EXAMPLE_BOARDS[@]}"; do
+        ./tests/build_pico_examples.sh "$example_board"
+    done
 else
     echo "Skipping DLL and pico-examples build (--skip-build specified)"
 fi
@@ -56,11 +91,16 @@ mkdir -p "$OUTPUT_DIR"
 
 # Search for matching tests
 echo "Searching for tests matching: $PATTERN"
-MATCHING_TESTS=$(grep -i "^- .*${PATTERN}.*\.robot$" tests/tests.yaml || true)
+MATCHING_TESTS=$(grep -hi "^- .*${PATTERN}.*\.robot$" "${TEST_LISTS[@]}" || true)
 
 if [ -z "$MATCHING_TESTS" ]; then
-    # Try searching in test file paths
-    MATCHING_TESTS=$(find tests/testcases -name "*.robot" | grep -i "$PATTERN" | sed 's|^tests/||' | sed 's|^|- |' || true)
+    # Try searching in test file paths, RP2350 tests live in testcases/rp2350
+    MATCHING_TESTS=$(find tests/testcases -name "*.robot" | grep -i "$PATTERN" | sed 's|^tests/||' || true)
+    case "$BOARD" in
+        rp2040) MATCHING_TESTS=$(printf '%s\n' "$MATCHING_TESTS" | grep -v "^testcases/rp2350/" || true) ;;
+        rp2350) MATCHING_TESTS=$(printf '%s\n' "$MATCHING_TESTS" | grep "^testcases/rp2350/" || true) ;;
+    esac
+    MATCHING_TESTS=$(printf '%s\n' "$MATCHING_TESTS" | sed '/^$/d' | sed 's|^|- |')
 fi
 
 if [ -z "$MATCHING_TESTS" ]; then

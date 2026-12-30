@@ -5,7 +5,14 @@ START="$(pwd)"
 SCRIPT_DIR="$(cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd)"
 REPO_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 PICO_EXAMPLES_DIR="$SCRIPT_DIR/pico-examples"
-BUILD_DIR="$PICO_EXAMPLES_DIR/build"
+# Usage: build_pico_examples.sh [board], board defaults to pico (RP2040).
+# pico builds into pico-examples/build, other boards into pico-examples/build_<board>.
+BOARD="${1:-pico}"
+if [ "$BOARD" = "pico" ]; then
+    BUILD_DIR="$PICO_EXAMPLES_DIR/build"
+else
+    BUILD_DIR="$PICO_EXAMPLES_DIR/build_$BOARD"
+fi
 PATCHES_DIR="$SCRIPT_DIR/pico_examples_patches"
 REVISION_FILE="$SCRIPT_DIR/pico_examples_revision"
 CACHE_ROOT="${PICO_EXAMPLES_CACHE_DIR:-$REPO_DIR/tmp/pico-examples-cache}"
@@ -32,6 +39,7 @@ recover_interrupted_git_am() {
 compute_cache_key() {
     {
         printf 'revision=%s\n' "$revision"
+        printf 'board=%s\n' "$BOARD"
         if compgen -G "$PATCHES_DIR/*.patch" > /dev/null; then
             for patch in "$PATCHES_DIR"/*.patch; do
                 printf 'patch=%s %s\n' "$(basename "$patch")" "$(sha256sum "$patch" | awk '{print $1}')"
@@ -81,7 +89,7 @@ revision="$(cat "$REVISION_FILE")"
 CACHE_KEY="$(compute_cache_key)"
 CACHE_DIR="$CACHE_ROOT/$CACHE_KEY"
 
-echo "Using Pico Examples revision: $revision"
+echo "Using Pico Examples revision: $revision, board: $BOARD"
 echo "Using pico-examples cache key: $CACHE_KEY"
 
 cd "$SCRIPT_DIR"
@@ -129,7 +137,7 @@ if [ "$PATCHES_APPLIED" = false ] && [ -d .git ]; then
     done
 
     # Force reconfigure after patches change source.
-    rm -f "$BUILD_DIR/build.ninja"
+    rm -f "$PICO_EXAMPLES_DIR"/build*/build.ninja
 fi
 
 if [ "$FORCE_REBUILD" != "1" ]; then
@@ -155,7 +163,14 @@ cd "$BUILD_DIR"
 
 if [ ! -f build.ninja ]; then
     echo "Configuring pico-examples build..."
-    PICO_SDK_FETCH_FROM_GIT=1 cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD=pico
+    EXTRA_CMAKE_ARGS=()
+    if [ "$BOARD" != "pico" ]; then
+        # pico-examples imports pico-sdk master, whose pico_encrypt_binary no longer
+        # matches bootloaders/encrypted from the pinned examples revision (RP2350 only).
+        # Without Mbed TLS that example is skipped.
+        EXTRA_CMAKE_ARGS+=(-DPICO_MBEDTLS_PATH="$BUILD_DIR/no-mbedtls")
+    fi
+    PICO_SDK_FETCH_FROM_GIT=1 cmake .. -GNinja -DCMAKE_BUILD_TYPE=Release -DPICO_BOARD="$BOARD" "${EXTRA_CMAKE_ARGS[@]}"
 fi
 
 echo "Building pico-examples (incremental)..."

@@ -1,0 +1,28 @@
+<Project>
+  <!--
+    Renode assembly references shared by Peripherals.csproj and Peripherals.Tests.csproj.
+
+    Override the Renode location with `-p:RenodePath=/path/to/renode` or the RenodePath
+    environment variable. Renode >= 1.17 merged Emulator, Extensions and cores-* into
+    Infrastructure.dll and ships Renode.dll instead of Renode.exe, so every reference is
+    conditional and both the old and the new layout build.
+  -->
+  <PropertyGroup>
+    <RenodePath Condition="'$(RenodePath)' == ''">/opt/renode</RenodePath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <RenodeAssembly Include="Infrastructure;Renode;Emulator;Extensions;cores-arm;cores-arm-m;AntShell;Migrant;ELFSharp;IronPython;IronPython.Modules;Microsoft.Scripting;Microsoft.Dynamic;Dynamitey;Nini;Sprache;Xwt;UI" />
+  </ItemGroup>
+
+  <Target Name="ResolveRenodeReferences" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <_RenodeCandidate Include="@(RenodeAssembly->'$(RenodePath)/%(Identity).dll')" />
+      <_RenodeCandidate Include="$(RenodePath)/Renode.exe" />
+      <Reference Include="%(_RenodeCandidate.Filename)" Condition="Exists('%(_RenodeCandidate.FullPath)')">
+        <HintPath>%(_RenodeCandidate.FullPath)</HintPath>
+      </Reference>
+    </ItemGroup>
+    <Error Condition="!Exists('$(RenodePath)/Infrastructure.dll')" Text="Renode not found in RenodePath='$(RenodePath)'. Pass -p:RenodePath=/path/to/renode." />
+  </Target>
+</Project>

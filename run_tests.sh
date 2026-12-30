@@ -1,6 +1,6 @@
 #!/bin/bash
 
-# Script to run Renode RP2040 tests
+# Script to run Renode RP2040/RP2350 tests
 # Uses virtual environment if available, otherwise falls back to system Python
 
 set -e
@@ -12,6 +12,7 @@ VENV_PYTHON="$VENV_DIR/bin/python3"
 # Default values
 SKIP_BUILD=0
 JOBS=""
+BOARD="all"
 
 # Cleanup function to kill lingering dotnet processes
 cleanup() {
@@ -60,12 +61,17 @@ while [[ $# -gt 0 ]]; do
             JOBS="$2"
             shift 2
             ;;
+        -b|--board)
+            BOARD="$2"
+            shift 2
+            ;;
         -h|--help)
             echo "Usage: $0 [OPTIONS]"
             echo ""
             echo "Options:"
             echo "  --skip-build    Skip building the peripherals DLL and pico-examples"
             echo "  -j, --jobs N    Number of parallel test jobs (default: auto = physical CPU cores)"
+            echo "  -b, --board B   Board to test: rp2040, rp2350 or all (default: all)"
             echo "  -h, --help      Show this help message"
             exit 0
             ;;
@@ -76,6 +82,29 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+# Test lists and pico-examples boards for selected chips
+TEST_LISTS=()
+EXAMPLE_BOARDS=()
+case "$BOARD" in
+    rp2040)
+        TEST_LISTS=(tests/tests.yaml)
+        EXAMPLE_BOARDS=(pico)
+        ;;
+    rp2350)
+        TEST_LISTS=(tests/tests_rp2350.yaml)
+        EXAMPLE_BOARDS=(pico2)
+        ;;
+    all)
+        TEST_LISTS=(tests/tests.yaml tests/tests_rp2350.yaml)
+        EXAMPLE_BOARDS=(pico pico2)
+        ;;
+    *)
+        echo "Unknown board: $BOARD (expected rp2040, rp2350 or all)"
+        exit 1
+        ;;
+esac
+echo "Testing board(s): $BOARD"
 
 # Check if virtual environment exists and activate it
 if [ -d "$VENV_DIR" ] && [ -f "$VENV_PYTHON" ]; then
@@ -92,8 +121,21 @@ fi
 # Build pico-examples unless skipped
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "Building RP2040 peripherals DLL"
+    # Derive RenodePath from the renode on PATH unless set explicitly.
+    # Portable packages keep assemblies next to the launcher, others in bin/.
+    if [ -z "${RenodePath:-}" ] && command -v renode &> /dev/null; then
+        RENODE_DIR="$(dirname "$(readlink -f "$(command -v renode)")")"
+        if [ -f "$RENODE_DIR/bin/Infrastructure.dll" ]; then
+            export RenodePath="$RENODE_DIR/bin"
+        else
+            export RenodePath="$RENODE_DIR"
+        fi
+        echo "Using RenodePath=$RenodePath"
+    fi
     dotnet build ./emulation/Peripherals.csproj -c Release
-    ./tests/build_pico_examples.sh
+    for example_board in "${EXAMPLE_BOARDS[@]}"; do
+        ./tests/build_pico_examples.sh "$example_board"
+    done
 else
     echo "Skipping DLL and pico-examples build (--skip-build specified)"
 fi
@@ -104,7 +146,10 @@ mkdir -p "$OUTPUT_DIR"
 echo "Test output will be stored in: $OUTPUT_DIR"
 
 # Build Python arguments
-PYTHON_ARGS="-u ./tests/run_tests.py -r 3 -f tests/tests.yaml -o \"$OUTPUT_DIR\""
+PYTHON_ARGS="-u ./tests/run_tests.py -r 3 -o \"$OUTPUT_DIR\""
+for test_list in "${TEST_LISTS[@]}"; do
+    PYTHON_ARGS="$PYTHON_ARGS -f $test_list"
+done
 
 # Add jobs argument if specified
 if [ -n "$JOBS" ]; then

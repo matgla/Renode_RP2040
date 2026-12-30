@@ -46,7 +46,7 @@ The C# unit test infrastructure is in place with:
 - **Custom test attribute** (`[Test]`) for marking test methods
 - **Console test runner** (`Tests.Runner`) that discovers and runs tests via reflection
 
-**Requirements:** .NET 6.0 SDK or later (tested on .NET 10.0)
+**Requirements:** .NET 8.0 SDK or later (tested on .NET 8 and 10)
 
 **All 20 tests passing:**
 
@@ -527,7 +527,7 @@ jobs:
       - name: Setup .NET
         uses: actions/setup-dotnet@v1
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: '8.0.x'
       
       - name: Run C# Unit Tests
         run: |

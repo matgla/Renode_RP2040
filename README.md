@@ -72,6 +72,36 @@ hello_serial.elf
 
 You may use it inside your simulation scripts, look at `tests/prepare.resc` as an example.
 
+# RP2350 (Raspberry Pico 2) support (early)
+
+RP2350A with Cortex-M33 cores is described in `cores/rp2350a.repl`, Raspberry Pico 2 board in `boards/raspberry_pico2.repl`.
+pico-examples built with `PICO_BOARD=pico2` (`tests/build_pico_examples.sh pico2`) run `hello_serial`, `blink`, `hello_gpio_irq`, `hello_multicore`, `multicore_runner`, `multicore_runner_queue`, `multicore_doorbell`, `hello_timer`, `timer_lowlevel`, `hello_divider`, `hello_48MHz` and `hello_watchdog`.
+
+```
+(monitor) path add @repos/Renode_RP2040
+(monitor) include @boards/initialize_raspberry_pico2.resc
+(raspberry_pico_2) sysbus LoadELF @hello_serial.elf
+(raspberry_pico_2) sysbus.cpu0 InitVectorTableOffset 0x10000000
+(raspberry_pico_2) sysbus.cpu0 VectorTableOffset 0x10000000
+(raspberry_pico_2) showAnalyzer sysbus.uart0
+(raspberry_pico_2) start
+```
+
+How it works and current limitations:
+
+|    Peripheral   |  Status  | Notes |
+|       :---:     |  :---:   | :---: |
+| **Boot** | $${\color{yellow}✓}$$ | Real bootrom is loaded, but its flash boot path (OTP, QMI, image verification) is not modelled: core 0 starts from the vector table of the flash image (also after watchdog reboot), core 1 waits in the bootrom and is launched with the SDK FIFO handshake |
+| **Coprocessors** | $${\color{yellow}✓}$$ | Renode doesn't implement RP2350 coprocessors, they are emulated with CPU hooks (`RP2350Coprocessors`): RCP (p7) checks always pass and salt is reported as initialised, GPIO coprocessor (p0) is fully emulated, double coprocessor (p4) arithmetic is not emulated yet |
+| **SIO** | $${\color{yellow}✓}$$ | CPUID, GPIO, FIFOs, spinlocks, doorbells. No interpolators, TMDS, RISC-V timer |
+| **GPIO/Pads** | $${\color{yellow}✓}$$ | IO_BANK0 and PADS_BANK0 with RP2350 layout, GPIO30-47 (RP2350B) not supported |
+| **Clocks/XOSC/PLL** | $${\color{green}✓}$$ | |
+| **Timers** | $${\color{yellow}✓}$$ | TIMER0/1, same limitations as on RP2040 |
+| **Watchdog/Ticks** | $${\color{green}✓}$$ | Watchdog counts ticks of the TICKS block WATCHDOG generator, scratch registers and reboot reason are kept over reboot |
+| **UART** | $${\color{green}✓}$$ | UART0/1 |
+| **Resets** | $${\color{yellow}✓}$$ | RESET_DONE reports all peripherals ready |
+| **Others** | $${\color{red}✗}$$ | DMA, PIO, SPI, I2C, ADC, PWM, USB, HSTX, QMI, OTP, POWMAN, TRNG, SHA256 |
+
 # How to define own board
 Raspberry Pico configuration may be extended to configure board connections.
 As an example you can check `tests/pio/clocked_input/raspberry_pico_with_redirected_spi.repl`.
@@ -149,8 +179,14 @@ You can check example usages inside tests/pio/pio_blink/pio_blink.resc or tests/
 This respository is highly coupled with Renode version.
 Use this repository with stable Renode **1.17.1**.
 
-On Linux, use the `linux-portable.tar.gz` package rather than the dotnet portable build.
-For some reason dotnet version reports problems with IronPython, but it may be issue visible only on my machine.
+On Linux use `renode-1.17.1.linux-portable.tar.gz` (bundled runtime, used by CI).
+
+Building `Peripherals.dll` requires the .NET 10 SDK. The build looks for Renode assemblies in `RenodePath`
+(default `/opt/renode`); `run_tests.sh` derives it from the `renode` found on `PATH`, otherwise pass it explicitly:
+
+```bash
+dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode_1.17.1-portable
+```
 
 # Testing
 I am testing simulator code using official pico-examples and some custom made build on top of pico-examples. For more informations look at pico_example_patches. Current tests list with statuses:
@@ -165,7 +201,12 @@ Tests require Python dependencies to be installed. The recommended way is to use
 
 # Run tests
 ./run_tests.sh
+
+# Run tests of one board only: rp2040, rp2350 or all (default)
+./run_tests.sh --board rp2350
 ```
+
+RP2040 tests are listed in `tests/tests.yaml`, RP2350 tests in `tests/tests_rp2350.yaml`.
 
 Alternatively, you can manually set up the environment:
 

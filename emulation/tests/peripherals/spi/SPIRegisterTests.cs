@@ -98,18 +98,18 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
         {
             var gpio = new MockGPIO();
             
-            gpio.SetPinFunction(3, RP2040GPIO.GpioFunction.SPI0_TX);
-            gpio.SetPinFunction(4, RP2040GPIO.GpioFunction.SPI0_RX);
-            gpio.SetPinFunction(2, RP2040GPIO.GpioFunction.SPI0_SCK);
-            gpio.SetPinFunction(1, RP2040GPIO.GpioFunction.SPI0_CSN);
+            gpio.SetPinFunction(3, RpGpioFunction.SPI0_TX);
+            gpio.SetPinFunction(4, RpGpioFunction.SPI0_RX);
+            gpio.SetPinFunction(2, RpGpioFunction.SPI0_SCK);
+            gpio.SetPinFunction(1, RpGpioFunction.SPI0_CSN);
             
-            if (gpio.GetPinFunction(3) != RP2040GPIO.GpioFunction.SPI0_TX)
+            if (gpio.GetPinFunction(3) != RpGpioFunction.SPI0_TX)
                 throw new Exception("Pin 3 should be SPI0_TX");
-            if (gpio.GetPinFunction(4) != RP2040GPIO.GpioFunction.SPI0_RX)
+            if (gpio.GetPinFunction(4) != RpGpioFunction.SPI0_RX)
                 throw new Exception("Pin 4 should be SPI0_RX");
-            if (gpio.GetPinFunction(2) != RP2040GPIO.GpioFunction.SPI0_SCK)
+            if (gpio.GetPinFunction(2) != RpGpioFunction.SPI0_SCK)
                 throw new Exception("Pin 2 should be SPI0_SCK");
-            if (gpio.GetPinFunction(1) != RP2040GPIO.GpioFunction.SPI0_CSN)
+            if (gpio.GetPinFunction(1) != RpGpioFunction.SPI0_CSN)
                 throw new Exception("Pin 1 should be SPI0_CSN");
         }
 
@@ -118,18 +118,18 @@ namespace Antmicro.Renode.Tests.Peripherals.SPI
         {
             var gpio = new MockGPIO();
             
-            gpio.SetPinFunction(11, RP2040GPIO.GpioFunction.SPI1_TX);
-            gpio.SetPinFunction(12, RP2040GPIO.GpioFunction.SPI1_RX);
-            gpio.SetPinFunction(10, RP2040GPIO.GpioFunction.SPI1_SCK);
-            gpio.SetPinFunction(9, RP2040GPIO.GpioFunction.SPI1_CSN);
+            gpio.SetPinFunction(11, RpGpioFunction.SPI1_TX);
+            gpio.SetPinFunction(12, RpGpioFunction.SPI1_RX);
+            gpio.SetPinFunction(10, RpGpioFunction.SPI1_SCK);
+            gpio.SetPinFunction(9, RpGpioFunction.SPI1_CSN);
             
-            if (gpio.GetPinFunction(11) != RP2040GPIO.GpioFunction.SPI1_TX)
+            if (gpio.GetPinFunction(11) != RpGpioFunction.SPI1_TX)
                 throw new Exception("Pin 11 should be SPI1_TX");
-            if (gpio.GetPinFunction(12) != RP2040GPIO.GpioFunction.SPI1_RX)
+            if (gpio.GetPinFunction(12) != RpGpioFunction.SPI1_RX)
                 throw new Exception("Pin 12 should be SPI1_RX");
-            if (gpio.GetPinFunction(10) != RP2040GPIO.GpioFunction.SPI1_SCK)
+            if (gpio.GetPinFunction(10) != RpGpioFunction.SPI1_SCK)
                 throw new Exception("Pin 10 should be SPI1_SCK");
-            if (gpio.GetPinFunction(9) != RP2040GPIO.GpioFunction.SPI1_CSN)
+            if (gpio.GetPinFunction(9) != RpGpioFunction.SPI1_CSN)
                 throw new Exception("Pin 9 should be SPI1_CSN");
         }
 

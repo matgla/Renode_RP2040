@@ -21,23 +21,23 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private readonly int numberOfPins;
         private readonly Dictionary<int, bool> pinStates;
         private readonly Dictionary<int, bool> pinDirections; // true = output
-        private readonly Dictionary<int, RP2040GPIO.GpioFunction> pinFunctions;
-        private readonly List<Action<int, RP2040GPIO.GpioFunction>> functionChangeCallbacks;
+        private readonly Dictionary<int, RpGpioFunction> pinFunctions;
+        private readonly List<Action<int, RpGpioFunction>> functionChangeCallbacks;
 
         public MockGPIO(int numberOfPins = 30)
         {
             this.numberOfPins = numberOfPins;
             pinStates = new Dictionary<int, bool>();
             pinDirections = new Dictionary<int, bool>();
-            pinFunctions = new Dictionary<int, RP2040GPIO.GpioFunction>();
-            functionChangeCallbacks = new List<Action<int, RP2040GPIO.GpioFunction>>();
+            pinFunctions = new Dictionary<int, RpGpioFunction>();
+            functionChangeCallbacks = new List<Action<int, RpGpioFunction>>();
 
             // Initialize all pins to default state (high/input/none)
             for (int i = 0; i < numberOfPins; i++)
             {
                 pinStates[i] = true;  // Default high (pulled up)
                 pinDirections[i] = false;  // Default input
-                pinFunctions[i] = RP2040GPIO.GpioFunction.NONE;
+                pinFunctions[i] = RpGpioFunction.NONE;
             }
         }
 
@@ -50,7 +50,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 pinStates[i] = true;
                 pinDirections[i] = false;
-                pinFunctions[i] = RP2040GPIO.GpioFunction.NONE;
+                pinFunctions[i] = RpGpioFunction.NONE;
             }
             functionChangeCallbacks.Clear();
         }
@@ -59,7 +59,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         /// Subscribe to GPIO function change events.
         /// Required by I2C to detect when pins are configured for I2C function.
         /// </summary>
-        public void SubscribeOnFunctionChange(Action<int, RP2040GPIO.GpioFunction> callback)
+        public void SubscribeOnFunctionChange(Action<int, RpGpioFunction> callback)
         {
             functionChangeCallbacks.Add(callback);
         }
@@ -68,7 +68,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         /// Set the function of a pin and notify subscribers.
         /// Used by tests to simulate I2C pin configuration.
         /// </summary>
-        public void SetPinFunction(int pin, RP2040GPIO.GpioFunction function)
+        public void SetPinFunction(int pin, RpGpioFunction function)
         {
             if (pin < 0 || pin >= numberOfPins)
                 throw new ArgumentOutOfRangeException(nameof(pin));
@@ -85,7 +85,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         /// <summary>
         /// Get the current function of a pin.
         /// </summary>
-        public RP2040GPIO.GpioFunction GetPinFunction(int pin)
+        public RpGpioFunction GetPinFunction(int pin)
         {
             if (pin < 0 || pin >= numberOfPins)
                 throw new ArgumentOutOfRangeException(nameof(pin));
@@ -175,8 +175,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         /// </summary>
         public void ConfigureI2C0Pins(int sdaPin = 0, int sclPin = 1)
         {
-            SetPinFunction(sdaPin, RP2040GPIO.GpioFunction.I2C0_SDA);
-            SetPinFunction(sclPin, RP2040GPIO.GpioFunction.I2C0_SCL);
+            SetPinFunction(sdaPin, RpGpioFunction.I2C0_SDA);
+            SetPinFunction(sclPin, RpGpioFunction.I2C0_SCL);
         }
 
         /// <summary>
@@ -185,8 +185,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         /// </summary>
         public void ConfigureI2C1Pins(int sdaPin = 2, int sclPin = 3)
         {
-            SetPinFunction(sdaPin, RP2040GPIO.GpioFunction.I2C1_SDA);
-            SetPinFunction(sclPin, RP2040GPIO.GpioFunction.I2C1_SCL);
+            SetPinFunction(sdaPin, RpGpioFunction.I2C1_SDA);
+            SetPinFunction(sclPin, RpGpioFunction.I2C1_SCL);
         }
 
         /// <summary>

@@ -19,9 +19,11 @@ using System;
 namespace Antmicro.Renode.Peripherals.Timers
 {
 
+    // RP2040 watchdog with its own tick generator (TICK register). RP2350 watchdog is the
+    // same except the tick comes from the TICKS block, which is passed as ticks.
     public class RP2040Watchdog : RP2040PeripheralBase
     {
-        public RP2040Watchdog(Machine machine, ulong address, RP2040Clocks clocks) : base(machine, address)
+        public RP2040Watchdog(Machine machine, ulong address, IRPClocks clocks, RP2350Ticks ticks = null) : base(machine, address)
         {
             // tick is 1us always according to datasheet
             // but due to errata ticks are incremented twice instead of once, so easiest way
@@ -32,9 +34,17 @@ namespace Antmicro.Renode.Peripherals.Timers
             scratch = new uint[8];
             forced = false;
             rebootedByTimer = false;
+            this.ticks = ticks;
             DefineRegisters();
             Reset();
-            clocks.OnRefClockChange(UpdateTimerFrequency);
+            if (ticks == null)
+            {
+                clocks.OnRefClockChange(UpdateTimerFrequency);
+            }
+            else
+            {
+                ticks.OnTickChange(RP2350Ticks.Generator.Watchdog, UpdateTickFrequency);
+            }
         }
 
         public override void Reset()
@@ -45,6 +55,23 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.Enabled = false;
             timer.Limit = 0;
             timer.Value = 0;
+            enabled = false;
+        }
+
+        private void UpdateTickFrequency(ulong frequency)
+        {
+            // RP2350: one tick per count, RP2040-E1 is fixed
+            tickFrequency = frequency;
+            if (frequency != 0)
+            {
+                timer.Frequency = frequency;
+            }
+            UpdateTimerEnabled();
+        }
+
+        private void UpdateTimerEnabled()
+        {
+            timer.Enabled = enabled && (ticks == null || tickFrequency != 0);
         }
 
         private void UpdateTimerFrequency(long frequency)
@@ -53,6 +80,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 this.Log(LogLevel.Debug, "Watchdog disabled due to lack of cycles configuration");
                 timer.Enabled = false;
+                return;
             }
 
             // * 2 due to bug in RP2040, please check errrata RP2040-E1 inside datasheet
@@ -76,9 +104,10 @@ namespace Antmicro.Renode.Peripherals.Timers
                 .WithReservedBits(27, 3)
                 .WithFlag(30, writeCallback: (_, value) =>
                 {
-                    timer.Enabled = value;
+                    enabled = value;
+                    UpdateTimerEnabled();
                     this.Log(LogLevel.Debug, "Watchdog enable: {0}", value);
-                }, valueProviderCallback: _ => timer.Enabled, name: "ENABLED")
+                }, valueProviderCallback: _ => enabled, name: "ENABLED")
                 .WithFlag(31, FieldMode.Write, writeCallback: (_, value) =>
                 {
                     if (value)
@@ -113,11 +142,16 @@ namespace Antmicro.Renode.Peripherals.Timers
                 }
             }
 
+            if (ticks != null)
+            {
+                return;
+            }
+
             Registers.TICK.Define(this)
                 .WithValueField(0, 9, out cycles,
                     writeCallback: (_, value) =>
                     {
-                        UpdateTimerFrequency(clocks.ReferenceClockFrequency);
+                        UpdateTimerFrequency((long)clocks.ReferenceClockFrequency);
                     }, name: "CYCLES")
                 .WithFlag(9, out tickEnable, name: "ENABLE")
                 .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => timer.Enabled, name: "RUNNING")
@@ -128,7 +162,14 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void TimeoutReboot()
         {
+            // limit event queued before the reset which disabled the watchdog
+            if (!enabled)
+            {
+                return;
+            }
             this.Log(LogLevel.Info, "Watchdog fired!");
+            // one-shot timer is stopped now, chip reset clears ENABLE too
+            enabled = false;
             rebootedByTimer = true;
             forced = false;
             Reboot();
@@ -149,9 +190,16 @@ namespace Antmicro.Renode.Peripherals.Timers
                     return;
                 }
             }
+            // timer may fire again before the scheduled reset is executed
+            if (rebootPending)
+            {
+                return;
+            }
+            rebootPending = true;
             this.Log(LogLevel.Info, "Machine reboot scheduled");
             machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
             {
+                rebootPending = false;
                 var periphs = machine.SystemBus.GetRegisteredPeripherals();
                 foreach (var peri in periphs)
                 {
@@ -166,7 +214,11 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private LimitTimer timer;
-        private RP2040Clocks clocks;
+        private IRPClocks clocks;
+        private readonly RP2350Ticks ticks;
+        private ulong tickFrequency;
+        private bool enabled;
+        private bool rebootPending;
 
         private IFlagRegisterField pauseJtag;
         private IFlagRegisterField pauseDbg0;

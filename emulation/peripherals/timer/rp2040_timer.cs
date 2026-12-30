@@ -69,15 +69,21 @@ namespace Antmicro.Renode.Peripherals.Timers
             ARMED = 0x20,
             TIMERAWH = 0x24,
             TIMERAWL = 0x28,
-            INTR = 0x34,
-            INTE = 0x38,
-            INTF = 0x3c,
-            INTS = 0x40
+        }
+
+        private enum InterruptRegisters
+        {
+            INTR = 0x0,
+            INTE = 0x4,
+            INTF = 0x8,
+            INTS = 0xc
         }
 
         Alarm[] alarms;
-        public RP2040Timer(Machine machine, ulong address) : base(machine, address)
+        // RP2350 has LOCKED and SOURCE registers before interrupt registers, which starts at 0x3c
+        public RP2040Timer(Machine machine, ulong address, long interruptRegistersOffset = 0x34) : base(machine, address)
         {
+            this.interruptRegistersOffset = interruptRegistersOffset;
             IRQs = new GPIO[4];
             for (int i = 0; i < 4; ++i)
             {
@@ -119,7 +125,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                     valueProviderCallback: _ => Clock.Value & 0xffffffff,
                     name: "TIMERAWL");
 
-            Registers.INTR.Define(this)
+            DefineInterruptRegister(InterruptRegisters.INTR)
                 .WithFlags(0, 4, FieldMode.Write,
                     writeCallback: (i, _, value) =>
                     {
@@ -132,17 +138,17 @@ namespace Antmicro.Renode.Peripherals.Timers
                     writeCallback: (i, _, value) => alarms[i].Enable(!value),
                     name: "ARMED");
 
-            Registers.INTS.Define(this)
+            DefineInterruptRegister(InterruptRegisters.INTS)
                 .WithFlags(0, 4, FieldMode.Read,
                     valueProviderCallback: (i, _) => alarms[i].IrqEnabled,
                     name: "INTS");
 
-            Registers.INTE.Define(this)
+            DefineInterruptRegister(InterruptRegisters.INTE)
                 .WithFlags(0, 4, FieldMode.Write | FieldMode.Read,
                     writeCallback: (i, _, value) => alarms[i].IrqEnabled = true,
                     name: "INTE");
 
-            Registers.INTF.Define(this)
+            DefineInterruptRegister(InterruptRegisters.INTF)
                 .WithFlags(0, 4, FieldMode.Write | FieldMode.Read,
                     writeCallback: (i, _, value) => alarms[i].Irq.Set(value),
                     name: "INTF");
@@ -166,6 +172,11 @@ namespace Antmicro.Renode.Peripherals.Timers
                 }
             }
         }
+        private DoubleWordRegister DefineInterruptRegister(InterruptRegisters register)
+        {
+            return RegistersCollection.DefineRegister(interruptRegistersOffset + (long)register);
+        }
+
         public GPIO[] IRQs { get; private set; }
         public GPIO IRQ0 => IRQs[0];
         public GPIO IRQ1 => IRQs[1];
@@ -173,5 +184,6 @@ namespace Antmicro.Renode.Peripherals.Timers
         public GPIO IRQ3 => IRQs[3];
 
         private LimitTimer Clock;
+        private readonly long interruptRegistersOffset;
     }
 }
