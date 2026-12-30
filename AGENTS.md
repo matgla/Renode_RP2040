@@ -54,12 +54,15 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 .
 ├── boards/                    # Board configuration files
 │   ├── raspberry_pico.repl   # Raspberry Pi Pico board definition
+│   ├── raspberry_pico_managed_pio.repl # Raspberry Pi Pico with the C# PIO
 │   ├── raspberry_pico2.repl  # Raspberry Pi Pico 2 (RP2350A) board definition
 │   ├── initialize_raspberry_pico.resc  # Initialization script
 │   └── initialize_custom_board.resc    # Custom board template
 ├── bootroms/                  # RP2040 bootrom binaries
 │   └── rp2040/
 ├── cores/                     # MCU core definitions
+│   ├── rp2040_base.repl      # RP2040 peripherals without the PIO
+│   ├── rp2040_managed_pio.repl # RP2040 with the C# PIO
 │   ├── rp2040.repl           # RP2040 peripheral description
 │   ├── rp2350a.repl          # RP2350A peripheral description (basic support)
 │   ├── initialize_peripherals.resc     # Peripheral loading script (DLL mode)
@@ -305,6 +308,7 @@ PIO is implemented as an **external C++ simulator** (`piosim`) due to performanc
 - **Synchronization**: Renode executes multiple steps at once per CPU, so manual synchronization is necessary for PIO interworking
 - **Download**: Use `piosim/fetch_piosim.py` to download pre-built libraries
 - **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
+- **Managed PIO (optional)**: `RP2040ManagedPio` is a C# model without the library, used by `cores/rp2040_managed_pio.repl` and `boards/raspberry_pico_managed_pio.repl`. `RP2040PioPins` connects it to the GPIO and clocks. Tests are in `tests/testcases/pio/managed_pio` and `tests/unit/pio`
 
 ### Peripheral Implementation Pattern
 
