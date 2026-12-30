@@ -93,6 +93,17 @@ Watchdog Reboot Twice Keeps Scratch 0
     Register Should Be    ${WATCHDOG_BASE}    0x08    2
     Register Should Be    ${WATCHDOG_BASE}    0x0c    0x11111111
 
+Watchdog Reboot With Unnamed Peripheral
+    # SilenceRange registers a peripheral without a name; the reboot used to
+    # throw KeyNotFoundException on it (BT2)
+    Prepare Boot
+    Execute Command    sysbus SilenceRange <0x30000000 0x1000>
+    Write Register     ${WATCHDOG_BASE}    0x0c    0x11111111
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.001"
+    Register Should Be    ${WATCHDOG_BASE}    0x08    2
+    Register Should Be    ${WATCHDOG_BASE}    0x0c    0x11111111
+
 Core 1 Waits In The Bootrom
     Prepare Boot
     Execute Command    cpu0 IsHalted true
@@ -134,7 +145,6 @@ Psm Reset Values
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT1 Watchdog Vector Boot To Sram
-    [Tags]    BT1    robot:skip-on-failure
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord 0x20010000 0xe7fee7fe
     Write Watchdog Vector    0x20010000
@@ -144,14 +154,12 @@ BT1 Watchdog Vector Boot To Sram
     Register Should Be    0x20000000    0x10000    0xe7fee7fe
 
 BT3 Machine Reset Clears Scratch
-    [Tags]    BT3    robot:skip-on-failure
     Prepare Boot
     Write Register     ${WATCHDOG_BASE}    0x18    0x20040000
     Execute Command    machine Reset
     Register Should Be    ${WATCHDOG_BASE}    0x18    0
 
 BT3 Machine Reset After Watchdog Reboot Clears Reason And Scratch
-    [Tags]    BT3    robot:skip-on-failure
     Prepare Boot
     Write Register     ${WATCHDOG_BASE}    0x18    0x20040000
     Reboot By Watchdog
