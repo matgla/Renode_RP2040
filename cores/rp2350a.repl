@@ -22,17 +22,15 @@ bootram_registers: Miscellaneous.RP2350BootRamRegisters @ sysbus 0x400e0800
 usbram: Memory.MappedMemory @ sysbus 0x50100000
     size: 0x1000
 
-cpu0: CPU.CortexM @ sysbus
+cpu0: CPU.RP2350CortexM @ sysbus
     cpuType: "cortex-m33"
-    enableTrustZone: true
     numberOfSAURegions: 8
     id: 0
     nvic: nvic0
     PerformanceInMips: 150
 
-cpu1: CPU.CortexM @ sysbus
+cpu1: CPU.RP2350CortexM @ sysbus
     cpuType: "cortex-m33"
-    enableTrustZone: true
     numberOfSAURegions: 8
     id: 1
     nvic: nvic1
@@ -40,14 +38,14 @@ cpu1: CPU.CortexM @ sysbus
     init:
         IsHalted false
 
-nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic0: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
         address: 0xe000e000;
         cpu: cpu0
     }
     systickFrequency: 150000000
     -> cpu0@0
 
-nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic1: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
         address: 0xe000e000;
         cpu: cpu1
     }

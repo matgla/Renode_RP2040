@@ -29,6 +29,8 @@
     <Compile Include="peripherals/clocks/rp2350_clocks.cs" />
     
     <!-- CPU -->
+    <Compile Include="peripherals/cpu/rp2350_cortex_m.cs" />
+    <Compile Include="peripherals/cpu/rp2350_nvic.cs" />
     <Compile Include="peripherals/cpu/rp2350_coprocessors.cs" />
 
     <!-- Power -->

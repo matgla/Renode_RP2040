@@ -146,7 +146,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         EmulateDcp(cpu, next, firstHalfword, secondHalfword);
                         break;
                     default:
-                        EmulateRcp(cpu, firstHalfword, secondHalfword);
+                        EmulateRcp(cpu, next, firstHalfword, secondHalfword);
                         break;
                 }
                 next += 4;
@@ -291,8 +291,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return (firstHalfword & 0xEFF0) == 0xEC50;
         }
 
-        private void EmulateRcp(CortexM cpu, uint firstHalfword, uint secondHalfword)
+        private void EmulateRcp(CortexM cpu, ulong pc, uint firstHalfword, uint secondHalfword)
         {
+            if (firstHalfword == RcpPanicFirstHalfword && secondHalfword == RcpPanicSecondHalfword)
+            {
+                // Hardware stops the core here
+                if (reportedPanics.Add(pc))
+                {
+                    this.Log(LogLevel.Error, "{0}: rcp_panic at 0x{1:X}, a check of the bootrom failed", cpu.GetName(), pc);
+                }
+                return;
+            }
+
             if (!IsMrc(firstHalfword, secondHalfword))
             {
                 // canary/boolean/count checks, salt writes, panics, delays
@@ -318,6 +328,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly CortexM[] cpus;
         private readonly HashSet<ulong> hooked = new HashSet<ulong>();
         private readonly HashSet<ulong> reportedUnhandled = new HashSet<ulong>();
+        private readonly HashSet<ulong> reportedPanics = new HashSet<ulong>();
 
         // bootrom, flash, SRAM
         private static readonly Dictionary<ulong, ulong> CodeRegions = new Dictionary<ulong, ulong>
@@ -334,5 +345,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const uint ApsrFlagsMask = 0xF0000000;
         // RCP boolean true, salt of both cores is initialised after bootrom boot
         private const uint RcpTrue = 0xa500a500;
+        // MCR p7, #0, r0, c0, c0, #1
+        private const uint RcpPanicFirstHalfword = 0xee00;
+        private const uint RcpPanicSecondHalfword = 0x0720;
     }
 }
