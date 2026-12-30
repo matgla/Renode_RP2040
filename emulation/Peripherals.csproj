@@ -43,7 +43,9 @@
     <Compile Include="peripherals/timer/rp2350_ticks.cs" />
     
     <!-- PIO -->
-    <Compile Include="peripherals/pio/rp2040_pio.cs" />
+    <Compile Include="peripherals/pio/pio_interfaces.cs" />
+    <Compile Include="peripherals/pio/rp2040_piosim.cs" />
+    <Compile Include="peripherals/pio/rp2040_pio_pins.cs" />
     
     <!-- SPI -->
     <Compile Include="peripherals/spi/rp2040_spi.cs" />

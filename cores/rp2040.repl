@@ -52,20 +52,28 @@ uart0:
     DMATransmitRequest -> dma@20
     DMAReceiveRequest -> dma@21
 
-piocpu0: CPU.RP2040PIOCPU @ sysbus
+piocpu0: CPU.RP2040PioSim @ sysbus
     cpuType: "rp2040_pio"
     address: 0x50200000
-    gpio: gpio
+    pins: pioPins
     PerformanceInMips: 1
     id: 0
-    clocks: clocks
+    IRQ0 -> nvic0@7 | nvic1@7
+    IRQ1 -> nvic0@8 | nvic1@8
+    [0-7] -> dma@[0-7]
 
-piocpu1: CPU.RP2040PIOCPU @ sysbus
+piocpu1: CPU.RP2040PioSim @ sysbus
     cpuType: "rp2040_pio"
     address: 0x50300000
-    gpio: gpio
+    pins: pioPins
     PerformanceInMips: 1
     id: 1
+    IRQ0 -> nvic0@9 | nvic1@9
+    IRQ1 -> nvic0@10 | nvic1@10
+    [0-7] -> dma@[8-15]
+
+pioPins: Miscellaneous.RP2040PioPins @ none
+    gpio: gpio
     clocks: clocks
 
 // raspberrypi,rp2040 overlay

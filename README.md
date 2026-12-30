@@ -53,6 +53,11 @@ PIO is implemented as external simulator written in C++: `piosim` directory. Dec
 Due to that PIO is modelled as additional CPU.
 Renode executes more than 1 step at once on given CPU, so manual synchronization is necessary in some cases, like interworking between SPI and PIO.
 
+`piosim` is event driven: cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
+
+Many PIO cycles are executed at one moment of the virtual time, at most one global quantum. A device that needs exact times has to use the cycle number
+instead of the virtual time: every pin change is reported by the event `IPioPins.Driven` as (block, system clock cycle, output levels, output enables).
+
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:
 > If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.

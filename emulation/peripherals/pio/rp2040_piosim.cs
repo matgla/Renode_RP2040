@@ -13,6 +13,9 @@ using Antmicro.Renode.Peripherals.Bus;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Diagnostics;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 
 namespace Antmicro.Renode.Peripherals.CPU
 {
@@ -20,6 +23,9 @@ namespace Antmicro.Renode.Peripherals.CPU
     public delegate void ActionInt32(int arg);
     public delegate uint FuncInt32UInt32UInt32(int arg1, uint arg2);
     public delegate void ActionInt32UInt32UInt32(int arg1, uint arg2, uint arg3);
+    public delegate void ActionInt32UInt32(int arg1, uint arg2);
+    public delegate uint FuncUInt32Int32(int arg);
+    public delegate ulong FuncUInt64Int32(int arg);
 
     public static class PioSimPathExtension
     {
@@ -37,7 +43,7 @@ namespace Antmicro.Renode.Peripherals.CPU
     // parts of this class can be left unmodified;
     // to integrate an external simulator you need to
     // look for comments in the code below
-    public class RP2040PIOCPU : BaseCPU, IRP2040Peripheral, IGPIOReceiver, ITimeSink, IDisposable, IDoubleWordPeripheral, IKnownSize
+    public class RP2040PioSim : BaseCPU, IRP2040Peripheral, IGPIOReceiver, ITimeSink, IDisposable, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, INumberedGPIOOutput, IPioBlock
     {
         private static string GetSourceFileDirectory([CallerFilePath] string sourceFilePath = "")
         {
@@ -69,7 +75,7 @@ namespace Antmicro.Renode.Peripherals.CPU
             return Path.GetFullPath(basepath + "/" + libraryName);
         }
 
-        public RP2040PIOCPU(string cpuType, IMachine machine, ulong address, GPIOPort.RP2040GPIO gpio, uint id, IRPClocks clocks,
+        public RP2040PioSim(string cpuType, IMachine machine, ulong address, IPioPins pins, uint id,
             Endianess endianness = Endianess.LittleEndian, CpuBitness bitness = CpuBitness.Bits32)
             : base(id + 100, cpuType, machine, endianness, bitness)
         {
@@ -87,98 +93,214 @@ namespace Antmicro.Renode.Peripherals.CPU
             string libraryFile = GetPioSimLibraryPath(piosimPath);
             binder = new NativeBinder(this, libraryFile);
             machine.GetSystemBus(this).Register(this, new BusRangeRegistration(new Antmicro.Renode.Core.Range(address, (ulong)Size)));
-            this.gpio = gpio;
-            gpioFunction = id == 0 ? GPIOPort.RpGpioFunction.PIO0 : GPIOPort.RpGpioFunction.PIO1;
+            this.pins = pins;
+            IRQ0 = new GPIO();
+            IRQ1 = new GPIO();
+            Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, 8).ToDictionary(i => i, i => (IGPIO)new GPIO()));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
-            gpio.ReevaluatePioActions.Add((uint steps) =>
-            {
-                totalExecutedInstructions += PioExecute(pioId, steps);
-            });
-            clocks.OnSystemClockChange(UpdateClocks);
+            PioInitialize(pioId);
+            pins.Attach(this, pioId);
 
             this.Log(LogLevel.Info, "PIO{0} successfuly created!", id);
         }
 
         [ConnectionRegion("XOR")]
-        public virtual void WriteDoubleWordXor(long offset, uint value)
-        {
-            PioWriteMemory(pioId, (uint)offset, PioReadMemory(pioId, (uint)offset) ^ value);
-        }
+        public virtual void WriteDoubleWordXor(long offset, uint value) => WriteAlias(offset, value, (a, b) => a ^ b);
 
         [ConnectionRegion("SET")]
-        public virtual void WriteDoubleWordSet(long offset, uint value)
-        {
-            PioWriteMemory(pioId, (uint)offset, PioReadMemory(pioId, (uint)offset) | value);
-        }
+        public virtual void WriteDoubleWordSet(long offset, uint value) => WriteAlias(offset, value, (a, b) => a | b);
 
         [ConnectionRegion("CLEAR")]
-        public virtual void WriteDoubleWordClear(long offset, uint value)
-        {
-            PioWriteMemory(pioId, (uint)offset, PioReadMemory(pioId, (uint)offset) & (~value));
-        }
+        public virtual void WriteDoubleWordClear(long offset, uint value) => WriteAlias(offset, value, (a, b) => a & ~b);
 
         [ConnectionRegion("XOR")]
-        public virtual uint ReadDoubleWordXor(long offset)
-        {
-            return PioReadMemory(pioId, (uint)offset);
-        }
+        public virtual uint ReadDoubleWordXor(long offset) => ReadDoubleWord(offset);
 
         [ConnectionRegion("SET")]
-        public virtual uint ReadDoubleWordSet(long offset)
-        {
-            return PioReadMemory(pioId, (uint)offset);
-        }
+        public virtual uint ReadDoubleWordSet(long offset) => ReadDoubleWord(offset);
 
         [ConnectionRegion("CLEAR")]
-        public virtual uint ReadDoubleWordClear(long offset)
+        public virtual uint ReadDoubleWordClear(long offset) => ReadDoubleWord(offset);
+
+        // Registers without a value to modify (FIFOs, instruction memory, SMx_INSTR) and flags cleared by writing 1 take the written bits
+        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
         {
-            return PioReadMemory(pioId, (uint)offset);
+            bool plain = offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
+                || (offset >= 0xc8 && offset < 0x128 && (offset - 0xc8) % 0x18 == 0x10);
+            lock (this)
+            {
+                used = true;
+                PioWriteMemory(pioId, (uint)offset, plain ? value : operation(PioReadMemory(pioId, (uint)offset), value));
+            }
+            UpdateInterrupts();
         }
 
-        private void UpdateClocks(long systemClockFrequency)
+        public long Frequency
         {
-            uint newPerformance = (uint)(systemClockFrequency / 1000000);
-            if (newPerformance == 0)
+            get => frequency;
+            set
             {
-                newPerformance = 1;
+                frequency = value;
+                uint newPerformance = (uint)Math.Max(1, value / 1000000);
+                this.PerformanceInMips = newPerformance;
+                this.Log(LogLevel.Debug, "Changing clock frequency to: {0} MIPS", newPerformance);
             }
-            this.PerformanceInMips = newPerformance;
-            this.Log(LogLevel.Debug, "Changing clock frequency to: {0} MIPS", newPerformance);
         }
 
         public override void Start()
         {
+            LoadPins();
             base.Start();
-
-            PioInitialize(pioId);
         }
 
         public override void Reset()
         {
             base.Reset();
 
-            instructionsExecutedThisRound = 0;
-            totalExecutedInstructions = 0;
-            PioReset(pioId);
-            // [Here goes an invocation resetting the external simulator (if needed)]
-            // [This can be used to revert the internal state of the simulator to the initial form]
+            lock (this)
+            {
+                instructionsExecutedThisRound = 0;
+                totalExecutedInstructions = 0;
+                stepsAhead = 0;
+                used = false;
+                PioReset(pioId);
+                LoadPins();
+                pins.Drive(pioId, PioCycle(pioId), 0, 0);
+            }
+            IRQ0.Unset();
+            IRQ1.Unset();
+        }
+
+        private void LoadPins()
+        {
+            PioReportAllWrites(pioId, pins.NeedsAllWrites ? 1u : 0u);
+            PioSetInputs(pioId, (uint)pins.Inputs, uint.MaxValue);
         }
 
         public virtual uint ReadDoubleWord(long offset)
         {
+            uint value;
             lock (this)
             {
-                return (uint)PioReadMemory(pioId, (uint)offset);
+                value = PioReadMemory(pioId, (uint)offset);
             }
+            UpdateInterrupts();
+            return value;
         }
 
         public virtual void WriteDoubleWord(long offset, uint value)
         {
             lock (this)
             {
-                PioWriteMemory(pioId, (uint)offset, (uint)value);
+                used = true;
+                PioWriteMemory(pioId, (uint)offset, value);
+            }
+            UpdateInterrupts();
+        }
+
+        // Byte and halfword writes are replicated on all lanes of the 32-bit bus (datasheet 2.1.4)
+        public void WriteByte(long offset, byte value) => WriteDoubleWord(offset & ~3L, value * 0x01010101u);
+        public void WriteWord(long offset, ushort value) => WriteDoubleWord(offset & ~3L, value * 0x00010001u);
+        public byte ReadByte(long offset) => (byte)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 3) * 8);
+        public ushort ReadWord(long offset) => (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 2) * 8);
+
+        // The library only stores the change, so this is safe from any thread, also while the PIO is running
+        public void OnPinChanged(int pin, bool level)
+        {
+            PioSetInputs(pioId, level ? 1u << pin : 0, 1u << pin);
+        }
+
+        public void RunAhead(uint steps)
+        {
+            Execute(steps);
+            lock (this)
+            {
+                stepsAhead += steps;
+            }
+        }
+
+        // Number of the current system clock cycle, the same as in IPioPins.Drive
+        public ulong Cycle
+        {
+            get
+            {
+                lock (this)
+                {
+                    return PioCycle(pioId);
+                }
+            }
+        }
+
+        public GPIO IRQ0 { get; }
+        public GPIO IRQ1 { get; }
+
+        // 0-3: TX DREQ, 4-7: RX DREQ
+        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
+
+        // The library stops when a FIFO level or an interrupt flag changes. The DMA runs then without the lock of this PIO,
+        // because its transfers come back through the system bus
+        private void Execute(uint steps)
+        {
+            while (steps > 0)
+            {
+                ServiceRequests();
+                lock (this)
+                {
+                    steps -= PioExecute(pioId, steps);
+                }
+                UpdateInterrupts();
+            }
+        }
+
+        // Repeats every active request until the DMA stops moving words
+        private void ServiceRequests()
+        {
+            if (!used)
+            {
+                return;
+            }
+            uint requests = Signals() >> 8;
+            for (int line = 0; line < 8; ++line)
+            {
+                var connection = Connections[line];
+                while ((requests >> line & 1) != 0 && connection.IsConnected)
+                {
+                    uint before = FifoLevels();
+                    connection.Toggle();
+                    if (FifoLevels() == before)
+                    {
+                        break;
+                    }
+                    requests = Signals() >> 8;
+                }
+            }
+        }
+
+        private void UpdateInterrupts()
+        {
+            lock (interruptLock)
+            {
+                uint lines = Signals();
+                IRQ0.Set((lines & 1) != 0);
+                IRQ1.Set((lines & 2) != 0);
+            }
+        }
+
+        private uint Signals()
+        {
+            lock (this)
+            {
+                return PioSignals(pioId);
+            }
+        }
+
+        private uint FifoLevels()
+        {
+            lock (this)
+            {
+                return PioReadMemory(pioId, FifoLevelRegister);
             }
         }
 
@@ -219,12 +341,15 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             try
             {
-                // [Here comes the invocation of the external simulator for the given amount of instructions]
-                // [This is the place where simulation of acutal instructions is to be executed]
+                uint steps = (uint)numberOfInstructionsToExecute;
+                uint done;
                 lock (this)
                 {
-                    instructionsExecutedThisRound += (ulong)PioExecute(pioId, (uint)numberOfInstructionsToExecute);
+                    done = (uint)Math.Min(stepsAhead, steps);
+                    stepsAhead -= done;
                 }
+                Execute(steps - done);
+                instructionsExecutedThisRound += steps;
             }
             catch (Exception)
             {
@@ -264,32 +389,19 @@ namespace Antmicro.Renode.Peripherals.CPU
             this.Log((LogLevel)level, s);
         }
 
+        // The library is shared by all PIO blocks and calls the object that was created last
         [Export]
-        protected virtual void GpioPinWriteBitset(uint bitset, uint bitmap)
+        protected virtual void DrivePins(uint id, ulong cycle, uint levels, uint enables)
         {
-            gpio.ClearGpioBitset((~bitset) & bitmap, gpioFunction);
-            gpio.SetGpioBitset(bitset, gpioFunction, bitmap);
+            pins.Drive((int)id, cycle, levels, enables);
         }
 
-        [Export]
-        protected virtual void GpioPindirWriteBitset(uint bitset, uint bitmap)
-        {
-            gpio.SetPinDirectionBitset(bitset, gpioFunction, bitmap);
-        }
-
-        [Export]
-        protected virtual int GpioGetPinState(uint pin)
-        {
-            return Convert.ToInt32(this.gpio.GetGpioState(pin));
-        }
-
-        [Export]
-        protected virtual uint GetGpioPinBitmap()
-        {
-            return (uint)this.gpio.GetGpioStateBitmap();
-        }
-
-        private GPIOPort.RP2040GPIO gpio;
+        private readonly IPioPins pins;
+        private readonly object interruptLock = new object();
+        private long frequency = 1000000;
+        private ulong stepsAhead;
+        private bool used; // Written since the reset? An unused PIO does not repeat requests
+        private const uint FifoLevelRegister = 0x0c;
 
         public override ulong ExecutedInstructions => totalExecutedInstructions;
 
@@ -298,7 +410,6 @@ namespace Antmicro.Renode.Peripherals.CPU
         // [This needs to be mapped to the id of the Program Counter register used by the simulator]
         private const int PCRegisterId = 0;
         private int pioId;
-        private GPIOPort.RpGpioFunction gpioFunction;
 
         [Transient]
         private NativeBinder binder;
@@ -326,6 +437,18 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         [Import]
         private FuncInt32UInt32UInt32 PioReadMemory;
+
+        [Import]
+        private ActionInt32UInt32UInt32 PioSetInputs;
+
+        [Import]
+        private FuncUInt32Int32 PioSignals;
+
+        [Import]
+        private FuncUInt64Int32 PioCycle;
+
+        [Import]
+        private ActionInt32UInt32 PioReportAllWrites;
     }
 }
 

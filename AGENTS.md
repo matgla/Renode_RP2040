@@ -303,6 +303,7 @@ Run successfully 'example' example
 PIO is implemented as an **external C++ simulator** (`piosim`) due to performance issues with C# implementation. PIO is modeled as an additional CPU.
 
 - **Synchronization**: Renode executes multiple steps at once per CPU, so manual synchronization is necessary for PIO interworking
+- **Pin interface**: `RP2040PioSim` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RP2040PioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
 - **Download**: Use `piosim/fetch_piosim.py` to download pre-built libraries
 - **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
 
