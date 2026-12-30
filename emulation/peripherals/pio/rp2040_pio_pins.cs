@@ -30,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Attach(RP2040ManagedPio pio, int id)
         {
-            var source = new Source { Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
+            var source = new Source { Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1 };
             sources[id] = source;
             for(var i = 0; i < gpio.NumberOfPins; i++)
             {
@@ -41,7 +41,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 if(function == source.Function)
                 {
-                    DrivePin(source, pin, true);
+                    // The GPIO enables the output on a function change. A pin the PIO doesn't drive keeps its level, it may be driven from outside
+                    gpio.SetPinOutput(pin, (source.Enables >> pin & 1) != 0);
+                    gpio.WritePin(pin, (source.Levels >> pin & 1) != 0, source.Function);
                 }
             });
             gpio.ReevaluatePioActions.Add(steps => pio.RunAhead(steps));
@@ -52,16 +54,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             var source = sources[id];
             var changedEnables = enables ^ source.Enables;
-            var changed = (levels ^ source.Levels) | changedEnables;
+            var changed = ((levels ^ source.Levels) | changedEnables) & gpio.GetFunctionBitmask(source.Function);
             source.Levels = levels;
             source.Enables = enables;
             while(changed != 0)
             {
                 var pin = System.Numerics.BitOperations.TrailingZeroCount(changed);
                 changed &= changed - 1;
-                if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
+                var level = (levels >> pin & 1) != 0;
+                if((changedEnables >> pin & 1) != 0)
                 {
-                    DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
+                    ChangeDirection(source.Function, pin, level, (enables >> pin & 1) != 0);
+                }
+                else
+                {
+                    gpio.WritePin(pin, level, source.Function);
                 }
             }
             // Tells parallel devices that all pins of this write are up to date. Skipped without a listener, a program can write its pins on every clock
@@ -73,36 +80,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public ulong Inputs => gpio.GetGpioStateBitmap();
 
-        private void DrivePin(Source source, int pin, bool directionChanged)
+        // The GPIO applies OUTOVER and OEOVER (inverted for open drain, e.g. pio/i2c), so the effective direction is read back from it
+        private void ChangeDirection(RpGpioFunction function, int pin, bool level, bool enable)
         {
-            if(directionChanged)
+            var wasOutput = IsOutput(pin);
+            // The new level must not reach a pin that is released, and must be there before a pin becomes an output
+            if(wasOutput) gpio.SetPinOutput(pin, enable);
+            gpio.WritePin(pin, level, function);
+            if(!wasOutput) gpio.SetPinOutput(pin, enable);
+
+            // A pin released by the PIO follows its pull
+            if(wasOutput && !IsOutput(pin) && (gpio.GetPullUp(pin) || gpio.GetPullDown(pin)))
             {
-                // OEOVER = 1 inverts the output enable of the PIO (used for open drain, e.g. pio/i2c)
-                var enableOverride = gpio.ReadDoubleWord(pin * 8 + 4) >> 12 & 3;
-                if(enableOverride == 1)
-                {
-                    source.InvertedEnables |= 1ul << pin;
-                }
-                else
-                {
-                    source.InvertedEnables &= ~(1ul << pin);
-                }
-            }
-            if(((source.Enables ^ source.InvertedEnables) >> pin & 1) != 0)
-            {
-                source.Driven |= 1ul << pin;
-                gpio.WritePin(pin, (source.Levels >> pin & 1) != 0, source.Function, true);
-            }
-            else if((source.Driven >> pin & 1) != 0)
-            {
-                // A pin released by the PIO follows its pull. A pin the PIO never drove is left alone, it may be driven from outside
-                source.Driven &= ~(1ul << pin);
-                if(gpio.GetPullUp(pin) || gpio.GetPullDown(pin))
-                {
-                    gpio.WritePin(pin, gpio.GetPullUp(pin), source.Function, true);
-                }
+                gpio.WritePin(pin, gpio.GetPullUp(pin), function, true);
             }
         }
+
+        private bool IsOutput(int pin) => (gpio.GetOutputEnableBitmap() >> pin & 1) != 0;
 
         private readonly RP2040GPIO gpio;
         private readonly IRPClocks clocks;
@@ -111,8 +105,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private class Source
         {
             public RpGpioFunction Function;
-            public int Select;
-            public ulong Levels, Enables, InvertedEnables, Driven;
+            public ulong Levels, Enables;
         }
     }
 }
