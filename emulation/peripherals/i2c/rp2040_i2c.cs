@@ -258,6 +258,9 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void OnGpioFunctionChange(int pin, RpGpioFunction function)
         {
+            // The pin may go straight to another function, e.g. gpio_init() selects SIO
+            sdaPins.Remove(pin);
+            sclPins.Remove(pin);
             if (id == 0)
             {
                 switch (function)
@@ -267,10 +270,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                         return;
                     case RpGpioFunction.I2C0_SCL:
                         if (!sclPins.Contains(pin)) sclPins.Add(pin);
-                        return;
-                    case RpGpioFunction.NONE:
-                        sdaPins.Remove(pin);
-                        sclPins.Remove(pin);
                         return;
                 }
             }
@@ -283,10 +282,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                         return;
                     case RpGpioFunction.I2C1_SCL:
                         if (!sclPins.Contains(pin)) sclPins.Add(pin);
-                        return;
-                    case RpGpioFunction.NONE:
-                        sdaPins.Remove(pin);
-                        sclPins.Remove(pin);
                         return;
                 }
             }
@@ -752,6 +747,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 rawIntrStat |= (uint)InterruptBits.STOP_DET;
                 rawIntrStat |= (uint)InterruptBits.TX_EMPTY;
                 txAbrtSource.Value = ABRT_7B_ADDR_NOACK;
+                ReleaseBusLines();
                 UpdateInterrupts();
                 UpdateDreqSignals();
                 return true;
@@ -786,6 +782,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 currentDevice.FinishTransmission();
                 currentDevice = null;
                 rawIntrStat |= (uint)InterruptBits.STOP_DET;
+                ReleaseBusLines();
             }
 
             rawIntrStat |= (uint)InterruptBits.TX_EMPTY;

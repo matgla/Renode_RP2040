@@ -89,17 +89,17 @@ The I2C tests in `I2CFifoTests`, `I2CInterruptTests` and `I2CProtocolTests` run 
 
 **Linux/macOS:**
 ```bash
-./run_unit_tests.sh
+./scripts/run_unit_tests.sh
 ```
 
 **Windows:**
 ```cmd
-run_unit_tests.bat
+scripts\run_unit_tests.bat
 ```
 
 **Cross-platform (Python):**
 ```bash
-python run_unit_tests.py
+python scripts/run_unit_tests.py
 ```
 
 ### C# Unit Tests Only
@@ -107,13 +107,13 @@ python run_unit_tests.py
 **Using the test runner:**
 ```bash
 # Linux/macOS
-./run_unit_tests.sh -c
+./scripts/run_unit_tests.sh -c
 
 # Windows
-run_unit_tests.bat -c
+scripts\run_unit_tests.bat -c
 
 # Or Python directly
-python run_unit_tests.py -c
+python scripts/run_unit_tests.py -c
 ```
 
 **Manual execution:**
@@ -127,13 +127,13 @@ dotnet test Peripherals.Tests.csproj -c Release -p:RenodePath=/path/to/renode_1.
 **Using the test runner:**
 ```bash
 # Linux/macOS
-./run_unit_tests.sh -r
+./scripts/run_unit_tests.sh -r
 
 # Windows
-run_unit_tests.bat -r
+scripts\run_unit_tests.bat -r
 
 # Or Python directly
-python run_unit_tests.py -r
+python scripts/run_unit_tests.py -r
 ```
 
 **Manual execution:**
@@ -164,16 +164,16 @@ options:
                         Path to renode-test executable
 
 Examples:
-  python run_unit_tests.py                    # Run all tests
-  python run_unit_tests.py -c                 # Run only C# tests
-  python run_unit_tests.py -r -v              # Run only Renode tests, verbose
-  python run_unit_tests.py -e /path/to/renode-test
+  python scripts/run_unit_tests.py                    # Run all tests
+  python scripts/run_unit_tests.py -c                 # Run only C# tests
+  python scripts/run_unit_tests.py -r -v              # Run only Renode tests, verbose
+  python scripts/run_unit_tests.py -e /path/to/renode-test
 ```
 
 ### All Integration Tests
 
 ```bash
-./run_tests.sh
+./scripts/run_tests.sh
 ```
 
 ## C# Unit Tests

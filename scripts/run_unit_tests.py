@@ -6,7 +6,7 @@ Cross-platform test runner for I2C peripheral unit tests.
 Supports Windows, Linux, and macOS.
 
 Usage:
-    python run_unit_tests.py [options]
+    python scripts/run_unit_tests.py [options]
 
 Options:
     -c, --cs-only       Run only C# unit tests
@@ -17,10 +17,10 @@ Options:
     -h, --help          Show this help message
 
 Examples:
-    python run_unit_tests.py                    # Run all tests
-    python run_unit_tests.py -c                 # Run only C# tests
-    python run_unit_tests.py -r -v              # Run only Renode tests with verbose output
-    python run_unit_tests.py -e /path/to/renode-test
+    python scripts/run_unit_tests.py                    # Run all tests
+    python scripts/run_unit_tests.py -c                 # Run only C# tests
+    python scripts/run_unit_tests.py -r -v              # Run only Renode tests with verbose output
+    python scripts/run_unit_tests.py -e /path/to/renode-test
 """
 
 import os
@@ -33,6 +33,8 @@ from pathlib import Path
 from datetime import datetime
 from typing import List, Tuple, Optional
 from xml.etree import ElementTree
+
+import repo_lock
 
 
 class Colors:
@@ -62,8 +64,8 @@ class TestRunner:
     
     def __init__(self, args: argparse.Namespace):
         self.args = args
-        self.script_dir = Path(__file__).parent.resolve()
-        self.output_dir = Path(args.output) if args.output else self.script_dir / "output_unit_tests"
+        self.repo_dir = Path(__file__).resolve().parent.parent
+        self.output_dir = Path(args.output) if args.output else self.repo_dir / "output_unit_tests"
         self.passed = 0
         self.failed = 0
         self.skipped = 0
@@ -110,7 +112,7 @@ class TestRunner:
                 capture_output=True,
                 text=True,
                 timeout=timeout,
-                cwd=cwd or self.script_dir
+                cwd=cwd or self.repo_dir
             )
             
             output = result.stdout + result.stderr
@@ -203,7 +205,7 @@ class TestRunner:
         success, output = self.run_command(
             test_cmd,
             "Running C# unit tests",
-            cwd=self.script_dir / "emulation"
+            cwd=self.repo_dir / "emulation"
         )
         
         (self.output_dir / "cs_test.log").write_text(output, encoding="utf-8")
@@ -253,7 +255,7 @@ class TestRunner:
         self.log(f"Using renode-test: {renode_test}")
         
         # Collect every Renode unit test suite (tests/unit/<peripheral>/*.robot)
-        robot_files = sorted((self.script_dir / "tests" / "unit").glob("*/*.robot"))
+        robot_files = sorted((self.repo_dir / "tests" / "unit").glob("*/*.robot"))
         
         if not robot_files:
             self.log("ERROR: No Renode unit test suites found in tests/unit", Colors.RED)
@@ -355,10 +357,10 @@ def create_argument_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python run_unit_tests.py                    # Run all tests
-  python run_unit_tests.py -c                 # Run only C# tests
-  python run_unit_tests.py -r -v              # Run only Renode tests, verbose
-  python run_unit_tests.py -e /path/to/renode-test  # Specify renode-test path
+  python scripts/run_unit_tests.py                    # Run all tests
+  python scripts/run_unit_tests.py -c                 # Run only C# tests
+  python scripts/run_unit_tests.py -r -v              # Run only Renode tests, verbose
+  python scripts/run_unit_tests.py -e /path/to/renode-test  # Specify renode-test path
         """
     )
     
@@ -400,6 +402,7 @@ def main():
     parser = create_argument_parser()
     args = parser.parse_args()
     
+    repo_lock.acquire(" ".join(sys.argv))
     runner = TestRunner(args)
     exit_code = runner.run()
     sys.exit(exit_code)

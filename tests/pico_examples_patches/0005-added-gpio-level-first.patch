@@ -1,0 +1,96 @@
+From 42706feb833c2e0b149f6219d6babdc7696099e9 Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Date: Wed, 30 Dec 2026 15:31:07 +0100
+Subject: [PATCH] added gpio_level_first example
+
+---
+ gpio/CMakeLists.txt                      |  1 +
+ gpio/gpio_level_first/CMakeLists.txt     | 11 ++++++
+ gpio/gpio_level_first/gpio_level_first.c | 48 ++++++++++++++++++++++++
+ 3 files changed, 60 insertions(+)
+ create mode 100644 gpio/gpio_level_first/CMakeLists.txt
+ create mode 100644 gpio/gpio_level_first/gpio_level_first.c
+
+diff --git a/gpio/CMakeLists.txt b/gpio/CMakeLists.txt
+index d1f8423..1700cb4 100644
+--- a/gpio/CMakeLists.txt
++++ b/gpio/CMakeLists.txt
+@@ -1,3 +1,4 @@
+ add_subdirectory_exclude_platforms(dht_sensor host)
+ add_subdirectory_exclude_platforms(hello_7segment host)
+ add_subdirectory_exclude_platforms(hello_gpio_irq host)
++add_subdirectory_exclude_platforms(gpio_level_first host)
+diff --git a/gpio/gpio_level_first/CMakeLists.txt b/gpio/gpio_level_first/CMakeLists.txt
+new file mode 100644
+index 0000000..7626b6a
+--- /dev/null
++++ b/gpio/gpio_level_first/CMakeLists.txt
+@@ -0,0 +1,11 @@
++add_executable(gpio_level_first
++        gpio_level_first.c
++        )
++
++target_link_libraries(gpio_level_first pico_stdlib)
++
++# create map/bin/hex file etc.
++pico_add_extra_outputs(gpio_level_first)
++
++# add url via pico_set_program_url
++example_auto_set_url(gpio_level_first)
+diff --git a/gpio/gpio_level_first/gpio_level_first.c b/gpio/gpio_level_first/gpio_level_first.c
+new file mode 100644
+index 0000000..2867e83
+--- /dev/null
++++ b/gpio/gpio_level_first/gpio_level_first.c
+@@ -0,0 +1,48 @@
++/**
++ * Copyright (c) 2026 Mateusz Stadnik
++ *
++ * SPDX-License-Identifier: BSD-3-Clause
++ */
++
++// Regression check for B15: a level written while the pin is an input must
++// reach the pin when the direction is changed to output, not be lost.
++// One line per check on UART.
++
++#include <stdio.h>
++#include "pico/stdlib.h"
++
++#define PIN 25
++
++static void print_check(const char *name, bool ok)
++{
++    printf("gpio_level_first %s: %s\n", name, ok ? "PASS" : "FAIL");
++}
++
++int main()
++{
++    stdio_init_all();
++
++    printf("Hello, gpio_level_first!\n");
++
++    gpio_init(PIN);
++    gpio_put(PIN, 1);
++    gpio_set_dir(PIN, GPIO_OUT);
++    print_check("level written before dir", gpio_get(PIN) == 1);
++
++    gpio_set_dir(PIN, GPIO_IN);
++    gpio_put(PIN, 0);
++    gpio_set_dir(PIN, GPIO_OUT);
++    print_check("zero written while input", gpio_get(PIN) == 0);
++
++    gpio_set_dir(PIN, GPIO_IN);
++    gpio_put(PIN, 1);
++    gpio_set_dir(PIN, GPIO_OUT);
++    print_check("one written while input", gpio_get(PIN) == 1);
++
++    printf("gpio_level_first done\n");
++
++    while (true)
++    {
++        sleep_ms(100);
++    }
++}
+-- 
+2.56.1
+

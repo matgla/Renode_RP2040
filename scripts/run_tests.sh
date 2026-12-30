@@ -6,49 +6,15 @@
 set -e
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VENV_DIR="$SCRIPT_DIR/venv"
+REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+ARGS=("$@")
+VENV_DIR="$REPO_DIR/venv"
 VENV_PYTHON="$VENV_DIR/bin/python3"
 
 # Default values
 SKIP_BUILD=0
 JOBS=""
 BOARD="all"
-
-# Cleanup function to kill lingering dotnet processes
-cleanup() {
-    local exit_code=$?
-    echo ""
-    echo "Cleaning up lingering processes..."
-
-    # Find and kill dotnet processes started by this script's tests
-    # We use pgrep to find dotnet processes and check if they're related to renode
-    if command -v pkill &> /dev/null; then
-        # Kill dotnet processes that match renode patterns
-        pkill -f "dotnet.*renode" 2>/dev/null || true
-        pkill -f "renode.*dotnet" 2>/dev/null || true
-        # Also kill any dotnet processes that may be test-related
-        pkill -f "dotnet.*RobotFramework" 2>/dev/null || true
-    fi
-
-    # Additional cleanup using ps and grep for more targeted killing
-    if command -v ps &> /dev/null; then
-        # Get dotnet process IDs and kill them
-        ps aux | grep -E "dotnet.*renode|renode.*dotnet" | grep -v grep | awk '{print $2}' | while read pid; do
-            if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
-                echo "Killing lingering dotnet process: $pid"
-                kill -TERM "$pid" 2>/dev/null || true
-                sleep 0.5
-                kill -KILL "$pid" 2>/dev/null || true
-            fi
-        done 2>/dev/null || true
-    fi
-
-    echo "Cleanup complete."
-    exit $exit_code
-}
-
-# Set trap to ensure cleanup runs on script exit (normal or error)
-trap cleanup EXIT INT TERM
 
 # Parse arguments
 while [[ $# -gt 0 ]]; do
@@ -104,6 +70,13 @@ case "$BOARD" in
         exit 1
         ;;
 esac
+
+# Only one script may use this checkout at a time, see repo_lock.py
+if ! [ "${RENODE_RP2040_LOCK_HELD:-}" -ef "$REPO_DIR" ]; then
+    exec python3 "$SCRIPT_DIR/repo_lock.py" -- "$BASH" "$SCRIPT_DIR/$(basename "${BASH_SOURCE[0]}")" "${ARGS[@]}"
+fi
+cd "$REPO_DIR"
+
 echo "Testing board(s): $BOARD"
 
 # Check if virtual environment exists and activate it
@@ -113,47 +86,36 @@ if [ -d "$VENV_DIR" ] && [ -f "$VENV_PYTHON" ]; then
     PYTHON_CMD="$VENV_PYTHON"
 else
     echo "Warning: Virtual environment not found at $VENV_DIR"
-    echo "Using system Python. For better isolation, run ./setup_venv.sh first"
+    echo "Using system Python. For better isolation, run ./scripts/setup_venv.sh first"
     echo ""
     PYTHON_CMD="python3"
 fi
 
 # Build pico-examples unless skipped
 if [ "$SKIP_BUILD" -eq 0 ]; then
-    echo "Building RP2040 peripherals DLL"
-    # Derive RenodePath from the renode on PATH unless set explicitly.
-    # Portable packages keep assemblies next to the launcher, others in bin/.
-    if [ -z "${RenodePath:-}" ] && command -v renode &> /dev/null; then
-        RENODE_DIR="$(dirname "$(readlink -f "$(command -v renode)")")"
-        if [ -f "$RENODE_DIR/bin/Infrastructure.dll" ]; then
-            export RenodePath="$RENODE_DIR/bin"
-        else
-            export RenodePath="$RENODE_DIR"
-        fi
-        echo "Using RenodePath=$RenodePath"
-    fi
-    dotnet build ./emulation/Peripherals.csproj -c Release
+    ./scripts/build_peripherals.sh
     for example_board in "${EXAMPLE_BOARDS[@]}"; do
-        ./tests/build_pico_examples.sh "$example_board"
+        ./scripts/build_pico_examples.sh "$example_board"
     done
 else
     echo "Skipping DLL and pico-examples build (--skip-build specified)"
 fi
 
 # Create output directory for test results
-OUTPUT_DIR="${SCRIPT_DIR}/output"
+OUTPUT_DIR="$REPO_DIR/output"
 mkdir -p "$OUTPUT_DIR"
 echo "Test output will be stored in: $OUTPUT_DIR"
 
 # Build Python arguments
-PYTHON_ARGS="-u ./tests/run_tests.py -r 3 -o \"$OUTPUT_DIR\""
+PYTHON_ARGS=(-u ./scripts/run_tests.py -r 3 -o "$OUTPUT_DIR")
 for test_list in "${TEST_LISTS[@]}"; do
-    PYTHON_ARGS="$PYTHON_ARGS -f $test_list"
+    PYTHON_ARGS+=(-f "$test_list")
 done
 
 # Add jobs argument if specified
 if [ -n "$JOBS" ]; then
-    PYTHON_ARGS="$PYTHON_ARGS -j $JOBS"
+    PYTHON_ARGS+=(-j "$JOBS")
 fi
 
-eval $PYTHON_CMD $PYTHON_ARGS
+# exec, so that signals reach run_tests.py, which stops the tests it started
+exec "$PYTHON_CMD" "${PYTHON_ARGS[@]}"

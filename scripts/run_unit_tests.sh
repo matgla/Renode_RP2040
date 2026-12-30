@@ -2,15 +2,15 @@
 # I2C Peripheral Unit Test Runner (Shell Wrapper)
 # 
 # This script is a convenience wrapper around run_unit_tests.py
-# For Windows, use: python run_unit_tests.py
+# For Windows, use: python scripts/run_unit_tests.py
 #
-# Usage: ./run_unit_tests.sh [options]
+# Usage: ./scripts/run_unit_tests.sh [options]
 # Options are passed directly to run_unit_tests.py
 #
 # Examples:
-#   ./run_unit_tests.sh                    # Run all tests
-#   ./run_unit_tests.sh -c                 # Run only C# tests
-#   ./run_unit_tests.sh -r -v              # Run only Renode tests, verbose
+#   ./scripts/run_unit_tests.sh                    # Run all tests
+#   ./scripts/run_unit_tests.sh -c                 # Run only C# tests
+#   ./scripts/run_unit_tests.sh -r -v              # Run only Renode tests, verbose
 
 set -e
 

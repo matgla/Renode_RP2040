@@ -1,0 +1,498 @@
+SIO REVIEW
+==========
+
+Files:       emulation/peripherals/sio/rp2040_sio.cs,
+             emulation/peripherals/sio/rp2350_sio.cs,
+             emulation/peripherals/sio/sio_base.cs
+             (line numbers from commit d541917, branch sio-common-base)
+Reference:   RP2040 datasheet, section 2.3.1 (SIO), register list Table 17
+             and the register tables in section 2.3.1.12.
+             RP2350 datasheet, section 3.1 (SIO), section 3.1.1 (Secure and
+             Non-secure SIO), register list Table 17 and the register
+             tables in section 3.1.11, erratum RP2350-E2 (D.9.2).
+             Local copies are in datasheets/ (rp2040-datasheet.txt,
+             rp2350-datasheet.txt).
+Status:      findings 1-13 and 15-20 are fixed in PLAN_sio_common_base.txt
+             steps 3-10 (marked [fixed] below); finding 14 is still
+             unimplemented and finding 8's calculation timing (immediate,
+             not the 8-cycle model) is still not modelled. This was a full
+             comparison of the implemented parts against the datasheets;
+             unimplemented parts are listed separately and are not counted
+             as defects. Findings 1-9 confirm, independently, the bugs
+             B1-B12 of PLAN_sio_common_base.txt. The GPIO_OUT read-back in
+             findings 10 and 11 is B13. The rest was tracked there as
+             B14-B24.
+Verified:    marked [RUN] where the behaviour was observed on the model, by
+             register accesses from both cores in the Renode monitor. This
+             was done with Renode 1.17.0 and the peripherals compiled from
+             source, not with the required 1.17.1 and the DLL.
+
+Summary
+-------
+RP2350: the implemented subset (CPUID, GPIO, FIFOs, spinlocks, doorbells)
+        largely conforms. Deviations are mainly GPIO read-back, GPIO_HI_IN,
+        HI register widths, output enable handling, erratum E2, and the
+        unmodelled peripherals / security banking.
+RP2040: register map mostly right, but FIFO, spinlock, divider and Reset
+        behaviour deviate, and GPIO output enable does not follow the
+        written value. See findings 1-10 and 15-17.
+Both:   the most visible defect to firmware is finding 15: a level written
+        before the pin is made an output is lost.
+IRQ wiring: cores/rp2350a.repl (Core0/1FifoIRQ -> nvic0/1@25,
+        Core0/1DoorbellIRQ -> nvic0/1@26) matches the datasheet, these are
+        core-local interrupts. cores/rp2040.repl uses the right numbers
+        (15 and 16) but connects each to one core only, see finding 17.
+
+
+1. RP2040: FIFO depth is 7, not 8  [fixed: step 3, B3]
+-----------------------------------
+Where:     rp2040_sio.cs, FIFO_WR write callback, lines 353-362
+Expected:  Each FIFO is 32 bits wide and eight entries deep (section
+           2.3.1.4, Table 17). RDY must stay 1 until the 8th word is written.
+Actual:    Acceptance test is Count < 7 and RDY is cleared when Count == 7.
+           The 8th word is dropped and sets WOF.
+Fix:       Use depth 8: accept while Count < 8, clear RDY at Count == 8.
+Tests:     Write 8 words: RDY goes 0 on the writer, WOF stays 0, all 8
+           words read back in order. The 9th word is dropped and sets WOF
+           on the writer only.
+
+
+2. RP2040: WOF is stored and cleared on the wrong side  [fixed: step 3, B5]
+------------------------------------------------------
+Where:     rp2040_sio.cs, FIFO_WR lines 357 and 366, FIFO_ST lines 281-295
+Expected:  WOF is the writer's flag: it is set when the writer writes to
+           its full TX FIFO, it is visible in the writer's FIFO_ST, and
+           only the writer can clear it, by writing 1 to FIFO_ST.
+Actual:    FIFO_WR sets fifoStatus[otherCpu].Wof, FIFO_ST reads
+           fifoStatus[OtherCpu()].Wof, and the write callback clears
+           fifoStatus[CurrentCpu()].Wof. The flag is stored on the
+           receiver but only the writer ever sees it (through OtherCpu).
+           The writer's FIFO_ST write clears the flag that the OTHER core
+           sees, and the receiver's FIFO_ST write clears the writer's
+           flag. [RUN] Core 0 overflows: FIFO_ST = 0x4 on core 0. Core 0
+           writes 0xff: still 0x4. Core 1 writes 0xff: core 0 reads 0x0.
+           The writer can lose the flag only through finding 5.
+Fix:       Keep the flag per writing core: set fifoStatus[cpuId].Wof on
+           overflow, read it from the current core, clear it from the
+           current core.
+Tests:     Fill the FIFO, overflow it, check WOF on the writer only,
+           write 1 to FIFO_ST from the writer and check it clears; the
+           receiver's FIFO_ST must show WOF = 0 throughout. A FIFO_ST
+           write from the receiver must not clear the writer's WOF.
+
+
+3. RP2040: FIFO_ST write ignores the written value (WOF and ROE)  [fixed: step 3, B6]
+----------------------------------------------------------------
+Where:     rp2040_sio.cs, FIFO_ST write callbacks, lines 283-310
+Expected:  The register table types WOF and ROE as WC (write-one-to-clear):
+           writing 1 clears the bit, writing 0 does nothing.
+Actual:    Both callbacks clear the flag unconditionally, whatever value
+           was written. (RP2350SIO already does this correctly with
+           FieldMode.WriteOneToClear plus an if (value) check,
+           lines 196-203.)
+Note:      The prose in both datasheets says the flags are cleared by
+           "writing any value to FIFO_ST", which contradicts the WC
+           type. This review follows the register table, as the plan
+           already decided (Q2). To confirm on hardware: set ROE by
+           reading an empty FIFO, write 0 to FIFO_ST, read FIFO_ST.
+           Measured later on RP2350: any write clears both flags, the model of
+           RP2350 does it now. RP2040 is not measured and follows the table.
+Fix:       Clear only when the written value has the bit set.
+Tests:     Writing 0 to FIFO_ST keeps WOF and ROE; writing 1 clears them.
+
+
+4. RP2040: FIFO IRQ is not the OR of VLD, WOF and ROE  [fixed: step 3, B4]
+-----------------------------------------------------
+Where:     rp2040_sio.cs, FIFO_WR lines 369-376, FIFO_RD lines 313-340,
+           FIFO_ST write callbacks lines 283-310
+Expected:  Each core's IRQ is the logical OR of the VLD, WOF and ROE
+           fields of that core's FIFO_ST (section 2.3.1.4). It asserts
+           when data appears, when WOF or ROE is set, and deasserts
+           when all three are low, in particular after the FIFO is
+           drained.
+Actual:    FIFO_WR sets the other core's IRQ unconditionally, including
+           on a dropped write. FIFO_RD never updates the IRQ, so it
+           stays asserted after draining. A FIFO_ST write clears the
+           current core's IRQ unconditionally, even if VLD is still
+           set or the other flag is still set.
+Fix:       Recompute the IRQ from the core's own VLD/WOF/ROE after every
+           FIFO read, write and FIFO_ST write, as RP2350SIO does in
+           UpdateInterrupts (lines 344-348).
+Tests:     IRQ asserts on a write, drops after the last FIFO_RD; it is
+           held by WOF and by ROE until they are cleared.
+
+
+5. RP2040: successful transfers clear the sticky error flags  [fixed: step 3, B7]
+------------------------------------------------------------
+Where:     rp2040_sio.cs, FIFO_RD line 323 (clears Roe on a successful
+           read), FIFO_WR line 357 (clears Wof on a successful write)
+Expected:  ROE and WOF are sticky: they are set by an empty read / full
+           write and survive later successful transfers. Only a FIFO_ST
+           write clears them.
+Actual:    A successful FIFO_RD clears ROE and a successful FIFO_WR
+           clears WOF, so an error raised earlier disappears as soon as
+           the next transfer succeeds.
+Fix:       Do not touch Roe/Wof on successful transfers (RP2350SIO
+           already behaves this way, lines 213-249).
+Tests:     Raise ROE, then read successfully: ROE must still be set.
+           Raise WOF, then write successfully: WOF must still be set.
+
+
+6. RP2040: spinlock claim and release rules are wrong  [fixed: step 3, B1, B2]
+------------------------------------------------------
+Where:     rp2040_sio.cs, spinlock valueProviderCallback lines 489-498,
+           writeCallback lines 483-487
+Expected:  Read returns 0 if the lock is already locked, by either core.
+           Write (any value) by any core releases the lock.
+           (Section 2.3.1.3, Table 80.)
+Actual:    The read condition is spinlocks[id] == 0 || spinlocks[id] == cpu,
+           so the owning core can claim its own lock again and the read
+           returns 1 << id a second time. The write only releases if
+           the writer is the owner, so a write from the other core does
+           nothing.
+Fix:       Claim only when the lock is free (RP2350SIO, lines 284-311,
+           does this correctly); release unconditionally on write.
+Tests:     First read returns 1 << n, second read returns 0, also from
+           the same core; a write from the other core releases the lock.
+           Check n = 0, 1 and 31.
+Note:      The success return is computed as (ulong)(1 << id). For id 31
+           the shift is done in int, so the sign bit is set before the
+           cast; RP2350SIO uses 1u << id instead. [RUN] The read returns
+           0x80000000, so this is harmless; use 1u << id anyway.
+
+
+7. RP2040: SPINLOCK_ST (0x5c) is missing  [fixed: step 3, B9]
+-----------------------------------------
+Where:     rp2040_sio.cs, Registers enum lines 30-93
+Expected:  SPINLOCK_ST at 0x5c, a read-only bitmap of all 32 spinlocks
+           (1 = locked), Table 17 and Table 40.
+Actual:    The enum jumps from FIFO_RD (0x58) to DIV_UDIVIDEND (0x60).
+Fix:       Add SPINLOCK_ST, as in RP2350SIO lines 270-282.
+Tests:     Lock spinlocks 0 and 31, check SPINLOCK_ST reads 0x80000001,
+           and that reading it locks nothing.
+
+
+8. RP2040: divider defects  [fixed: step 4, B10-B12; calculation still immediate, not 8-cycle]
+--------------------------
+Where:     rp2040_sio.cs, divider definitions lines 379-471;
+           sio_base.cs, Divider lines 30-58
+Expected:  Section 2.3.1.5 and Tables 41-47:
+           - Every operand write sets DIRTY and starts a new calculation;
+             signedness is determined by which alias (S or U) was
+             written last, the two aliases being one internal register.
+           - Writing a result register halts the calculation and sets
+             READY and DIRTY.
+           - Reading QUOTIENT clears DIRTY; reading REMAINDER does not.
+           - DIV_CSR reset: READY = 1, DIRTY = 0.
+Actual:    - DIV_SDIVISOR (lines 419-430) does not set Dirty; the other
+             three operand registers do.
+             - Signedness is captured only by sign-extending the operand
+             into a 64-bit long at write time (Dividend = (int)value for
+             SDIVIDEND, (long)value for UDIVIDEND, likewise for the
+             divisors), and CalculateSigned/CalculateUnsigned do the
+             same long division. A negative SDIVIDEND followed by a
+             UDIVISOR write is therefore divided as signed, and a
+             UDIVIDEND followed by an SDIVISOR write mixes the modes.
+             - Result writes set Dirty but never set Ready explicitly.
+             [RUN] A QUOTIENT write after power-up gives CSR = 0x2.
+             - READY reads 0 after power-up, until the first operand write.
+             Reset() does not reset the dividers (see finding 9), so a
+             reset at run time keeps the old state. [RUN] CSR = 0x0 after
+             power-up, 0x3 after a division followed by Reset().
+             - Calculation is immediate: CalculateSigned/Unsigned set
+             Ready = true at once, so READY is never observable as 0,
+             unlike the datasheet's 8-cycle model. Results are correct
+             apart from the signedness mixing above. 0x80000000 / -1
+             signed gives quotient 0x80000000, remainder 0, because
+             the 64-bit storage holds the result; the datasheet does
+             not specify this case (Q1).
+Fix:       Store operands as 32-bit values and choose signedness at
+           calculation time from the last-written alias; set Dirty on
+           every operand write; reset the dividers in Reset().
+Tests:     123456 / 321 = 384 rem 192 (unsigned); 123456 / -321 = -384
+           rem 192 and -123456 / 321 = -384 rem -192 (signed); a
+           negative SDIVIDEND followed by a UDIVISOR write divides as
+           unsigned; every operand write sets DIRTY, reading QUOTIENT
+           clears it, reading REMAINDER does not; CSR after reset is
+           0x1; divide by zero (unspecified, see "Not settled by the
+           datasheets").
+
+
+9. RP2040: Reset() leaves FIFOs and dividers untouched  [fixed: steps 3-4, B8]
+------------------------------------------------------
+Where:     rp2040_sio.cs, Reset lines 123-142
+Expected:  Reset clears the FIFO contents, the status flags, the
+           spinlocks and the dividers (datasheet reset values).
+Actual:    Reset clears spinlocks, fifoStatus and the IRQs, but does not
+           clear the cpuFifo queues and does not reset the Divider
+           objects.
+Fix:       Clear both queues and reset each divider (operands, results,
+           Ready = true, Dirty = false).
+Tests:     Write words to a FIFO, call Reset, check the FIFO reads
+           empty (ROE set on read, VLD 0, RDY 1) and the divider CSR
+           reads 0x1.
+
+
+10. RP2040: GPIO_HI_OE width and GPIO_OUT read-back  [fixed: steps 3.1, 8 and 10, B13, B17]
+---------------------------------------------------
+Where:     rp2040_sio.cs, GPIO_HI_OE lines 249-271, GPIO_OUT lines
+           175-180, GPIO_HI_OUT lines 224-229
+Expected:  GPIO_HI_OE is bits 5:0 with 31:6 reserved (Table 33).
+           Reading GPIO_OUT / GPIO_HI_OUT gives the last value written,
+           NOT the input value from the pins (Tables 21 and 29).
+Actual:    GPIO_HI_OE and its aliases are defined 30 bits wide. The
+           6-pin QSPI backend limits the effect, but the definition is
+           wrong. Narrowing it does not make the register work, see
+           finding 16. GPIO_OUT and GPIO_HI_OUT read GetGpioStateBitmap(),
+           i.e. pin state, so a pin driven by another peripheral or
+           externally appears as a written value.
+Fix:       Define the HI OE registers 6 bits wide. Keep the written
+           OUT value in the SIO model and use it for reads and for
+           SET/CLR/XOR, as planned in step 6 of
+           PLAN_sio_common_base.txt (B13). This also touches
+           RpGpioBase, so do it last or in its own PR.
+Note:      The low-bank OE registers are named "GPIO_HI_OE", "GPIO_HI_SET"
+           etc. in the definitions (lines 203, 209, 215, 221) - cosmetic
+           only, but confusing.
+Tests:     Write 0xffffffff to GPIO_HI_OE, read 0x3f. Write GPIO_OUT with a pin
+           whose function is not SIO, read GPIO_OUT back and get the
+           written value.
+
+
+11. RP2350: GPIO_OUT read-back and GPIO_HI_IN  [fixed: steps 7-8, B13, B19; GPIO_HI_IN reads 0, D2]
+----------------------------------------------
+Where:     rp2350_sio.cs, ReadGpio lines 89-106
+Expected:  GPIO_OUT reads back the last value written, NOT the pin
+           state (Table 21). GPIO_HI_IN is the input value on
+           GPIO32-47, QSPI and USB pins (Table 20).
+Actual:    ReadGpio returns GetGpioStateBitmap() for both OutLo and
+           InLo, so GPIO_OUT reads pin state. For the HI bank it
+           returns the stored gpioHiOut for both OutHi and InHi, so
+           GPIO_HI_IN reports the last written output value, not
+           inputs. The HI bank has no pins behind it (values are
+           stored only, see the comment at lines 130-131).
+Fix:       Same stored-OUT approach as finding 10 for the lo bank.
+           For the HI bank, either model the pins or document that
+           HI_IN is unmodelled; returning the written output for an
+           input register is the least defensible option.
+Tests:     Write GPIO_OUT for a pin whose function is not SIO, read back
+           the written value while GPIO_IN does not change. With
+           GPIO_HI_OE = 0, GPIO_HI_IN must not follow GPIO_HI_OUT. (With
+           the output enabled and function SIO selected, they are equal
+           on hardware, so OE = 0 matters here.)
+
+
+12. RP2350: HI registers accept reserved bits  [fixed: step 7, B20]
+---------------------------------------------
+Where:     rp2350_sio.cs, DefineGpioRegisterBlock lines 164-188
+Expected:  GPIO_HI_* registers: bits 15:0 are GPIO32-47, bits 24-31 are
+           USB/QSPI, bits 23:16 are reserved (Tables 20, 22, 30).
+           Reserved bits must read 0 and ignore writes.
+Actual:    All registers are defined 32 bits wide with no reserved-bit
+           masking, and the stored gpioHiOut/gpioHiOe values return
+           bits 23:16 as written.
+Fix:       Mask the HI fields to the valid bits (0-15 and 24-31).
+Tests:     Write 0x00ff0000 to GPIO_HI_OUT, read back 0.
+
+
+13. RP2350: PERI_NONSEC is inert and not per-core  [fixed as per-core storage: step 7, B21; still inert]
+-------------------------------------------------
+Where:     rp2350_sio.cs, PERI_NONSEC lines 80-86
+Expected:  Per-core, reset 0; bits 0, 1 and 5 (INTERP0, INTERP1, TMDS)
+           detach the named peripheral of this core from the Secure
+           SIO and attach it to the Non-secure SIO (Table 78).
+Actual:    Defined as three bare flags with no write callback, shared
+           between both cores, and with no effect: interpolators and
+           TMDS are not modelled, so there is nothing to detach.
+Fix:       Either make it per-core storage (still inert until
+           interpolators/TMDS exist) or document it as a placeholder.
+           No functional fix is possible until those peripherals land.
+Tests:     None meaningful until interpolators/TMDS are modelled.
+
+
+14. RP2350: unimplemented SIO parts  [still open: not modelled]
+-----------------------------------
+Not defects of what is implemented, but absent from the model:
+  - Interpolators INTERP0/INTERP1, 0x80-0xff (section 3.1.10).
+  - RISCV_SOFTIRQ (0x1a0), MTIME_CTRL/MTIME/MTIMEH/MTIMECMP*
+    (0x1a4-0x1bc, section 3.1.8).
+  - TMDS encoder, 0x1c0-0x1e4 (section 3.1.9).
+  - Secure/Non-secure banking (section 3.1.1): one set of FIFOs,
+    spinlocks and doorbells instead of separate Secure and
+    Non-secure banks, no 0xd0020000 Non-secure mirror, no ACCESSCTRL
+    GPIO_NSMASK filtering of GPIO access.
+  - GPIO32-47 (RP2350B), USB DP/DM and QSPI pins behind the HI bank.
+The class comment (lines 18-19) already states most of this.
+The divider space 0x60-0x78 is correctly absent: the datasheet says
+the RP2040 divider is not present on RP2350.
+
+
+15. Both: output enable is not stored, and written levels get lost  [fixed: steps 8-9, B13-B16]
+-----------------------------------------------------------------
+Where:     gpio/rp_gpio_base.cs, SetOutputEnableBitmap/Bitset (618-681),
+           Clear/XorOutputEnableBitset (541-603), GetOutputEnableBitmap
+           (605-616), OEOVER field of GPIOx_CTRL in CreateRegisters,
+           WritePin (711-736)
+Expected:  GPIO_OE reads back the last value written (RP2040 Tables 25 and
+           33, RP2350 Tables 29 and 30). A pin is driven by SIO only if its
+           function is SIO (2.3.1.2 / 3.1.3) and its OE bit is 1; it then
+           has the level from GPIO_OUT, whenever that was written.
+Actual:    The model has one state per pin, outputEnableOverride, for two
+           things: the OEOVER field of GPIOx_CTRL and the output enable
+           from SIO, PIO and I2C. In effect:
+             a) OE written while the function is not SIO is dropped. [RUN]
+                Write 0x30, read 0.
+             b) OE written by SIO shows up in GPIOx_CTRL. [RUN] CTRL of
+                GPIO5 reads 0x3005 instead of 0x5.
+             c) Any GPIOx_CTRL write clears OE. [RUN] Writing the same
+                CTRL value again changes GPIO_OE from 0x20 to 0.
+             d) A level written while OE = 0 is lost and is not applied
+                when OE goes to 1. [RUN] The register sequence of
+                gpio_init, gpio_put(1), gpio_set_dir(out) leaves the pin,
+                GPIO_IN and GPIO_OUT at 0. On hardware the pin is 1.
+             e) In the default state (OE never written) a pin is driven
+                even though GPIO_OE reads 0. [RUN]
+             f) WritePin does not check the function, so GPIO_OUT drives
+                pins of other peripherals. [RUN] GPIO6 set to PWM follows
+                GPIO_OUT_SET.
+             g) XOR toggles the pin state, not GPIO_OUT. [RUN] OUT = 0,
+                pin driven to 1 from outside, XOR gives 0 instead of 1.
+Fix:       Keep OUT and OE in SIO. Keep the output enable of the selected
+           peripheral separate from OEOVER in RpGpioBase. Apply OUT and OE
+           when the pin gets the SIO function and when OE goes to 1.
+Note:      [RUN] results are from RP2040; a) was also seen on RP2350, which uses
+           the same RpGpioBase.
+Tests:     One test for each of a) to g), on both chips.
+
+
+16. RP2040: GPIO_HI_OE has no effect on 5 of the 6 QSPI pins  [fixed: step 10, B17]
+-------------------------------------------------------------
+Where:     gpio/rp_gpio_base.cs, GetFunction lines 142-156;
+           gpio/rp2040_qspi_pads.cs, InitializeDefaultStates
+Expected:  GPIO_HI_OE is a 6-bit read/write register (Table 33). The QSPI
+           bank supports two functions, XIP and SIO.
+Actual:    GetFunction returns NONE for every pin of a 6-pin bank, so OE
+           writes are dropped as in 15 a). Pin 1 (SS) is the exception,
+           because the QSPI pads force its output enable. [RUN] Write 0x3f,
+           read 0x2; write 0, read 0. So a GPIO_HI_OE write of 0 also
+           turns off the output of SS, although SS belongs to XIP.
+Fix:       Give the QSPI bank its own function table (XIP and SIO) and
+           remove the NumberOfPins == 6 check.
+Tests:     HI_OE write and read back 0x3f. HI_OE and HI_OUT do not change
+           SS while its function is XIP. Flash tests still pass.
+
+
+17. RP2040: SIO interrupts reach one core only  [fixed: step 5, B18]
+----------------------------------------------
+Where:     cores/rp2040.repl lines 139-141
+Expected:  Each NVIC has the same interrupts routed to it, except the GPIO
+           ones (section 2.3.2). So both cores have IRQ 15 (state of core
+           0's FIFO) and IRQ 16 (core 1's). Section 2.3.1.4 describes using
+           them "the other way round" as possible but difficult.
+Actual:    Core0IRQ goes only to nvic0@15, Core1IRQ only to nvic1@16. [RUN]
+           After a write from core 0, IRQ 16 is pending on core 1 only.
+Fix:       Core0IRQ -> nvic0@15 | nvic1@15
+           Core1IRQ -> nvic0@16 | nvic1@16
+           [RUN] With this wiring IRQ 16 is pending on both cores.
+Impact:    Low, the SDK enables 15 on core 0 and 16 on core 1.
+Note:      The same limitation applies to other interrupts in rp2040.repl
+           (UART, timer, SPI, I2C...). Not part of SIO.
+
+
+18. RP2350: erratum RP2350-E2 is not modelled  [fixed: step 6, B22]
+---------------------------------------------
+Where:     rp2350_sio.cs, no code
+Expected:  A write to 0x180-0x1fc also releases the spinlock 0x80 below.
+           Affects RP2350 A2, A3 and A4 (D.9.2). Reads are not affected.
+Actual:    [RUN] Claim spinlock 0, write DOORBELL_OUT_SET (0x180):
+           SPINLOCK_ST still reads 0x1, on hardware it would read 0.
+Impact:    Firmware that uses the hardware spinlocks together with doorbells
+           works in the model and fails on the chip. The SDK avoids it by
+           using software locks by default.
+Fix:       Release spinlock (offset - 0x180) / 4 on such writes, also for
+           offsets without a register.
+Tests:     The sequence above; reading 0x180 releases nothing.
+
+
+19. Both: SIO answers at the XOR/SET/CLEAR aliases  [fixed: step 6, B23]
+--------------------------------------------------
+Where:     rp2040_peripheral_base.cs, constructor
+Expected:  SIO does not support atomic access at the bus level (RP2040
+           2.1.2, RP2350 2.1.3), only the SET/CLR/XOR registers.
+Actual:    The common base class registers aliases at +0x1000, +0x2000 and
+           +0x3000. [RUN] Writing 0xd0002010 sets a GPIO_OUT bit, and
+           reading 0xd0001104 claims spinlock 1.
+Impact:    Low. Firmware with this mistake works in the model.
+Fix:       Do not derive SIO from RP2040PeripheralBase.
+
+
+20. Both: 8 and 16-bit writes change part of a register  [fixed: step 6, B24]
+-------------------------------------------------------
+Where:     rp2040_peripheral_base.cs, WriteByte and WriteWord
+Expected:  IO registers ignore the access size, and the value is repeated
+           on all byte lanes (RP2040 2.1.4, RP2350 2.1.5). The text is
+           about IO registers in general and does not name SIO. RP2350
+           says "the majority" of registers.
+Actual:    Read, modify, write of the whole register. [RUN] A byte write of
+           0xa5 to GPIO_OUT gives 0x000000a5, expected 0xa5a5a5a5. The
+           additional read has side effects on FIFO_RD and spinlocks.
+Fix:       In SIO: write the value repeated on all lanes, without a read.
+
+
+Checked and conforming (no finding)
+-----------------------------------
+RP2040:
+  - CPUID reads 0 on core 0, 1 on core 1 (lines 158-161).
+  - GPIO_IN 30 bits / GPIO_HI_IN 6 bits with correct reserved bits;
+    GPIO_OUT/OE offsets 0x10/0x20 and HI offsets 0x30/0x40 with
+    SET/CLR/XOR at +4 steps, matching Table 17.
+  - FIFO_RD/FIFO_WR direction: a core writes to the other core's
+    queue and reads its own (lines 313-377). Empty read returns 0
+    and sets ROE; full write is dropped (for WOF see finding 2).
+  - Divider registers are per-core, QUOTIENT read clears DIRTY,
+    REMAINDER read does not; QUOTIENT/REMAINDER are writable.
+  - Spinlock offsets 0x100-0x17c, 32 locks.
+RP2350:
+  - CPUID (lines 72-73); FIFO depth 4 (line 363); VLD is the own
+    FIFO non-empty, RDY is the other FIFO not full (lines 194-195);
+    WOF set on the writer (line 225), ROE on the reader (line 244);
+    WriteOneToClear with value check (lines 196-203); IRQ recomputed
+    from VLD/WOF/ROE (lines 344-348).
+  - Spinlocks: claim only when free, any write releases, SPINLOCK_ST
+    bitmap (lines 268-311).
+  - Doorbell offsets 0x180-0x18c, 8 bits, OUT_SET/OUT_CLR act on the
+    other core, IN_SET/IN_CLR on the current core, reads return the
+    target core's status (lines 314-342). Doorbell IRQ is
+    doorbells[core] != 0 (line 347).
+  - Interleaved GPIO OUT/OE layout (lines 151-188) matches Table 17.
+  - Reset clears FIFOs, status, doorbells, spinlocks and the stored
+    HI values (lines 36-56).
+Both:
+  - Core-0-first ordering for simultaneous writes is not modelled;
+    sequential Renode execution cannot express it. Not counted as
+    a defect.
+
+
+Not settled by the datasheets
+-----------------------------
+  - FIFO_ST WOF/ROE clearing: prose says "writing any value",
+    register table says WC. Follow WC (finding 3, Q2 in the plan),
+    noted in rp_sio_base.cs. Confirm on hardware: set ROE, write 0
+    to FIFO_ST, read FIFO_ST.
+  - Divide by zero (RP2040): no result is specified. The model keeps
+    the previous quotient/remainder and sets READY (Q1, noted in
+    sio_base.cs). Decide by measurement or leave and document.
+  - Signed 0x80000000 / -1 (RP2040): not specified. The model gives
+    quotient 0x80000000, remainder 0, via 64-bit storage (Q1).
+
+
+Suggested order of work
+-----------------------
+Done in PLAN_sio_common_base.txt steps 1-10, in this order:
+1. Tests, common base, RP2040 moved to it: findings 1-7 and the FIFO part
+   of 9.
+2. Dividers: finding 8 and the rest of 9.
+3. Small isolated changes: 12, 13, 17, 18, 19, 20 and GPIO_HI_IN of 11.
+4. GPIO last, in its own PR, as it changes RpGpioBase used by PIO, SPI and
+   I2C: 10, GPIO_OUT of 11, 15 and 16.
+5. Finding 14 only as new peripherals land.
