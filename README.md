@@ -29,7 +29,7 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | Flash programming | ✅ | ❌ |
 | USB, PWM, RTC | ❌ | ❌ |
 
-Many of them have limits, see the [full list of peripherals](docs/peripherals/README.md).
+Many of them have limits. Every model has [its own page](docs/peripherals/README.md) with what works on each chip and what does not.
 
 # Quick start
 
@@ -65,9 +65,8 @@ python3 scripts/run_unit_tests.py             # unit tests
 # Documentation
 
 - [Configuration](docs/configuration.md): boards, Pico 2, accuracy, building
-- [Peripherals](docs/peripherals/README.md) and [what is missing](docs/todo.md)
+- [Peripherals](docs/peripherals/README.md), their limitations, and [what is missing](docs/todo.md)
 - [Visualization](docs/visualization.md)
-- Details of the models: [PIO](docs/peripherals/pio.md) and its benchmark, [I2C](docs/peripherals/i2c.md)
 - [Tested examples](docs/tests.md), [I2C unit tests](docs/i2c_unit_testing.md), [profiling of tests](docs/profiling.md)
 
 # License

@@ -4,6 +4,14 @@ The model `RP2040I2C` (`emulation/peripherals/i2c/rp2040_i2c.cs`) is a master th
 
 A write to `IC_DATA_CMD` is executed at once: the byte goes to the connected device, or a byte is read from it to the RX FIFO. There is no delay and no activity on the SDA and SCL pins.
 
+## Compatibility
+
+| | RP2040 | RP2350 |
+| :--- | :--- | :--- |
+| `sysbus.i2c0` | `0x40044000`, interrupt 23 | ❌ |
+| `sysbus.i2c1` | `0x40048000`, interrupt 24 | ❌ |
+| DMA requests | ❌ | ❌ |
+
 ## Connecting a device
 
 Add the device to the `.repl` file of your board with its 7-bit address:

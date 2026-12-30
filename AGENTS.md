@@ -8,12 +8,14 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 
 ### Supported Peripherals
 
+The page of every model with its addresses, interrupts and limitations is in `docs/peripherals/`.
+
 | Peripheral | RP2040 | RP2350 | Notes |
 |------------|--------|--------|-------|
 | **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
-| **DMA** | 🟢 Full | 🔴 None | Ringing and control blocks supported |
+| **DMA** | 🟡 Partial | 🔴 None | Rings, chaining, control blocks and checksums; no interrupts, timers or BSWAP, no aliases of channel registers |
 | **Clocks** | 🟡 Partial | 🟢 Full | RP2040: mostly stubs with tree propagation |
 | **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
 | **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator |
@@ -23,17 +25,17 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | **SysInfo** | 🔴 None | 🔴 None |  |
 | **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
-| **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
-| **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
+| **UART** | 🟡 Partial | 🟡 Partial | PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
+| **SPI** | 🟡 Partial | 🔴 None | Master in mode 0 on the pins, no DMA, no `ISPIPeripheral` devices |
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🔴 None | 🔴 None | Not implemented |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
-| **ADC** | 🟡 Partial | 🔴 None | Implemented, RESD files not verified |
+| **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified, the FIFO interrupt crashes Renode |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
-| **Resets** | 🟢 Full | 🟡 Partial | Device resetting works on RP2040, RP2350 only reports RESET_DONE |
+| **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
 | **PSM** | 🟡 Partial | 🔴 None |  |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |

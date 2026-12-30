@@ -1,7 +1,18 @@
-# PIO simulation
+# PIO
 
 The PIO is written in C# (`RP2040ManagedPio`), it works without a native library. The blocks are named `sysbus.pio0` and `sysbus.pio1`. The first seconds are 2-4 times slower, until
 .NET optimizes the code, see [Benchmark](#benchmark).
+
+## Compatibility
+
+| | RP2040 | RP2350 |
+| :--- | :--- | :--- |
+| `sysbus.pio0` | `0x50200000`, interrupts 7 and 8 | ❌ |
+| `sysbus.pio1` | `0x50300000`, interrupts 9 and 10 | ❌ |
+| `pio2`, `GPIOBASE`, new instructions of RP2350 | not in the chip | ❌ |
+| DMA requests | 0-15 | ❌ |
+
+## How it works
 
 Cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
 
@@ -24,10 +35,24 @@ nor missing when a core checks the progress.
 A block that reads pins of another block gets their changes in the right cycle, whatever the quantum is. Two blocks that read pins of each other are simulated in turns,
 each of them up to the cycle in which the other may change something, so such programs are slower the more often they do anything.
 
-Known limitations: a core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block, and a device that measures
-the virtual time instead of using `IPioPins.Driven` sees many changes at the same time.
-
 `sysbus.pio0 StartTrace "file"` writes every change of the pin outputs with its system clock number.
+
+## Limitations
+
+**Do not work**
+
+- `OUT_STICKY`
+
+**Differ from the hardware**
+
+- A core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block
+- A device that measures the virtual time instead of using `IPioPins.Driven` sees many changes at the same time
+
+## Tests
+
+- `tests/unit/pio`
+- `tests/testcases/pio`
+- `tests/hardware/pio_questions`, a program that measures the real chip
 
 ## Benchmark
 
