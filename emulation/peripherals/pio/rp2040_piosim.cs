@@ -481,25 +481,24 @@ namespace Antmicro.Renode.Peripherals.CPU
         public byte ReadByte(long offset) => (byte)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 3) * 8);
         public ushort ReadWord(long offset) => (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 2) * 8);
 
+        public void OnPinsChanging()
+        {
+            if (used && ReadPins != 0)
+            {
+                Synchronize();
+            }
+        }
+
         // The library only stores the change, so this is safe from any thread, also while the PIO is running
         public void OnPinsChanged(ulong levels, ulong mask, ulong? cycle)
         {
             if (used)
             {
-                if ((ReadPins & mask) != 0)
+                // The other block is already in this cycle, also when the time of this one is not scheduled yet.
+                // Without a cycle the caller holds the lock of the pins and OnPinsChanging has done it
+                if (cycle.HasValue && (ReadPins & mask) != 0 && !HasAnyHaltingCondition)
                 {
-                    if (cycle.HasValue)
-                    {
-                        // The other block is already in this cycle, also when the time of this one is not scheduled yet
-                        if (!HasAnyHaltingCondition)
-                        {
-                            RunTo(cycle.Value + 1);
-                        }
-                    }
-                    else
-                    {
-                        Synchronize();
-                    }
+                    RunTo(cycle.Value + 1);
                 }
                 PioSetInputs(pioId, (uint)levels, (uint)mask);
             }

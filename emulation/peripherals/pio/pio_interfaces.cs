@@ -19,6 +19,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // What the pin side needs from a PIO model
     public interface IPioBlock
     {
+        // Before input levels may change. The block has to finish the past cycles with the old ones, it can't do it in OnPinsChanged
+        // because the pins are locked then
+        void OnPinsChanging();
+
         // Has to be called for every change of input levels, mask selects the changed pins.
         // cycle is known when another PIO made the change
         void OnPinsChanged(ulong levels, ulong mask, ulong? cycle);

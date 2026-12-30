@@ -322,6 +322,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // Applies the output controls (OUTOVER, OEOVER, OD) to the pin after one of them changed
         private void UpdatePin(int pin)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 if (IsPinOutput(pin))
@@ -359,6 +360,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private void SetPeripheralOutputEnable(int pin, bool state)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 var wasOutput = IsPinOutput(pin);
@@ -540,6 +542,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // unchanged pull on each write (e.g. gpio_set_function's IE/OD masked write) would override a level driven from outside.
         public void SetPullDown(int pin, bool state)
         {
+            PrepareLevelChange();
             var enabled = state && !pullDown[pin];
             pullDown[pin] = state;
             if (enabled && !externallyDriven[pin])
@@ -550,6 +553,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPullUp(int pin, bool state)
         {
+            PrepareLevelChange();
             var enabled = state && !pullUp[pin];
             pullUp[pin] = state;
             if (enabled && !externallyDriven[pin])
@@ -571,6 +575,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void ForcePinOutputDisable(int pin, bool state)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 // A pad register write rewrites OD every time
@@ -598,6 +603,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetGpioBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 ulong masked = bitset & bitmask;
@@ -627,6 +633,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void ClearGpioBitset(ulong bitset, RpGpioFunction peri)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 ulong masked = bitset;
@@ -642,6 +649,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void ClearOutputEnableBitset(ulong bitset, RpGpioFunction peri)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 ulong masked = bitset & GetFunctionBitmask(peri);
@@ -674,6 +682,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetOutputEnableBitset(ulong bitset, RpGpioFunction peri, ulong bitmask = 0xffffffff)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 ulong masked = bitset & bitmask & GetFunctionBitmask(peri);
@@ -699,6 +708,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public override void OnGPIO(int number, bool value)
         {
+            PrepareLevelChange();
             // Called from threads of other devices, PIO and SIO change pins at the same time
             lock (State)
             {
@@ -716,6 +726,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void TogglePin(int number)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 // Not State alone: with OUTOVER the pin differs from the level of the peripheral
@@ -727,6 +738,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // forced: the level comes from outside, it does not pass through the output controls of the pin
         public void WritePin(int number, bool value, RpGpioFunction peri, bool forced = false)
         {
+            PrepareLevelChange();
             lock (State)
             {
                 if (!forced)
@@ -759,6 +771,40 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     this.NoisyLog("Setting GPIO{0} to: {1}, time: {2}, from: {3}", number, value, machine.ElapsedVirtualTime.TimeElapsed, peri);
                 }
                 DriveLevel(number, value);
+            }
+        }
+
+        // Output of a peripheral that controls the level and the output enable together. A pin that was driven and is released
+        // follows its pull, any other pin without an output is left alone, it may be driven from outside
+        public void DrivePin(int pin, bool level, bool enable, RpGpioFunction function)
+        {
+            PrepareLevelChange();
+            lock (State)
+            {
+                if (GetFunction(pin) != function)
+                {
+                    return;
+                }
+                var driven = peripheralLevelKnown[pin] && IsPinOutput(pin);
+                peripheralLevel[pin] = level;
+                peripheralLevelKnown[pin] = true;
+                peripheralOutputEnable[pin] = enable;
+                if (IsPinOutput(pin))
+                {
+                    DrivePeripheralLevel(pin);
+                }
+                else if (driven && (pullUp[pin] || pullDown[pin]))
+                {
+                    DriveLevel(pin, pullUp[pin]);
+                }
+            }
+        }
+
+        private void PrepareLevelChange()
+        {
+            if (LevelsChanging != null && !Monitor.IsEntered(State))
+            {
+                LevelsChanging();
             }
         }
 
@@ -825,7 +871,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         public List<Action<uint>> ReevaluatePioActions { get; set; }
         public GPIO OperationDone { get; }
 
-        // Every level change of any pin, cheaper than a hook on every GPIO. Called on the thread that changed the level
+        // Before levels may change, without the lock of State. A device that is simulated up to the current time only on demand has to
+        // do it here: during LevelChanged another thread may wait for the pins and hold what this device needs
+        public event Action LevelsChanging;
+
+        // Every level change of any pin, cheaper than a hook on every GPIO. Called on the thread that changed the level,
+        // with the lock of State
         public event Action<int, bool> LevelChanged;
 
         private void UpdateStateBitmap(int pin, bool value)
