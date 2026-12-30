@@ -274,7 +274,7 @@ Fc0 Status Pass With Default Range
 Resus By Frce With Inte Set
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1100
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
     Register Should Be    ${CLOCKS_BASE}    ${INTR}    1
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    1
@@ -282,9 +282,9 @@ Resus By Frce With Inte Set
 
 Resus Clear Ends Resus
     Prepare Clocks
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1100
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10000
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10100
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
 
 Intf With Inte Sets Ints And Irq
@@ -460,21 +460,21 @@ C7 Resus Keeps Sys Ctrl
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1100
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
     Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
 
 C8 Only Clear Clears Resussed
     [Tags]    C8
     Prepare Clocks
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1000
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0xfe
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1100
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1fe
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
 
 C9 Frce Does Not Raise Irq Without Inte And Ints Ignores Inte
     [Tags]    C9
     Prepare Clocks
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x11ff
     Clocks IRQ Should Be    False
     Register Should Be    ${CLOCKS_BASE}    ${INTS}    0
 
@@ -689,11 +689,11 @@ C32 Invalid Enable Code Enables Rosc
     Write Register    ${ROSC_BASE}    0x00    0x123aa0
     Register Bits Should Be    ${ROSC_BASE}    0x18    0x01001000    0x01001000
 
-C33 Invalid Dormant Selects Wake
+C33 Invalid Dormant Sets Badwrite
     [Tags]    C33
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x08    0x1234
-    Register Should Be    ${XOSC_BASE}    0x08    0x77616b65
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0x01000000
 
 C35 Rosc Freq Range Scales Frequency
     [Tags]    C35
@@ -735,7 +735,8 @@ C37 Rosc Drive Strength Is Popcount
 C38 Rosc Status Stable And Div Running Only When On
     [Tags]    C38
     Prepare Clocks
-    Register Should Be    ${ROSC_BASE}    0x18    0x80011000
+    Register Should Be    ${ROSC_BASE}    0x18    0x81011000
+    Write Register    ${ROSC_BASE}    0x18    0x01000000
     Write Register    ${ROSC_BASE}    0x00    0xd1efa4
     Register Should Be    ${ROSC_BASE}    0x18    0
 
@@ -743,7 +744,7 @@ C39 Resus Irq Reaches Both Cores
     [Tags]    C39
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x11ff
     Nvic Pending Bit Should Be    1    ${CLOCKS_IRQ}    1
 
 C40 Adc Keeps Converting After Frequency Change
@@ -1008,13 +1009,29 @@ C51 Machine Reset Clears Tick
 C52 Badwrite Is Cleared Through Aliases
     [Tags]    C52
     Prepare Clocks
-    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x18
-    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04
+    Make Rosc Valid    0x18
+    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x18    0xfabfa4
+    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04    0xfabaa0
 
 C53 Rosc Badwrite Sources
     [Tags]    C53
     Prepare Clocks
-    Rosc Should Report Badwrite    status=0x18    phase=0x14
+    Rosc Should Report Badwrite    0x18
+
+C61 Resus Needs Enable
+    [Tags]    C61
+    Prepare Clocks
+    Resus Should Follow Enable And Frce
+
+C63 Badwrite Needs A Valid Value First
+    [Tags]    C63
+    Prepare Clocks
+    Badwrite Should Need A Valid Value First    0x18
+
+C64 Invalid Values Read Back
+    [Tags]    C64
+    Prepare Clocks
+    Invalid Values Should Read Back    0x18
 
 C55 Gpin Stops With Gpio Reset
     [Tags]    C55

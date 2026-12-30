@@ -29,7 +29,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.rp2350 = rp2350;
             this.Frequency = 8000000;
-            this.freqRange = 0xaa0;
+            this.freqRange = ResetRange;
+            this.writtenRange = ResetRange;
             this.Enabled = true;
             this.enableFlag = 0xfab;
             this.ds = new byte[8];
@@ -37,12 +38,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.freqaPasswd = 0;
             this.freqbPasswd = 0;
             this.div = (ushort)ResetDiv;
+            this.writtenDiv = (ushort)(DivBase + ResetDiv);
             this.phaseFlip = false;
             this.phaseShift = 0;
             this.phaseEnable = true;
             this.phasePasswd = 0;
             this.stable = true;
-            this.badwrite = false;
+            // the reset values of CTRL, FREQA, FREQB and PHASE are not valid ones
+            this.badwrite = true;
+            this.holdsInvalid = true;
             this.dormant = 0x77616b65;
             this.count = new LimitTimer(machine.ClockSource, Frequency, this, "ROSC_COUNT", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
             this.count.Value = 0;
@@ -56,7 +60,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public override void Reset()
         {
             base.Reset();
-            this.freqRange = 0xaa0;
+            this.freqRange = ResetRange;
+            this.writtenRange = ResetRange;
             this.Enabled = true;
             this.enableFlag = 0xfab;
             for (int i = 0; i < ds.Length; ++i)
@@ -67,12 +72,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.freqaPasswd = 0;
             this.freqbPasswd = 0;
             this.div = (ushort)ResetDiv;
+            this.writtenDiv = (ushort)(DivBase + ResetDiv);
             this.phaseFlip = false;
             this.phaseShift = 0;
             this.phaseEnable = true;
             this.phasePasswd = 0;
             this.stable = true;
-            this.badwrite = false;
+            // the reset values of CTRL, FREQA, FREQB and PHASE are not valid ones
+            this.badwrite = true;
+            this.holdsInvalid = true;
             this.dormant = 0x77616b65;
             this.randomSeed = 0x3f04b16d;
             randomFlags[0] = true;
@@ -83,8 +91,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateUsers();
         }
 
-        // BADWRITE. WC is assumed to need a 1 (Q3 of the clocks plan): it is not
-        // measured, and FIFO_ST of RP2350, also WC, is cleared by any write.
+        // BADWRITE. Measured on RP2350: only a 1 clears it, unlike FIFO_ST, also WC
         protected override uint WriteOneToClearMask(long offset)
         {
             return offset == (long)Registers.STATUS + (rp2350 ? 4 : 0) ? 1u << 24 : 0;
@@ -93,6 +100,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void RegisterClient(Action callback)
         {
             users.Add(callback);
+        }
+
+        // BADWRITE is set when the first of the registers gets an invalid value.
+        // It is not set again until all of them are valid. Measured on RP2350.
+        // Called once per register write, when all its fields are stored.
+        private void UpdateBadwrite()
+        {
+            var invalid = !IsValidRange(writtenRange) || (enableFlag != 0xd1e && enableFlag != 0xfab)
+                || freqaPasswd != FreqPasswd || freqbPasswd != FreqPasswd || phasePasswd != PhasePasswd
+                || writtenDiv < DivBase || writtenDiv > DivBase + DivMax
+                || (dormant != DormantValue && dormant != WakeValue);
+            badwrite |= invalid && !holdsInvalid;
+            holdsInvalid = invalid;
         }
 
         protected void UpdateUsers()
@@ -154,24 +174,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private bool IsValidRange(ushort value)
         {
-            // 0xaa0 is the reset value. rosc_disable() of the SDK writes it back, so
-            // it is not reported as BADWRITE. Assumed, not measured.
-            return value == ResetRange || value == 0xfa4 || value == 0xfa5 || value == 0xfa6 || value == 0xfa7;
+            // The reset value 0xaa0 is not valid, also when it is written back
+            // (rosc_disable() of the SDK does it). Measured on RP2350.
+            return value == 0xfa4 || value == 0xfa5 || value == 0xfa6 || value == 0xfa7;
         }
 
         private void DefineRegisters()
         {
             Registers.CTRL.Define(this)
-                .WithValueField(0, 12, valueProviderCallback: _ => freqRange,
+                .WithValueField(0, 12, valueProviderCallback: _ => writtenRange,
                     writeCallback: (_, value) =>
                     {
-                        if (IsValidRange((ushort)value))
+                        // an invalid setting reads back, but the previous one is used
+                        writtenRange = (ushort)value;
+                        if (IsValidRange(writtenRange))
                         {
-                            freqRange = (ushort)value;
-                        }
-                        else
-                        {
-                            badwrite = true;
+                            freqRange = writtenRange;
                         }
                         CalculateFrequency();
                         UpdateUsers();
@@ -180,26 +198,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     writeCallback: (_, value) =>
                     {
                         enableFlag = (ushort)value;
-                        if (value != 0xd1e && value != 0xfab)
-                        {
-                            // an invalid code enables the oscillator
-                            badwrite = true;
-                            stable = true;
-                            Enabled = true;
-                        }
-                        else if (enableFlag == 0xfab)
-                        {
-                            stable = true;
-                            Enabled = true;
-                        }
-                        else
-                        {
-                            stable = false;
-                            Enabled = false;
-                        }
+                        // an invalid code enables the oscillator
+                        Enabled = enableFlag != 0xd1e;
+                        stable = Enabled;
                         UpdateUsers();
                     }, name: "ROSC_CTRL_ENABLE")
-                .WithReservedBits(24, 8);
+                .WithReservedBits(24, 8)
+                .WithWriteCallback((_, __) => UpdateBadwrite());
 
             DefineFreq(Registers.FREQA, 0, hasRandom: rp2350);
             DefineFreq(Registers.FREQB, 4, hasRandom: false);
@@ -215,27 +220,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(0, 32, valueProviderCallback: _ => dormant,
                     writeCallback: (_, value) =>
                     {
-                        if (value == 0x636f6d61)
+                        // an invalid write reads back and selects WAKE
+                        dormant = (uint)value;
+                        if (dormant == DormantValue)
                         {
-                            dormant = (uint)value;
                             this.Log(LogLevel.Warning, "ROSC DORMANT selected: the chip is not stopped, wake-up is not modelled");
                         }
-                        else if (value == 0x77616b65)
-                        {
-                            dormant = (uint)value;
-                        }
-                        else
-                        {
-                            // an invalid write selects WAKE
-                            dormant = 0x77616b65;
-                            badwrite = true;
-                        }
+                        UpdateBadwrite();
                     }, name: "ROSC_DORMANT");
 
             RegistersCollection.DefineRegister((long)Registers.DIV + (rp2350 ? 4 : 0))
-                .WithValueField(0, DivWidth, valueProviderCallback: _ => div == DivZero ? (ulong)DivBase : (ulong)(DivBase + div),
+                .WithValueField(0, DivWidth, valueProviderCallback: _ => writtenDiv,
                     writeCallback: (_, value) =>
                     {
+                        writtenDiv = (ushort)value;
                         var raw = (int)value - DivBase;
                         if (raw == 0)
                         {
@@ -248,15 +246,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         else
                         {
                             div = (ushort)DivInvalid;
-                            badwrite = true;
                         }
+                        UpdateBadwrite();
                         CalculateFrequency();
                         UpdateUsers();
                     }, name: "ROSC_DIV")
                 .WithReservedBits(DivWidth, 32 - DivWidth);
 
             RegistersCollection.DefineRegister((long)Registers.PHASE + (rp2350 ? 4 : 0))
-                .WithValueField(0, 2, valueProviderCallback: _ => phasePasswd == 0xaa ? phaseShift : 0u,
+                .WithValueField(0, 2, valueProviderCallback: _ => phasePasswd == PhasePasswd ? phaseShift : 0u,
                     writeCallback: (_, value) => phaseShift = (byte)value,
                     name: "ROSC_PHASE_SHIFT")
                 .WithFlag(2, valueProviderCallback: _ => phaseFlip,
@@ -266,15 +264,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     writeCallback: (_, value) => phaseEnable = value,
                     name: "ROSC_PHASE_ENABLE")
                 .WithValueField(4, 8, valueProviderCallback: _ => phasePasswd,
-                    writeCallback: (_, value) =>
-                    {
-                        phasePasswd = (byte)value;
-                        if (value != 0xaa)
-                        {
-                            badwrite = true;
-                        }
-                    }, name: "ROSC_PHASE_PASSWD")
-                .WithReservedBits(12, 20);
+                    writeCallback: (_, value) => phasePasswd = (byte)value, name: "ROSC_PHASE_PASSWD")
+                .WithReservedBits(12, 20)
+                .WithWriteCallback((_, __) => UpdateBadwrite());
 
             RegistersCollection.DefineRegister((long)Registers.STATUS + (rp2350 ? 4 : 0))
                 .WithReservedBits(0, 12)
@@ -344,7 +336,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     {
                         freqbPasswd = (ushort)value;
                     }
-                    if (value == 0x9696)
+                    if (value == FreqPasswd)
                     {
                         for (int i = firstStage; i < firstStage + 4; ++i)
                         {
@@ -353,12 +345,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     }
                     else
                     {
-                        badwrite = true;
                         for (int i = firstStage; i < firstStage + 4; ++i)
                         {
                             ds[i] = 0;
                         }
                     }
+                    UpdateBadwrite();
                     CalculateFrequency();
                     UpdateUsers();
                 }, name: register.ToString() + "_PASSWD");
@@ -392,7 +384,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private int CountWidth => rp2350 ? 16 : 8;
 
         private const ushort ResetRange = 0xaa0;
+        private const ushort FreqPasswd = 0x9696;
+        private const ushort PhasePasswd = 0xaa;
+        private const uint DormantValue = 0x636f6d61;
+        private const uint WakeValue = 0x77616b65;
         private ushort freqRange;
+        private ushort writtenRange;
         private ushort enableFlag;
         private byte[] ds;
         private byte[] scheduledDs;
@@ -400,11 +397,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private ushort freqaPasswd;
         private ushort freqbPasswd;
         private ushort div;
+        private ushort writtenDiv;
         private ushort phasePasswd;
         private byte phaseShift;
         private bool phaseFlip;
         private bool phaseEnable;
         private bool badwrite;
+        private bool holdsInvalid;
         private bool stable;
         private uint dormant;
         private uint randomSeed;

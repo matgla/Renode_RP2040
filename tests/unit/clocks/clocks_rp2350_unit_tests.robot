@@ -435,7 +435,7 @@ C23 Resus By Frce
     [Tags]    C23
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
-    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x11ff
     Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
     Clocks IRQ Should Be    True
 
@@ -523,7 +523,8 @@ C47 Pll Lock N Ignores State Between Fields
 C48 Pll Aliases Keep Lock N
     [Tags]    C48
     Prepare Clocks
-    FOR    ${alias}    IN    0x1000    0x2000    0x3000
+    # Measured: the XOR and CLEAR aliases clear the bit, SET does not
+    FOR    ${alias}    ${kept}    IN    0x1000    0    0x2000    1    0x3000    0
         ${intr_alias}=    Evaluate    hex(${alias} + 0x10)
         ${cs_alias}=    Evaluate    hex(${alias})
         Write Register    ${PLL_BASE}    0x04    0
@@ -532,12 +533,14 @@ C48 Pll Aliases Keep Lock N
         # another bit of CS is written: LOCK_N stays
         Write Register    ${PLL_BASE}    ${cs_alias}    0x100
         Register Should Be    ${PLL_BASE}    0x10    1
-        # the bit itself is written: it is cleared
+        # the bit itself is written
         Write Register    ${PLL_BASE}    ${intr_alias}    1
-        Register Should Be    ${PLL_BASE}    0x10    0
+        Register Should Be    ${PLL_BASE}    0x10    ${kept}
         Write Register    ${PLL_BASE}    0x04    0
         Write Register    ${PLL_BASE}    0x04    0x01
         Write Register    ${PLL_BASE}    ${cs_alias}    0x40000000
+        Register Should Be    ${PLL_BASE}    0x10    ${kept}
+        Write Register    ${PLL_BASE}    0x10    1
         Register Should Be    ${PLL_BASE}    0x10    0
     END
 
@@ -570,7 +573,7 @@ Rosc Reset Values And Fields
     Register Should Be    ${ROSC_BASE}    0x10    0x77616b65
     Register Should Be    ${ROSC_BASE}    0x14    0xaa08
     Register Should Be    ${ROSC_BASE}    0x18    8
-    Register Should Be    ${ROSC_BASE}    0x1c    0x80011000
+    Register Should Be    ${ROSC_BASE}    0x1c    0x81011000
     Register Should Be    ${ROSC_BASE}    0x24    0
     Clock Frequency Should Be    ReferenceClockFrequency    ${ROSC_HZ}
 
@@ -654,13 +657,14 @@ Ticks Count Shows Remaining Cycles
 C52 Badwrite Is Cleared Through Aliases
     [Tags]    C52
     Prepare Clocks
-    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x1c
-    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04
+    Make Rosc Valid    0x1c
+    Aliases Should Clear Badwrite Only When They Name It    ${ROSC_BASE}    0x1c    0xfabfa4
+    Aliases Should Clear Badwrite Only When They Name It    ${XOSC_BASE}    0x04    0xfabaa0
 
 C53 Rosc Badwrite Sources
     [Tags]    C53
     Prepare Clocks
-    Rosc Should Report Badwrite    status=0x1c    phase=0x18
+    Rosc Should Report Badwrite    0x1c
 
 C54 Rosc Div Outside Range Gives 256
     [Tags]    C54
@@ -671,6 +675,21 @@ C54 Rosc Div Outside Range Gives 256
     Write Register    ${ROSC_BASE}    0x14    0x1234
     Clock Frequency Should Be    ReferenceClockFrequency    ${expected}
     Badwrite Should Be    ${ROSC_BASE}    0x1c    0x01000000
+
+C61 Resus Needs Enable
+    [Tags]    C61
+    Prepare Clocks
+    Resus Should Follow Enable And Frce
+
+C63 Badwrite Needs A Valid Value First
+    [Tags]    C63
+    Prepare Clocks
+    Badwrite Should Need A Valid Value First    0x1c
+
+C64 Invalid Values Read Back
+    [Tags]    C64
+    Prepare Clocks
+    Invalid Values Should Read Back    0x1c
 
 C55 Gpin Stops With Gpio Reset
     [Tags]    C55

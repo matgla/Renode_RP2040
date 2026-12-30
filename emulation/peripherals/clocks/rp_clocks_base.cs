@@ -289,11 +289,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             OnClockChanged();
         }
 
-        // Resus is a latch: FRCE sets it and only CLEAR clears it. It also
+        // Resus is a latch, held in reset while ENABLE is 0. FRCE sets it as long
+        // as it is 1, also over CLEAR. Otherwise CLEAR clears it. It also
         // starts when resus is enabled, clk_sys is on the aux mux and the
         // aux source is stopped (frequency 0). While it is set, clk_sys
         // runs from clk_ref and SELECTED reads 1, the registers are kept.
-        // SELECTED = 1 is assumed (Q2 of the clocks plan), it is not measured.
+        // Measured on RP2350 with tests/hardware/clocks_questions.
         private void CheckResus()
         {
             if (resussed || !resusEnable)
@@ -325,14 +326,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void OnResusCtrlWrite(ulong value)
         {
             resusEnable = ((value >> 8) & 1) != 0;
-            if (((value >> 12) & 1) != 0)
-            {
-                resussed = true;
-            }
-            if (((value >> 16) & 1) != 0)
-            {
-                resussed = false;
-            }
+            var force = ((value >> 12) & 1) != 0;
+            var clear = ((value >> 16) & 1) != 0;
+            resussed = resusEnable && (force || (resussed && !clear));
             UpdateClockChanges(force: false);
         }
 

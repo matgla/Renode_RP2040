@@ -30,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // RP2350 has 16 bit COUNT register at 0x10, an invalid ENABLE code
-        // retains the previous value and FREQ_RANGE 0xaa1-0xaa3 are valid.
+        // keeps the oscillator as it was and FREQ_RANGE 0xaa1-0xaa3 are valid.
         public RP2040XOSC(Machine machine, ulong frequency, ulong address, long countOffset = 0x1c, int countWidth = 8, bool rp2350 = false) : base(machine, address)
         {
             this.countOffset = countOffset;
@@ -44,7 +44,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.dormant = 0x77616b65;
             this.x4 = false;
             this.delay = 0xc4;
+            this.enableFlag = 0xd1e;
             this.freqRange = 0xaa0;
+            this.writtenRange = 0xaa0;
             this.count = new LimitTimer(machine.ClockSource, Frequency, this, "XOSC_COUNT", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
             this.count.Value = 0;
             this.users = new List<Action>();
@@ -61,15 +63,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.dormant = 0x77616b65;
             this.x4 = false;
             this.delay = 0xc4;
-            this.enableFlag = 0;
+            this.enableFlag = 0xd1e;
             this.freqRange = 0xaa0;
+            this.writtenRange = 0xaa0;
+            this.holdsInvalid = false;
             this.count.Enabled = false;
             this.count.Value = 0;
             UpdateUsers();
         }
 
-        // BADWRITE. WC is assumed to need a 1 (Q3 of the clocks plan): it is not
-        // measured, and FIFO_ST of RP2350, also WC, is cleared by any write.
+        // BADWRITE. Measured on RP2350: only a 1 clears it, unlike FIFO_ST, also WC
         protected override uint WriteOneToClearMask(long offset)
         {
             return offset == (long)Registers.STATUS ? 1u << 24 : 0;
@@ -78,6 +81,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public void RegisterClient(Action callback)
         {
             users.Add(callback);
+        }
+
+        // BADWRITE is set when the first of the registers gets an invalid value.
+        // It is not set again until all of them are valid. Measured on RP2350.
+        // Called once per register write, when all its fields are stored.
+        private void UpdateBadwrite()
+        {
+            var invalid = !IsValidRange(writtenRange) || !IsValidEnable(enableFlag)
+                || (dormant != DormantValue && dormant != WakeValue);
+            badwrite |= invalid && !holdsInvalid;
+            holdsInvalid = invalid;
+        }
+
+        private bool IsValidRange(ushort value)
+        {
+            return value == 0xaa0 || (rp2350 && (value == 0xaa1 || value == 0xaa2 || value == 0xaa3));
+        }
+
+        private static bool IsValidEnable(ushort value)
+        {
+            return value == 0xd1e || value == 0xfab;
         }
 
         private void UpdateUsers()
@@ -90,54 +114,32 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void DefineRegisters()
         {
             Registers.CTRL.Define(this)
-                .WithValueField(0, 12, valueProviderCallback: _ => freqRange,
+                .WithValueField(0, 12, valueProviderCallback: _ => writtenRange,
                     writeCallback: (_, value) =>
                     {
-                        if (value == 0xaa0 || (rp2350 && (value == 0xaa1 || value == 0xaa2 || value == 0xaa3)))
+                        // an invalid setting reads back, but the previous one is used
+                        writtenRange = (ushort)value;
+                        if (IsValidRange(writtenRange))
                         {
-                            freqRange = (ushort)value;
-                        }
-                        else
-                        {
-                            // an invalid setting retains the previous value
-                            badwrite = true;
+                            freqRange = writtenRange;
                         }
                     }, name: "XOSC_CTRL_FREQ_RANGE")
                 .WithValueField(12, 12, valueProviderCallback: _ => enableFlag,
                     writeCallback: (_, value) =>
                     {
-                        if (value != 0xd1e && value != 0xfab)
+                        enableFlag = (ushort)value;
+                        // an invalid setting reads back. It enables the oscillator of
+                        // RP2040, on RP2350 the previous state is kept
+                        if (IsValidEnable(enableFlag) || !rp2350)
                         {
-                            badwrite = true;
-                            if (rp2350)
-                            {
-                                // an invalid setting retains the previous value
-                                UpdateUsers();
-                                return;
-                            }
-                            // an invalid setting enables the oscillator
-                            enableFlag = (ushort)value;
-                            stable = true;
-                            Enabled = true;
-                        }
-                        else
-                        {
-                            enableFlag = (ushort)value;
-                            if (enableFlag == 0xfab)
-                            {
-                                // simulation have always stable clock :)
-                                stable = true;
-                                Enabled = true;
-                            }
-                            else
-                            {
-                                stable = false;
-                                Enabled = false;
-                            }
+                            // simulation have always stable clock :)
+                            Enabled = enableFlag != 0xd1e;
+                            stable = Enabled;
                         }
                         UpdateUsers();
                     }, name: "XOSC_CTRL_ENABLE")
-                .WithReservedBits(24, 8);
+                .WithReservedBits(24, 8)
+                .WithWriteCallback((_, __) => UpdateBadwrite());
 
 
             Registers.STATUS.Define(this)
@@ -166,21 +168,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(0, 32, valueProviderCallback: _ => dormant,
                     writeCallback: (_, value) =>
                     {
-                        if (value == 0x636f6d61)
+                        // an invalid write reads back and selects WAKE
+                        dormant = (uint)value;
+                        if (dormant == DormantValue)
                         {
-                            dormant = (uint)value;
                             this.Log(LogLevel.Warning, "XOSC DORMANT selected: the chip is not stopped, wake-up is not modelled");
                         }
-                        else if (value == 0x77616b65)
-                        {
-                            dormant = (uint)value;
-                        }
-                        else
-                        {
-                            // an invalid write selects WAKE
-                            dormant = 0x77616b65;
-                            badwrite = true;
-                        }
+                        UpdateBadwrite();
                     }, name: "XOSC_DORMANT");
 
             Registers.STARTUP.Define(this)
@@ -217,10 +211,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly long countOffset;
         private readonly int countWidth;
         private readonly bool rp2350;
+        private const uint DormantValue = 0x636f6d61;
+        private const uint WakeValue = 0x77616b65;
         private ushort freqRange;
+        private ushort writtenRange;
         public bool Enabled { get; private set; }
 
         private bool badwrite;
+        private bool holdsInvalid;
         private bool stable;
         private ushort enableFlag;
         private uint dormant;

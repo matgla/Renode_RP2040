@@ -151,32 +151,120 @@ Badwrite Should Be
     [Arguments]    ${base}    ${status}    ${expected}
     Register Bits Should Be    ${base}    ${status}    0x01000000    ${expected}
 
+Make Rosc Valid
+    # The reset values of CTRL, FREQA, FREQB and PHASE are not valid
+    [Arguments]    ${status}
+    ${dormant}=    Evaluate    hex(${status} - 0x0c)
+    ${div}=    Evaluate    hex(${status} - 0x08)
+    ${phase}=    Evaluate    hex(${status} - 0x04)
+    ${div_value}=    Evaluate    0xaa08 if ${status} == 0x1c else 0xab0
+    Write Register    ${ROSC_BASE}    0x00    0xfabfa4
+    Write Register    ${ROSC_BASE}    0x04    0x96960000
+    Write Register    ${ROSC_BASE}    0x08    0x96960000
+    Write Register    ${ROSC_BASE}    ${dormant}    0x77616b65
+    Write Register    ${ROSC_BASE}    ${div}    ${div_value}
+    Write Register    ${ROSC_BASE}    ${phase}    0xaa8
+
 Aliases Should Clear Badwrite Only When They Name It
-    [Arguments]    ${base}    ${status}
-    FOR    ${alias}    IN    0x1000    0x2000    0x3000
+    # Measured on RP2350: the SET alias never clears it
+    [Arguments]    ${base}    ${status}    ${valid}
+    FOR    ${alias}    ${cleared}    IN    0x0000    0    0x1000    0    0x2000    0x01000000    0x3000    0
         ${address}=    Evaluate    hex(${alias} + ${status})
+        Write Register    ${base}    0x00    ${valid}
+        Write Register    ${base}    ${status}    0x01000000
+        Badwrite Should Be    ${base}    ${status}    0
         Write Register    ${base}    0x00    0x123aa0
         Badwrite Should Be    ${base}    ${status}    0x01000000
         Write Register    ${base}    ${address}    0
         Badwrite Should Be    ${base}    ${status}    0x01000000
+        Write Register    ${base}    ${address}    0x00000001
+        Badwrite Should Be    ${base}    ${status}    0x01000000
         Write Register    ${base}    ${address}    0x01000000
-        Badwrite Should Be    ${base}    ${status}    0
+        Badwrite Should Be    ${base}    ${status}    ${cleared}
     END
 
 Rosc Should Report Badwrite
-    [Arguments]    ${status}    ${phase}
-    # rosc_disable() of the SDK writes the reset value of FREQ_RANGE back
-    Write Register    ${ROSC_BASE}    0x00    0xfabaa0
-    Badwrite Should Be    ${ROSC_BASE}    ${status}    0
-    FOR    ${offset}    ${value}    IN    0x00    0xfab123    0x04    0x12340000    0x08    0x12340000    ${phase}    0x128
+    # Every invalid value sets it, also the reset value of FREQ_RANGE, which
+    # rosc_disable() of the SDK writes back
+    [Arguments]    ${status}
+    ${dormant}=    Evaluate    hex(${status} - 0x0c)
+    ${div}=    Evaluate    hex(${status} - 0x08)
+    ${phase}=    Evaluate    hex(${status} - 0x04)
+    FOR    ${offset}    ${value}    IN    0x00    0xfabaa0    0x00    0xfab123    0x00    0x123fa4    0x04    0x12340000    0x08    0x12340000
+    ...    ${dormant}    0x1234    ${div}    0    ${phase}    0x128
+        Make Rosc Valid    ${status}
+        Write Register    ${ROSC_BASE}    ${status}    0x01000000
+        Badwrite Should Be    ${ROSC_BASE}    ${status}    0
         Write Register    ${ROSC_BASE}    ${offset}    ${value}
         Badwrite Should Be    ${ROSC_BASE}    ${status}    0x01000000
-        Write Register    ${ROSC_BASE}    ${status}    0x01000000
+        # a valid value does not clear it
+        Make Rosc Valid    ${status}
+        Badwrite Should Be    ${ROSC_BASE}    ${status}    0x01000000
     END
-    Write Register    ${ROSC_BASE}    0x04    0x96960000
-    Write Register    ${ROSC_BASE}    0x08    0x96960000
-    Write Register    ${ROSC_BASE}    ${phase}    0xaa8
+
+Badwrite Should Need A Valid Value First
+    [Arguments]    ${status}
+    # ROSC holds invalid values after a reset
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0x01000000
+    Write Register    ${ROSC_BASE}    ${status}    0x01000000
+    Write Register    ${ROSC_BASE}    0x04    0x12340000
     Badwrite Should Be    ${ROSC_BASE}    ${status}    0
+    Make Rosc Valid    ${status}
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0
+    Write Register    ${ROSC_BASE}    0x04    0x12340000
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0x01000000
+    Write Register    ${ROSC_BASE}    ${status}    0x01000000
+    # FREQA is still invalid
+    Write Register    ${ROSC_BASE}    0x08    0x12340000
+    Badwrite Should Be    ${ROSC_BASE}    ${status}    0
+    # XOSC holds valid values after a reset
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0
+    Write Register    ${XOSC_BASE}    0x08    0
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0x01000000
+    Write Register    ${XOSC_BASE}    0x04    0x01000000
+    Write Register    ${XOSC_BASE}    0x00    0x123aa0
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0
+    Write Register    ${XOSC_BASE}    0x08    0x77616b65
+    Write Register    ${XOSC_BASE}    0x00    0xfabaa0
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0
+    Write Register    ${XOSC_BASE}    0x00    0xfab123
+    Badwrite Should Be    ${XOSC_BASE}    0x04    0x01000000
+
+Invalid Values Should Read Back
+    [Arguments]    ${status}
+    ${dormant}=    Evaluate    hex(${status} - 0x0c)
+    ${div}=    Evaluate    hex(${status} - 0x08)
+    FOR    ${base}    ${offset}    ${value}    IN
+    ...    ${ROSC_BASE}    0x00    0x123fa4
+    ...    ${ROSC_BASE}    0x00    0xfab123
+    ...    ${ROSC_BASE}    ${dormant}    0
+    ...    ${ROSC_BASE}    ${div}    0
+    ...    ${XOSC_BASE}    0x00    0xfab123
+    ...    ${XOSC_BASE}    0x00    0x123aa0
+    ...    ${XOSC_BASE}    0x08    0
+        Write Register    ${base}    ${offset}    ${value}
+        Register Should Be    ${base}    ${offset}    ${value}
+    END
+    # XOSC was running, FREQ_RANGE of STATUS shows the used one
+    Register Should Be    ${XOSC_BASE}    0x04    0x81001000
+
+Resus Should Follow Enable And Frce
+    # The sequence measured on RP2350
+    FOR    ${value}    ${resussed}    IN
+    ...    0x000ff    0
+    ...    0x010ff    0
+    ...    0x011ff    1
+    ...    0x010ff    0
+    ...    0x000ff    0
+    ...    0x100ff    0
+    ...    0x011ff    1
+    ...    0x111ff    1
+    ...    0x011ff    1
+    ...    0x001ff    1
+    ...    0x101ff    0
+        Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    ${value}
+        Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    ${resussed}
+    END
 
 Gpin Stops With Gpio Reset
     [Arguments]    ${select}
@@ -258,7 +346,7 @@ Fc0 Status Should Compare Limits
 Interrupt Should Follow All Combinations
     FOR    ${latch}    IN    0    1
         # FRCE sets INTR, CLEAR clears it
-        ${resus}=    Set Variable If    ${latch}    0x1000    0x10000
+        ${resus}=    Set Variable If    ${latch}    0x1100    0x10000
         Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    ${resus}
         FOR    ${enable}    IN    0    1
             FOR    ${force}    IN    0    1
