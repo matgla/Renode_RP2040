@@ -62,6 +62,9 @@ Every pin change that somebody reacts to is delivered one by one, this is the sl
 the last level and the edge flags in `INTR` are updated after a batch of cycles. A listener is a connection in a `.repl` file, a hook on the GPIO, an enabled interrupt,
 a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins. Everything that can't be ruled out counts as a listener, see `RpGpioBase.IsPinWatched`.
 
+DMA transfers paced by a PIO are prepared before a batch of cycles: `piosim` gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
+The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.piocpu0 DmaStreams false` goes back to single transfers.
+
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:
 > If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.

@@ -12,6 +12,8 @@ using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.Memory;
 using Antmicro.Renode.Utilities;
 using System;
 using System.Collections.ObjectModel;
@@ -23,7 +25,7 @@ namespace Antmicro.Renode.Peripherals.DMA
   // data for CRC may be lost after DMA peripheral to peripheral operation 
   // 
   // basically is copy of DmaEngine with CRC calculation injected 
-  public class RPDMA : RP2040PeripheralBase, IGPIOReceiver, IKnownSize, INumberedGPIOOutput
+  public class RPDMA : RP2040PeripheralBase, IGPIOReceiver, IKnownSize, INumberedGPIOOutput, IDmaWithStreams
   {
     private enum DREQ
     {
@@ -143,6 +145,40 @@ namespace Antmicro.Renode.Peripherals.DMA
           channel.PacedTransfer(number);
         }
       }
+    }
+
+    public ulong AwaitedRequests
+    {
+      get
+      {
+        ulong requests = 0;
+        foreach (var channel in channels)
+        {
+          if (channel.IsPaced)
+          {
+            requests |= 1ul << channel.transferRequestSignal;
+          }
+        }
+        return requests;
+      }
+    }
+
+    public IDmaStream FindStream(int dreq, ulong fifoAddress, bool toFifo)
+    {
+      Channel found = null;
+      foreach (var channel in channels)
+      {
+        if (channel.IsPaced && channel.transferRequestSignal == dreq)
+        {
+          if (found != null)
+          {
+            // Channels with the same DREQ take turns
+            return null;
+          }
+          found = channel;
+        }
+      }
+      return found != null && found.CanStream(fifoAddress, toFifo) ? found : null;
     }
 
     public IReadOnlyDictionary<int, IGPIO> Connections
@@ -304,7 +340,7 @@ namespace Antmicro.Renode.Peripherals.DMA
       N_CHANNELS = 0x448,
     }
 
-    private class Channel : BasicDoubleWordPeripheral
+    private class Channel : BasicDoubleWordPeripheral, IDmaStream
     {
       public Channel(RPDMA parent, int channelNumber) : base(parent.machine)
       {
@@ -364,6 +400,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         ahbError.Value = false;
         InterruptRaised = false;
         transferCounter = 0;
+        version++;
       }
 
       private enum Registers
@@ -378,6 +415,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 
       public override void WriteDoubleWord(long address, uint value)
       {
+        version++;
         RegistersCollection.Write((long)aliases[address], value);
         if ((int)(address & 0xf) == 0xc)
         {
@@ -432,6 +470,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         {
           return;
         }
+        version++;
         parent.channelFinished[channelNumber] = true;
         // RP2040 treats an abort as a completion: a channel waiting for DREQ raises
         // the interrupt and starts the chained channel
@@ -539,6 +578,121 @@ namespace Antmicro.Renode.Peripherals.DMA
           {
             parent.machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => this.parent.Trigger(chainTo));
           }
+        }
+      }
+
+      // Running and waiting for DREQ
+      public bool IsPaced => Enabled && transferRequestSignal < 0x3b && !parent.channelFinished[channelNumber] && (uint)transferCounter < transferCount;
+
+      public bool CanStream(ulong fifoAddress, bool toFifo)
+      {
+        streamToFifo = toFifo;
+        // Only memory may be accessed ahead, a peripheral may react to that
+        return !sniffEnable.Value && dataSize.Value <= DataSize.Word
+          && (toFifo ? writeAddress : readAddress) == fifoAddress && !(toFifo ? incrementWrite : incrementRead).Value;
+      }
+
+      public int Version => version;
+
+      public int Begin(Span<uint> words, out int currentVersion)
+      {
+        lock (parent.channelFinished)
+        {
+          currentVersion = version;
+          if (!IsPaced)
+          {
+            return 0;
+          }
+          int size = 1 << (int)dataSize.Value;
+          uint address = streamToFifo ? readAddress : writeAddress;
+          bool increment = (streamToFifo ? incrementRead : incrementWrite).Value;
+          int count = (int)Math.Min((uint)words.Length, transferCount - (uint)transferCounter - 1);
+          count = Math.Min(count, buffer.Length / size);
+          if (count == 0 || address % size != 0 || !IsMemory(address, increment ? (uint)(count * size) : (uint)size))
+          {
+            return 0;
+          }
+          if (streamToFifo)
+          {
+            if (increment)
+            {
+              ForEachPart(address, count * size, (at, offset, length) => Bus.ReadBytes(at, length, buffer, offset));
+            }
+            else
+            {
+              Bus.ReadBytes(address, size, buffer, 0);
+            }
+            for (int i = 0; i < count; ++i)
+            {
+              int at = increment ? i * size : 0;
+              // Narrow writes are replicated on all lanes of the bus
+              words[i] = size == 4 ? BitConverter.ToUInt32(buffer, at) : size == 2 ? BitConverter.ToUInt16(buffer, at) * 0x00010001u : buffer[at] * 0x01010101u;
+            }
+          }
+          return count;
+        }
+      }
+
+      public void Finish(ReadOnlySpan<uint> words, int startVersion)
+      {
+        lock (parent.channelFinished)
+        {
+          if (version != startVersion || words.Length == 0)
+          {
+            return;
+          }
+          int size = 1 << (int)dataSize.Value;
+          if (!streamToFifo)
+          {
+            bool increment = incrementWrite.Value;
+            // All words go to the same place without the increment, the last one stays there
+            var stored = increment ? words : words.Slice(words.Length - 1);
+            for (int i = 0; i < stored.Length; ++i)
+            {
+              for (int b = 0; b < size; ++b)
+              {
+                buffer[i * size + b] = (byte)(stored[i] >> (8 * b));
+              }
+            }
+            ForEachPart(writeAddress, stored.Length * size, (at, offset, length) => Bus.WriteBytes(buffer, at, offset, length));
+          }
+          uint bytes = (uint)(words.Length * size);
+          readAddress = NextAddress(readAddress, bytes, incrementRead.Value, !ringSelect.Value);
+          writeAddress = NextAddress(writeAddress, bytes, incrementWrite.Value, ringSelect.Value);
+          transferCounter += words.Length;
+        }
+      }
+
+      private IBusController Bus => parent.machine.GetSystemBus(parent);
+
+      private uint StreamRing => ringSize != 0 && ringSelect.Value == !streamToFifo ? 1u << ringSize : 0;
+
+      private bool IsMemory(uint address, uint length)
+      {
+        uint ring = StreamRing;
+        if (ring != 0)
+        {
+          address &= ~(ring - 1);
+          length = ring;
+        }
+        var first = Bus.WhatIsAt(address)?.Peripheral as MappedMemory;
+        return first != null && Bus.WhatIsAt(address + length - 1)?.Peripheral == first;
+      }
+
+      // Splits a range at the end of the ring. Calls action with address, offset in the buffer and length
+      private void ForEachPart(uint address, int length, Action<uint, int, int> action)
+      {
+        uint ring = StreamRing;
+        for (int offset = 0; offset < length;)
+        {
+          int part = length - offset;
+          if (ring != 0)
+          {
+            part = (int)Math.Min((uint)part, ring - (address & (ring - 1)));
+          }
+          action(address, offset, part);
+          offset += part;
+          address = NextAddress(address, (uint)part, true, ring != 0);
         }
       }
 
@@ -660,6 +814,10 @@ namespace Antmicro.Renode.Peripherals.DMA
       private int channelNumber;
 
       private int transferCounter;
+
+      private volatile int version;
+      private bool streamToFifo;
+      private readonly byte[] buffer = new byte[1024];
 
     }
 

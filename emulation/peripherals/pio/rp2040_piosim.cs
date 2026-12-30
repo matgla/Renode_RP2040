@@ -6,6 +6,7 @@ using Antmicro.Renode.Logging;
 using Antmicro.Renode.Time;
 using ELFSharp.ELF;
 
+using Antmicro.Renode.Peripherals.DMA;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Utilities.Binding;
 using Antmicro.Migrant;
@@ -16,6 +17,8 @@ using System.Diagnostics;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Numerics;
+using System.Threading;
 
 namespace Antmicro.Renode.Peripherals.CPU
 {
@@ -26,6 +29,7 @@ namespace Antmicro.Renode.Peripherals.CPU
     public delegate void ActionInt32UInt32(int arg1, uint arg2);
     public delegate uint FuncUInt32Int32(int arg);
     public delegate ulong FuncUInt64Int32(int arg);
+    public delegate void ActionInt32IntPtr(int arg1, IntPtr arg2);
 
     public static class PioSimPathExtension
     {
@@ -101,6 +105,8 @@ namespace Antmicro.Renode.Peripherals.CPU
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
             PioInitialize(pioId);
+            PioAttachStreams(pioId, Marshal.UnsafeAddrOfPinnedArrayElement(streamMemory, 0));
+            this.address = address;
             pins.Attach(this, pioId);
 
             this.Log(LogLevel.Info, "PIO{0} successfuly created!", id);
@@ -153,6 +159,7 @@ namespace Antmicro.Renode.Peripherals.CPU
         public override void Start()
         {
             LoadPins();
+            FindRequests();
             base.Start();
         }
 
@@ -289,6 +296,8 @@ namespace Antmicro.Renode.Peripherals.CPU
             }
         }
 
+        public IPioPins Pins => pins;
+
         public GPIO IRQ0 { get; }
         public GPIO IRQ1 { get; }
 
@@ -307,29 +316,128 @@ namespace Antmicro.Renode.Peripherals.CPU
                     PioSetUnwatchedPins(pioId, (uint)unwatched, (uint)unconnected);
                 }
             }
-            while (steps > 0)
+            // Another thread may run this PIO ahead at the same time, only one of them uses the streams
+            bool streaming = used && DmaStreams && Interlocked.CompareExchange(ref streamsBusy, 1, 0) == 0;
+            try
             {
-                ServiceRequests();
-                lock (this)
+                while (steps > 0)
                 {
-                    steps -= PioExecute(pioId, steps);
+                    uint streamed = streaming ? BeginStreams(steps) : 0;
+                    ServiceRequests(streamed);
+                    lock (this)
+                    {
+                        SetStreamSizes(streamed);
+                        steps -= PioExecute(pioId, steps);
+                        TakeStreamSizes(streamed);
+                    }
+                    FinishStreams(streamed);
+                    UpdateInterrupts();
                 }
-                UpdateInterrupts();
+            }
+            finally
+            {
+                if (streaming)
+                {
+                    streamsBusy = 0;
+                }
             }
         }
 
-        // Repeats every active request until the DMA stops moving words
-        private void ServiceRequests()
+        // Transfers between memory and a FIFO are prepared for the whole batch, the library moves the words in the right cycles.
+        // Can be turned off to see every access of the DMA to the FIFOs on the system bus
+        public bool DmaStreams { get; set; } = true;
+
+        // Returns the lines (as in Connections) with a stream
+        private uint BeginStreams(uint steps)
+        {
+            uint streamed = 0;
+            for (int line = 0; line < 8; ++line)
+            {
+                var request = requests[line];
+                if (request.Dma == null || (request.Dma.AwaitedRequests >> request.Number & 1) == 0)
+                {
+                    continue;
+                }
+                var stream = request.Dma.FindStream(request.Number, address + TxFifoRegister + 4 * (ulong)line, line < 4);
+                if (stream == null)
+                {
+                    continue;
+                }
+                // A state machine moves at most one word in a cycle, the FIFO takes up to 8 before
+                int limit = (int)Math.Min(StreamCapacity, (ulong)steps + 8);
+                streamSizes[line] = (uint)stream.Begin(StreamWords(line).Slice(0, limit), out streamVersions[line]);
+                if (streamSizes[line] != 0)
+                {
+                    streams[line] = stream;
+                    streamed |= 1u << line;
+                }
+            }
+            return streamed;
+        }
+
+        private void SetStreamSizes(uint streamed)
+        {
+            for (; streamed != 0; streamed &= streamed - 1)
+            {
+                int line = BitOperations.TrailingZeroCount(streamed);
+                // The software may have stopped the channel in the meantime
+                streamMemory[line * StreamStride] = streams[line].Version == streamVersions[line] ? streamSizes[line] : 0;
+                streamMemory[line * StreamStride + 1] = 0;
+            }
+        }
+
+        private void TakeStreamSizes(uint streamed)
+        {
+            for (; streamed != 0; streamed &= streamed - 1)
+            {
+                int line = BitOperations.TrailingZeroCount(streamed);
+                streamSizes[line] = streamMemory[line * StreamStride + 1];
+                streamMemory[line * StreamStride] = 0;
+            }
+        }
+
+        private void FinishStreams(uint streamed)
+        {
+            for (; streamed != 0; streamed &= streamed - 1)
+            {
+                int line = BitOperations.TrailingZeroCount(streamed);
+                streams[line].Finish(StreamWords(line).Slice(0, (int)streamSizes[line]), streamVersions[line]);
+            }
+        }
+
+        private Span<uint> StreamWords(int line) => streamMemory.AsSpan(line * StreamStride + 2, StreamCapacity);
+
+        // Looks for a DMA connected to each line. Another device, or more of them, gets every request
+        private void FindRequests()
+        {
+            for (int line = 0; line < 8; ++line)
+            {
+                var endpoints = Connections[line].Endpoints;
+                requests[line] = endpoints.Count == 1 && endpoints[0].Receiver is IDmaWithStreams dma ? (dma, endpoints[0].Number) : (null, 0);
+            }
+        }
+
+        // Repeats every active request until the DMA stops moving words. Lines served by streams are left out
+        private void ServiceRequests(uint streamed)
         {
             if (!used)
             {
                 return;
             }
-            uint requests = Signals() >> 8;
+            uint requested = Signals() >> 8 & ~streamed;
             for (int line = 0; line < 8; ++line)
             {
+                if ((requested >> line & 1) == 0)
+                {
+                    continue;
+                }
+                var request = requests[line];
+                if (request.Dma != null && (request.Dma.AwaitedRequests >> request.Number & 1) == 0)
+                {
+                    continue;
+                }
                 var connection = Connections[line];
-                while ((requests >> line & 1) != 0 && connection.IsConnected)
+                while ((requested >> line & 1) != 0 && connection.IsConnected)
                 {
                     uint before = FifoLevels();
                     connection.Toggle();
@@ -337,7 +445,7 @@ namespace Antmicro.Renode.Peripherals.CPU
                     {
                         break;
                     }
-                    requests = Signals() >> 8;
+                    requested = Signals() >> 8 & ~streamed;
                 }
             }
         }
@@ -472,6 +580,18 @@ namespace Antmicro.Renode.Peripherals.CPU
         private uint interruptLines;
         private volatile bool used; // Written since the reset?
         private const uint FifoLevelRegister = 0x0c;
+        private const uint TxFifoRegister = 0x10; // RX FIFOs follow
+
+        // Shared with the library, for every line: number of prepared words, number of used words, words
+        private const int StreamCapacity = 256;
+        private const int StreamStride = StreamCapacity + 2;
+        private readonly uint[] streamMemory = GC.AllocateArray<uint>(8 * StreamStride, pinned: true);
+        private readonly IDmaStream[] streams = new IDmaStream[8];
+        private readonly uint[] streamSizes = new uint[8];
+        private readonly int[] streamVersions = new int[8];
+        private readonly (IDmaWithStreams Dma, int Number)[] requests = new (IDmaWithStreams, int)[8];
+        private int streamsBusy;
+        private readonly ulong address;
         private const long InstructionMemory = 0x48;
         private readonly bool[] pinReaders = new bool[32];
 
@@ -524,6 +644,9 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         [Import]
         private ActionInt32UInt32UInt32 PioSetUnwatchedPins;
+
+        [Import]
+        private ActionInt32IntPtr PioAttachStreams;
     }
 }
 
