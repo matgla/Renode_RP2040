@@ -27,7 +27,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         protected RpClocksBase(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address,
             ClockGenerator[] clocks, long resusOffset, uint en1Mask, ClockSource[] fc0Sources,
-            NVIC nvic0 = null, NVIC nvic1 = null, uint enabled0ForcedMask = 0) : base(machine, address)
+            NVIC nvic0 = null, NVIC nvic1 = null, uint enabled0ForcedMask = 0, bool hasEnabledStatus = false) : base(machine, address)
         {
             this.xosc = xosc;
             this.pll = pll;
@@ -36,11 +36,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.resusOffset = resusOffset;
             this.en1Mask = en1Mask;
             this.enabled0ForcedMask = enabled0ForcedMask;
+            this.hasEnabledStatus = hasEnabledStatus;
             this.fc0Sources = fc0Sources;
             this.nvic = new[] { nvic0, nvic1 };
             IRQ = new GPIO();
             ctrl = new IValueRegisterField[clocks.Length];
             enable = new IFlagRegisterField[clocks.Length];
+            ctrlHigh = new IValueRegisterField[clocks.Length];
             div = new IValueRegisterField[clocks.Length];
             indexByName = new Dictionary<string, int>();
             for (var i = 0; i < clocks.Length; ++i)
@@ -66,7 +68,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             base.Reset();
             IRQ.Unset();
-            resused = false;
+            resussed = false;
             resusEnable = false;
             UpdateClockChanges(force: true);
         }
@@ -106,16 +108,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             watchersByName["Usb"].Subscribe(action);
         }
 
-        public void OnRtcChange(Action<long> action)
-        {
-            watchersByName["Rtc"].Subscribe(action);
-        }
-
-        public void OnHstxChange(Action<long> action)
-        {
-            watchersByName["Hstx"].Subscribe(action);
-        }
-
         protected abstract ulong RoscFrequency { get; }
         protected abstract bool RoscEnabled { get; }
         protected abstract ulong LposcFrequency { get; }
@@ -125,34 +117,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return Frequency(indexByName[name]);
         }
 
-        protected bool IsClockEnabled(string name)
+        protected void SubscribeToClock(string name, Action<long> action)
         {
-            return enable[indexByName[name]].Value;
+            watchersByName[name].Subscribe(action);
         }
-
-        protected bool IsClockKilled(string name)
-        {
-            return ((ctrl[indexByName[name]].Value >> 10) & 1) != 0;
-        }
-
-        protected ulong ClockAuxSource(string name)
-        {
-            return AuxSource(indexByName[name]);
-        }
-
-        protected uint ClockSourceValue(string name)
-        {
-            return Source(indexByName[name]);
-        }
-
-        protected void SetClockSource(string name, uint source)
-        {
-            var index = indexByName[name];
-            var mask = (1u << clocks[index].SrcBits) - 1;
-            ctrl[index].Value = (ctrl[index].Value & ~mask) | source;
-        }
-
-        protected bool ResusEnabled => resusEnable;
 
         protected void DefineRegisters()
         {
@@ -164,31 +132,41 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 RegistersCollection.DefineRegister(clock.Offset, resetValue: clock.CtrlReset)
                     .WithValueField(0, 11, out ctrl[id], name: clock.Name + "_CTRL")
                     .WithFlag(11, out enable[id], name: clock.Name + "_CTRL_ENABLE")
-                    .WithValueField(12, 16, name: clock.Name + "_CTRL_PHASE_NUDGE_DC")
-                    .WithFlag(28, FieldMode.Read, valueProviderCallback: _ => enable[id].Value, name: clock.Name + "_CTRL_ENABLED")
+                    .WithValueField(12, 16, out ctrlHigh[id], name: clock.Name + "_CTRL_PHASE_NUDGE_DC")
+                    .WithFlag(28, FieldMode.Read, valueProviderCallback: _ => hasEnabledStatus && enable[id].Value, name: clock.Name + "_CTRL_ENABLED")
                     .WithReservedBits(29, 3)
-                    .WithWriteCallback((_, __) => NotifyClockChanges());
+                    .WithWriteCallback((_, __) =>
+                    {
+                        ctrl[id].Value &= clock.CtrlMask & 0x7ff;
+                        enable[id].Value &= (clock.CtrlMask & (1u << 11)) != 0;
+                        ctrlHigh[id].Value &= (clock.CtrlMask >> 12) & 0xffff;
+                        NotifyClockChanges();
+                    });
 
                 // divisor 1.0 after reset
                 if (clock.DivIntBits != 0)
                 {
                     RegistersCollection.DefineRegister(clock.Offset + 0x4, resetValue: (uint)(1ul << clock.DivIntLsb))
                         .WithValueField(0, 32, out div[id], name: clock.Name + "_DIV")
-                        .WithWriteCallback((_, __) => NotifyClockChanges());
+                        .WithWriteCallback((_, __) =>
+                        {
+                            div[id].Value &= clock.DivMask;
+                            NotifyClockChanges();
+                        });
                 }
 
                 RegistersCollection.DefineRegister(clock.Offset + 0x8)
                     .WithValueField(0, 32, FieldMode.Read,
-                        valueProviderCallback: _ => clock.Name == "Sys" && resused ? 1u : (glitchless ? 1u << (int)Source(id) : 1u),
+                        valueProviderCallback: _ => clock.Name == "Sys" && resussed ? 1u : (glitchless ? 1u << (int)Source(id) : 1u),
                         name: clock.Name + "_SELECTED");
             }
 
             RegistersCollection.DefineRegister(resusOffset, resetValue: 0xff)
-                .WithValueField(0, 17, out resusCtrl, name: "CLK_SYS_RESUS_CTRL")
+                .WithValueField(0, 17, name: "CLK_SYS_RESUS_CTRL")
                 .WithReservedBits(17, 15)
                 .WithWriteCallback((_, value) => OnResusCtrlWrite(value));
             RegistersCollection.DefineRegister(resusOffset + 0x4)
-                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resused, name: "RESUSSED")
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resussed, name: "RESUSSED")
                 .WithReservedBits(1, 31);
 
             RegistersCollection.DefineRegister(resusOffset + 0x8).WithValueField(0, 20, name: "FC0_REF_KHZ").WithReservedBits(20, 12);
@@ -201,7 +179,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithReservedBits(8, 24);
             RegistersCollection.DefineRegister(resusOffset + 0x20)
                 // measurement completes immediately
-                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => Fc0Done && Fc0Khz >= fc0Min.Value && Fc0Khz <= fc0Max.Value, name: "PASS")
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => Fc0Done && !Fc0Slow && !Fc0Fast, name: "PASS")
                 .WithReservedBits(1, 3)
                 .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => Fc0Done, name: "DONE")
                 .WithReservedBits(5, 3)
@@ -209,11 +187,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithReservedBits(9, 3)
                 .WithFlag(12, FieldMode.Read, valueProviderCallback: _ => false, name: "WAITING")
                 .WithReservedBits(13, 3)
-                .WithFlag(16, FieldMode.Read, valueProviderCallback: _ => Fc0Khz < fc0Min.Value || Fc0Khz > fc0Max.Value, name: "FAIL")
+                .WithFlag(16, FieldMode.Read, valueProviderCallback: _ => Fc0Slow || Fc0Fast, name: "FAIL")
                 .WithReservedBits(17, 3)
-                .WithFlag(20, FieldMode.Read, valueProviderCallback: _ => Fc0Khz < fc0Min.Value, name: "SLOW")
+                .WithFlag(20, FieldMode.Read, valueProviderCallback: _ => Fc0Slow, name: "SLOW")
                 .WithReservedBits(21, 3)
-                .WithFlag(24, FieldMode.Read, valueProviderCallback: _ => Fc0Khz > fc0Max.Value, name: "FAST")
+                .WithFlag(24, FieldMode.Read, valueProviderCallback: _ => Fc0Fast, name: "FAST")
                 .WithReservedBits(25, 3)
                 .WithFlag(28, FieldMode.Read, valueProviderCallback: _ => false, name: "DIED")
                 .WithReservedBits(29, 3);
@@ -223,20 +201,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             RegistersCollection.DefineRegister(resusOffset + 0x28, resetValue: 0xffffffff).WithValueField(0, 32, out wakeEn0, name: "WAKE_EN0");
             RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, 31, out wakeEn1, name: "WAKE_EN1").WithReservedBits(31, 1);
-            RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, out sleepEn0, name: "SLEEP_EN0");
-            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, out sleepEn1, name: "SLEEP_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, name: "SLEEP_EN0");
+            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, name: "SLEEP_EN1").WithReservedBits(31, 1);
             // ENABLED follows WAKE_EN, except the always-on clocks of
             // register 0 (CLK_SYS_CLOCKS and CLK_SYS_BUSFABRIC)
             RegistersCollection.DefineRegister(resusOffset + 0x38).WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => wakeEn0.Value | enabled0ForcedMask, name: "ENABLED0");
             RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, 31, FieldMode.Read, valueProviderCallback: _ => wakeEn1.Value, name: "ENABLED1").WithReservedBits(31, 1);
 
-            RegistersCollection.DefineRegister(resusOffset + 0x40).WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resused, name: "INTR_CLK_SYS_RESUS").WithReservedBits(1, 31);
+            RegistersCollection.DefineRegister(resusOffset + 0x40).WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resussed, name: "INTR_CLK_SYS_RESUS").WithReservedBits(1, 31);
             RegistersCollection.DefineRegister(resusOffset + 0x44).WithFlag(0, out interruptEnable, name: "INTE_CLK_SYS_RESUS").WithReservedBits(1, 31)
                 .WithWriteCallback((_, __) => UpdateInterrupt());
             RegistersCollection.DefineRegister(resusOffset + 0x48).WithFlag(0, out interruptForce, name: "INTF_CLK_SYS_RESUS").WithReservedBits(1, 31)
                 .WithWriteCallback((_, __) => UpdateInterrupt());
             RegistersCollection.DefineRegister(resusOffset + 0x4c)
-                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => (resused && interruptEnable.Value) || interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
+                .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => (resussed && interruptEnable.Value) || interruptForce.Value, name: "INTS_CLK_SYS_RESUS")
                 .WithReservedBits(1, 31);
         }
 
@@ -252,7 +230,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             CheckResus();
             UpdateInterrupt();
-            UpdateNvFrequency(force);
+            UpdateNvicFrequency(force);
             foreach (var watcher in watchers)
             {
                 watcher.Update(force);
@@ -266,12 +244,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // runs from clk_ref and SELECTED reads 1, the registers are kept.
         private void CheckResus()
         {
-            if (resused || !resusEnable || !indexByName.ContainsKey("Sys"))
+            if (resussed || !resusEnable)
             {
                 return;
             }
             var sys = indexByName["Sys"];
-            if (clocks[sys].Sources == null || clocks[sys].Sources[Source(sys)] != ClockSource.Aux)
+            if (SelectedSource(sys) != ClockSource.Aux)
             {
                 return;
             }
@@ -285,7 +263,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // step 5 makes their output 0 when powered down)
             if (AuxSourceFrequency(sys) == 0 || !SourceEnabled(clocks[sys].AuxSources[aux]))
             {
-                resused = true;
+                resussed = true;
             }
         }
 
@@ -310,18 +288,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             resusEnable = ((value >> 8) & 1) != 0;
             if (((value >> 12) & 1) != 0)
             {
-                resused = true;
+                resussed = true;
             }
             if (((value >> 16) & 1) != 0)
             {
-                resused = false;
+                resussed = false;
             }
             UpdateClockChanges(force: false);
         }
 
-        private void UpdateNvFrequency(bool force)
+        private void UpdateNvicFrequency(bool force)
         {
-            if (!indexByName.ContainsKey("Sys"))
+            // RP2350 does not pass its NVICs yet (step 6), its SysTick keeps the configured frequency
+            if (nvic[0] == null && nvic[1] == null)
             {
                 return;
             }
@@ -351,7 +330,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void UpdateInterrupt()
         {
-            IRQ.Set((resused && interruptEnable.Value) || interruptForce.Value);
+            IRQ.Set((resussed && interruptEnable.Value) || interruptForce.Value);
         }
 
         private uint Source(int index)
@@ -359,22 +338,29 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return (uint)(ctrl[index].Value & ((1u << clocks[index].SrcBits) - 1));
         }
 
+        // SRC values that are not listed are reserved, no clock (SRC = 3 of clk_ref on RP2040)
+        private ClockSource SelectedSource(int index)
+        {
+            var source = Source(index);
+            return source < clocks[index].Sources.Length ? clocks[index].Sources[source] : ClockSource.None;
+        }
+
         private ulong AuxSource(int index)
         {
-            return (ctrl[index].Value >> clocks[index].AuxLsb) & ((1ul << clocks[index].AuxBits) - 1);
+            return (ctrl[index].Value >> AuxSourceLsb) & ((1ul << clocks[index].AuxBits) - 1);
         }
 
         private ulong Frequency(int index)
         {
             var clock = clocks[index];
             ulong sourceFrequency;
-            if (clock.Name == "Sys" && resused)
+            if (clock.Name == "Sys" && resussed)
             {
                 return Divide(index, Frequency(indexByName["Ref"]));
             }
             if (clock.Sources != null)
             {
-                var source = clock.Sources[Source(index)];
+                var source = SelectedSource(index);
                 sourceFrequency = source == ClockSource.Aux ? AuxSourceFrequency(index) : SourceFrequency(source);
             }
             else
@@ -436,7 +422,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 : 0;
         }
 
-        private bool Fc0Done => fc0Source != null && fc0Source.Value != 0;
+        private bool Fc0Done => fc0Source.Value != 0;
+        private bool Fc0Slow => Fc0Done && Fc0Khz < fc0Min.Value;
+        private bool Fc0Fast => Fc0Done && Fc0Khz > fc0Max.Value;
 
         private ulong Fc0ResultValue()
         {
@@ -483,8 +471,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public class ClockGenerator
         {
             public ClockGenerator(string name, long offset, ClockSource[] sources, ClockSource[] auxSources,
-                uint ctrlMask, uint ctrlReset, int srcBits, int auxLsb, int auxBits,
-                int divIntLsb, int divIntBits, int divFracBits, ulong divZeroValue)
+                uint ctrlMask, int auxBits, int srcBits = 0, uint ctrlReset = 0,
+                int divIntLsb = 0, int divIntBits = 0, int divFracBits = 0, ulong divZeroValue = 65536)
             {
                 Name = name;
                 Offset = offset;
@@ -493,7 +481,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 CtrlMask = ctrlMask;
                 CtrlReset = ctrlReset;
                 SrcBits = srcBits;
-                AuxLsb = auxLsb;
                 AuxBits = auxBits;
                 DivIntLsb = divIntLsb;
                 DivIntBits = divIntBits;
@@ -505,16 +492,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public long Offset { get; }
             public ClockSource[] Sources { get; }
             public ClockSource[] AuxSources { get; }
-            // CtrlMask is not yet applied; step 6 applies it (C19)
+            // Writable bits, the others read 0
             public uint CtrlMask { get; }
             public uint CtrlReset { get; }
             public int SrcBits { get; }
-            public int AuxLsb { get; }
             public int AuxBits { get; }
             public int DivIntLsb { get; }
             public int DivIntBits { get; }
             public int DivFracBits { get; }
             public ulong DivZeroValue { get; }
+            public ulong DivMask => (((1ul << DivIntBits) - 1) << DivIntLsb) | ((1ul << DivFracBits) - 1);
         }
 
         public enum ClockSource
@@ -535,6 +522,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Aux,
         }
 
+        // AUXSRC starts at bit 5 in every CTRL of both chips
+        private const int AuxSourceLsb = 5;
+
         private readonly RP2040XOSC xosc;
         private readonly RP2040PLL pll;
         private readonly RP2040PLL pllusb;
@@ -542,20 +532,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly long resusOffset;
         private readonly uint en1Mask;
         private readonly uint enabled0ForcedMask;
+        private readonly bool hasEnabledStatus;
         private IValueRegisterField wakeEn0;
         private IValueRegisterField wakeEn1;
-        private IValueRegisterField sleepEn0;
-        private IValueRegisterField sleepEn1;
         private readonly ClockSource[] fc0Sources;
         private readonly Dictionary<string, int> indexByName;
         private readonly IValueRegisterField[] ctrl;
         private readonly IFlagRegisterField[] enable;
+        private readonly IValueRegisterField[] ctrlHigh;
         private readonly IValueRegisterField[] div;
         private IValueRegisterField fc0Source;
         private IValueRegisterField fc0Min;
         private IValueRegisterField fc0Max;
-        private IValueRegisterField resusCtrl;
-        private bool resused;
+        private bool resussed;
         private bool resusEnable;
         private IFlagRegisterField interruptEnable;
         private IFlagRegisterField interruptForce;

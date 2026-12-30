@@ -39,6 +39,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public ulong RtcClockFrequency => FrequencyOf("Rtc");
 
+        public void OnRtcChange(Action<long> action)
+        {
+            SubscribeToClock("Rtc", action);
+        }
+
         protected override ulong RoscFrequency => rosc.Frequency;
 
         protected override bool RoscEnabled => rosc.Enabled;
@@ -68,33 +73,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void ReconfigureGpout(int id)
         {
-            var name = "Gpout" + id;
-            if (!IsClockKilled(name))
-            {
-                if (gpout[id].thread != null && !IsClockEnabled(name))
-                {
-                    return;
-                }
-            }
-            if (!IsClockEnabled(name))
+            var thread = gpout[id].thread;
+            thread?.Stop();
+            // 0 when ENABLE is 0, KILL is 1, or the source is stopped or not modelled (GPIN)
+            ulong frequency = FrequencyOf("Gpout" + id);
+            if (frequency == 0)
             {
                 return;
             }
-            this.Log(LogLevel.Info, "Configuring GPOUT{0} for source {1}", id, ClockAuxSource(name));
-            if (gpout[id].thread == null)
+            if (thread == null)
             {
-                gpout[id].thread = machine.ObtainManagedThread(() => GpoutStep(id), 1, name: "GPOUT" + id);
+                thread = machine.ObtainManagedThread(() => GpoutStep(id), 1, name: "GPOUT" + id);
+                gpout[id].thread = thread;
             }
-            gpout[id].thread.Stop();
-            if (ClockAuxSource(name) == 1 || ClockAuxSource(name) == 2)
-            {
-                this.Log(LogLevel.Info, "Setting GPOUT{0} to input pin propagation", id);
-                return;
-            }
-            ulong frequency = FrequencyOf(name);
-            this.Log(LogLevel.Info, "Setting GPOUT{0} frequency: {1}", id, frequency);
-            gpout[id].thread.Frequency = (uint)frequency << 1;
-            gpout[id].thread.Start();
+            this.Log(LogLevel.Debug, "Setting GPOUT{0} frequency: {1}", id, frequency);
+            thread.Frequency = (uint)frequency << 1;
+            thread.Start();
         }
 
         private void GpoutStep(int id)
@@ -105,18 +99,41 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        private static ClockGenerator Gpout(int id)
+        {
+            return new ClockGenerator("Gpout" + id, offset: id * 0xc, sources: null,
+                auxSources: new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc,
+                    ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc, ClockSource.Ref },
+                ctrlMask: 0x131de0, auxBits: 4, divIntLsb: 8, divIntBits: 24, divFracBits: 8);
+        }
+
         private static readonly ClockGenerator[] Clocks =
         {
-            new ClockGenerator("Gpout0", 0x00, null, new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc, ClockSource.Ref }, 0x131de0, 0, 0, 5, 4, 8, 24, 8, 65536),
-            new ClockGenerator("Gpout1", 0x0c, null, new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc, ClockSource.Ref }, 0x131de0, 0, 0, 5, 4, 8, 24, 8, 65536),
-            new ClockGenerator("Gpout2", 0x18, null, new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc, ClockSource.Ref }, 0x131de0, 0, 0, 5, 4, 8, 24, 8, 65536),
-            new ClockGenerator("Gpout3", 0x24, null, new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Rtc, ClockSource.Ref }, 0x131de0, 0, 0, 5, 4, 8, 24, 8, 65536),
-            new ClockGenerator("Ref", 0x30, new[] { ClockSource.Rosc, ClockSource.Aux, ClockSource.Xosc }, new[] { ClockSource.PllUsb, ClockSource.None, ClockSource.None }, 0x63, 0, 2, 5, 2, 8, 2, 0, 65536),
-            new ClockGenerator("Sys", 0x3c, new[] { ClockSource.Ref, ClockSource.Aux }, new[] { ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.None, ClockSource.None }, 0xe1, 0, 1, 5, 3, 8, 24, 8, 65536),
-            new ClockGenerator("Peri", 0x48, null, new[] { ClockSource.Sys, ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc, ClockSource.None, ClockSource.None }, 0xce0, 0, 0, 5, 3, 0, 0, 0, 65536),
-            new ClockGenerator("Usb", 0x54, null, new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc, ClockSource.None, ClockSource.None }, 0x130ce0, 0, 0, 5, 3, 8, 2, 0, 65536),
-            new ClockGenerator("Adc", 0x60, null, new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc, ClockSource.None, ClockSource.None }, 0x130ce0, 0, 0, 5, 3, 8, 2, 0, 65536),
-            new ClockGenerator("Rtc", 0x6c, null, new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc, ClockSource.None, ClockSource.None }, 0x130ce0, 0, 0, 5, 3, 8, 24, 8, 65536),
+            Gpout(0),
+            Gpout(1),
+            Gpout(2),
+            Gpout(3),
+            new ClockGenerator("Ref", offset: 0x30,
+                sources: new[] { ClockSource.Rosc, ClockSource.Aux, ClockSource.Xosc },
+                auxSources: new[] { ClockSource.PllUsb },
+                ctrlMask: 0x63, auxBits: 2, srcBits: 2, divIntLsb: 8, divIntBits: 2),
+            new ClockGenerator("Sys", offset: 0x3c,
+                sources: new[] { ClockSource.Ref, ClockSource.Aux },
+                auxSources: new[] { ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc },
+                ctrlMask: 0xe1, auxBits: 3, srcBits: 1, divIntLsb: 8, divIntBits: 24, divFracBits: 8),
+            // no DIV register
+            new ClockGenerator("Peri", offset: 0x48, sources: null,
+                auxSources: new[] { ClockSource.Sys, ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc },
+                ctrlMask: 0xce0, auxBits: 3),
+            new ClockGenerator("Usb", offset: 0x54, sources: null,
+                auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 8, divIntBits: 2),
+            new ClockGenerator("Adc", offset: 0x60, sources: null,
+                auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 8, divIntBits: 2),
+            new ClockGenerator("Rtc", offset: 0x6c, sources: null,
+                auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 8, divIntBits: 24, divFracBits: 8),
         };
 
         private static readonly ClockSource[] Fc0Sources =

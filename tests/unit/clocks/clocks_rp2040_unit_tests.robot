@@ -94,6 +94,13 @@ Adc With Divider Should Survive Frequency Change
     ${level}=    Adc Fifo Level
     Should Be True    ${level} > 0
 
+Register Keeps Only
+    [Arguments]    ${offset}    ${mask}
+    Execute Command    Clear
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${offset}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${offset}    ${mask}
+
 Watchdog Time
     ${ctrl}=    Read Register    ${WATCHDOG_BASE}    0x00
     ${time}=    Evaluate    int("${ctrl}", 0) & 0xffffff
@@ -425,7 +432,7 @@ C13 Reset Values Of Resus And Fc0
     Register Should Be    ${CLOCKS_BASE}    ${SLEEP_EN1}    0x7fff
 
 C14 Gpout Enable Zero Stops Output
-    [Tags]    robot:skip-on-failure    C14
+    [Tags]    C14
     Prepare Clocks
     Enable XOSC
     Select Pin Function    21    8
@@ -715,3 +722,107 @@ C42 Adc Is Not Faster Than 96 Cycles
     Execute Command    emulation RunFor "0.00001"
     ${level}=    Adc Fifo Level
     Should Be True    4 <= ${level} <= 5
+
+C41 Watchdog Follows Ref Without Tick Write
+    [Tags]    C41
+    Prepare Clocks
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Write Register    ${WATCHDOG_BASE}    0x04    0x100000
+    Write Register    ${WATCHDOG_BASE}    0x00    0x40000000
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    1
+    ${stopped}=    Watchdog Time
+    Execute Command    emulation RunFor "0.001"
+    ${still_stopped}=    Watchdog Time
+    Should Be Equal As Integers    ${still_stopped}    ${stopped}
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Execute Command    emulation RunFor "0.001"
+    ${resumed}=    Watchdog Time
+    Should Be True    0 < ${resumed} < ${stopped}
+
+C43 Reserved Src Of Ref Gives No Clock
+    [Tags]    C43
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    3
+    Clock Frequency Should Be    ReferenceClockFrequency    0
+    Clock Frequency Should Be    SystemClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Clock Frequency Should Be    ReferenceClockFrequency    ${ROSC_HZ}
+
+C44 Gpout Follows Source That Stops And Starts
+    [Tags]    C44
+    Prepare Clocks
+    Enable XOSC
+    Select Pin Function    21    8
+    # GPOUT0 from clk_usb, which is disabled
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8e0
+    Start Pin Change Count    21
+    Execute Command    emulation RunFor "0.0001"
+    Pin Change Count Is    0
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x860
+    Execute Command    emulation RunFor "0.0001"
+    ${count}=    Execute Command    python "print(len(levels))"
+    Should Be True    int("${count.strip()}") > 0
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0
+    Clear Pin Change Count
+    Execute Command    emulation RunFor "0.0001"
+    Pin Change Count Is    0
+
+C44 Gpout Kill And Reset Stop Output
+    [Tags]    C44
+    Prepare Clocks
+    Enable XOSC
+    Select Pin Function    21    8
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Start Pin Change Count    21
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0xca0
+    Execute Command    emulation RunFor "0.0001"
+    Pin Change Count Is    0
+    Write Register    ${CLOCKS_BASE}    ${GPOUT0_CTRL}    0x8a0
+    Reset Clocks
+    Clear Pin Change Count
+    Execute Command    emulation RunFor "0.0001"
+    Pin Change Count Is    0
+
+C45 Reserved Bits Of Ctrl And Div Read Zero
+    [Tags]    C45
+    [Template]    Register Keeps Only
+    ${GPOUT0_CTRL}    0x131de0
+    ${GPOUT0_DIV}     0xffffffff
+    ${REF_CTRL}       0x63
+    ${REF_DIV}        0x300
+    ${SYS_CTRL}       0xe1
+    ${SYS_DIV}        0xffffffff
+    ${PERI_CTRL}      0xce0
+    ${USB_CTRL}       0x130ce0
+    ${USB_DIV}        0x300
+    ${ADC_CTRL}       0x130ce0
+    ${ADC_DIV}        0x300
+    ${RTC_CTRL}       0x130ce0
+    ${RTC_DIV}        0xffffffff
+
+C46 Fc0 Status Is Zero Without Measurement
+    [Tags]    C46
+    Prepare Clocks
+    Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    1000
+    Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    0
+
+Resus By Stopped Pll Until Source Is Changed
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    1
+    Write Register    ${CLOCKS_BASE}    ${INTE}    1
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x1ff
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
+    Write Register    ${PLL_BASE}    0x04    0x2d
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_SELECTED}    1
+    Clock Frequency Should Be    SystemClockFrequency    ${ROSC_HZ}
+    Nvic Frequency Should Be    1    ${ROSC_HZ}
+    Clocks IRQ Should Be    True
+    # CLEAR with the PLL still off starts resus again
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x101ff
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    1
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0
+    Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x101ff
+    Register Should Be    ${CLOCKS_BASE}    ${RESUS_STATUS}    0
+    Clocks IRQ Should Be    False
