@@ -52,8 +52,8 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 There are two models of the PIO:
 
 - `RP2040ManagedPio`, written in C#. It is the default one, because it works everywhere without a native library.
-- `RP2040PioSim`, the native library `piosim` written in C++. Fast signals are simulated about 2 times faster with it when the global quantum is long. With a quantum of
-  1 us the C# model is faster, see [PIO Benchmark](#pio-benchmark).
+- `RP2040PioSim`, the native library `piosim` written in C++. With the default global quantum of 100 us fast signals are simulated about 10-20% faster with
+  it, and it doesn't need the first seconds in which .NET optimizes the C# model. With a quantum of 1 us the C# model is faster, see [PIO Benchmark](#pio-benchmark).
 
 To use `piosim`, load the board with another platform file:
 ```

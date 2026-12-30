@@ -24,6 +24,9 @@ DMA = 0x50000000
 SYSTEM_CLOCK = 150000000
 # Slow models need fewer samples, in seconds
 MAX_HOST_TIME = 5
+# .NET replaces the code of a hot loop with an optimized one only after a while, until then the C# model is 2-4 times slower.
+# In seconds of the host
+MIN_WARMUP = 3
 
 
 def execute(command):
@@ -132,7 +135,10 @@ def main():
     setup = parameters.get("setup")
     if setup:
         {"clock_1mhz": start_clock_1mhz, "clock_30mhz": start_clock_30mhz, "bus_30mhz": start_bus_30mhz}[setup]()
+    start = time.time()
     run_for(parameters["warmup"])
+    while time.time() - start < MIN_WARMUP:
+        run_for(parameters["time"])
 
     samples = []
     for _ in range(parameters["samples"]):

@@ -58,7 +58,6 @@ def firmware(elf, seconds, check, warmup):
 
 def signal(setup, quantum, seconds, edges_per_ms):
     # GPIO2 is the clock or the lowest data line, that changes with every byte
-    # Shorter warmup measures code not optimized yet by the .NET JIT
     return {"setup": setup, "quantum": quantum, "time": seconds, "warmup": seconds * 2,
             "check": edges(2, 0.001, edges_per_ms)}
 
