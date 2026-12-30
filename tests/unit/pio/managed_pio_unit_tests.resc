@@ -1,0 +1,16 @@
+# Unit test setup for RP2040ManagedPio
+# Drives PIO0 directly from the monitor, with the cores halted so firmware does not touch it.
+
+$machine_name="managed_pio_unit_tests"
+path add $ORIGIN/../..
+
+$platform_file=$ORIGIN/../../../boards/raspberry_pico.repl
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+# The clock divider of the tests is 6000, so one PIO cycle takes 0.5 ms
+pio0 Frequency 12000000
+
+emulation SetGlobalQuantum "0.00001"

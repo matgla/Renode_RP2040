@@ -113,7 +113,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             bitCounter = 0;
             currentByte = 0;
             currentReadByte = 0;
-            awaitingAck = false;
             isReadOperation = false;
             currentTargetAddress = 0;
             stateBeforeAck = I2CState.Idle;
@@ -371,7 +370,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             isReadOperation = currentCommand.IsRead;
 
             // Prepare address byte (7-bit address + R/W bit)
-            currentByte = (byte)((currentTargetAddress << 1) | (isReadOperation ? 1u : 0u));
+            currentByte = (byte)((currentTargetAddress << 1) | (isReadOperation ? 1 : 0));
             bitCounter = 0;
 
             currentState = I2CState.SendingAddress;
@@ -394,7 +393,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                 // Address byte sent, wait for ACK
                 bitCounter = 0;
                 stateBeforeAck = I2CState.SendingAddress;
-                awaitingAck = true;
                 SetSda(true); // Release SDA for ACK
                 currentState = I2CState.WaitForAck;
             }
@@ -452,7 +450,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                 // Byte sent, wait for ACK
                 bitCounter = 0;
                 stateBeforeAck = I2CState.DataWrite;
-                awaitingAck = true;
                 SetSda(true); // Release SDA for ACK
                 currentState = I2CState.WaitForAck;
             }
@@ -563,8 +560,6 @@ namespace Antmicro.Renode.Peripherals.I2C
             // Pulse SCL to latch the ACK bit
             SetScl(true);
             SetScl(false);
-
-            awaitingAck = false;
 
             if (!ackFromDevice && stateBeforeAck == I2CState.SendingAddress)
             {
@@ -1485,7 +1480,6 @@ namespace Antmicro.Renode.Peripherals.I2C
         private int bitCounter;
         private byte currentByte;
         private byte currentReadByte;
-        private bool awaitingAck;
         private bool isReadOperation;
         private ushort currentTargetAddress;
         private I2CDataCommand currentCommand;
@@ -1528,7 +1522,6 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private IValueRegisterField icSar;
 
-        private IValueRegisterField dat;
         private IFlagRegisterField cmd;
         private IFlagRegisterField stop;
         private IFlagRegisterField restart;

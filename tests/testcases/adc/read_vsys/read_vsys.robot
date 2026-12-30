@@ -31,8 +31,11 @@ Run successfully 'read_vsys' example
     Text Numeric Value Should Be    ${text}    temp    40.2    0.1
 
 
+    # Both inputs have to change at once, otherwise the firmware can sample between the two commands
+    Execute Command           pause
     Execute Command           sysbus.adc SetDefaultVoltageOnChannel 3 1.0
     Execute Command           sysbus.gpio OnGPIO 24 true
+    Execute Command           start
     ${l}     Wait For Next Line On Uart    timeout=10
     ${text}=    Set Variable    ${l['Line']}
     Should Start With    ${text}    Power POWERED,

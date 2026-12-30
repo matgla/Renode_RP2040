@@ -21,7 +21,7 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | **PLL** | 🟢 Full | 🟢 Full | System and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
 | **SysConfig** | 🔴 None | 🔴 None |  |
 | **SysInfo** | 🔴 None | 🔴 None |  |
-| **PIO** | 🟡 Partial | 🔴 None | External C++ simulator, manual sync needed |
+| **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
 | **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
@@ -43,9 +43,8 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 ## Technology Stack
 
 - **Primary Language**: C# (for Renode peripherals)
-- **PIO Simulator**: C++ (external library)
 - **Testing**: Robot Framework + Python + xUnit (C#)
-- **Build System**: .NET SDK (for C#), CMake (for PIO simulator)
+- **Build System**: .NET SDK (for C#)
 - **Visualization**: Python (websockets, aiohttp)
 
 ## Project Structure
@@ -84,12 +83,6 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 │   ├── Peripherals.csproj    # .NET project file
 │   ├── Peripherals.Tests.csproj # Unit test project
 │   └── emulation.sln         # Visual Studio solution
-├── piosim/                    # PIO simulator (C++ shared library)
-│   ├── libpiosim.so          # Linux shared library
-│   ├── libpiosim.dll         # Windows DLL
-│   ├── libpiosim.dylib       # macOS library
-│   ├── fetch_piosim.py       # Download script for libraries
-│   └── version               # Version specifier
 ├── tests/                     # Test suite
 │   ├── testcases/            # Robot Framework integration tests
 │   │   └── i2c/              # I2C peripheral tests
@@ -128,7 +121,6 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 - **Renode Version**: 1.17.1 (highly coupled, use exactly this version)
 - **.NET SDK**: 10.0, for building C# peripherals (Renode 1.17 runs on .NET 10)
 - **Python 3**: For tests and visualization
-- **CMake + GCC**: For building PIO simulator from source (optional)
 
 ### Setup
 
@@ -211,6 +203,15 @@ python scripts/run_unit_tests.py -r
 python scripts/run_unit_tests.py -v          # Verbose output
 python scripts/run_unit_tests.py -h          # Show all options
 ```
+
+### Running the PIO Benchmark
+
+```bash
+python3 benchmarks/run_benchmarks.py                     # All scenarios, host time / virtual time
+python3 benchmarks/run_benchmarks.py bus -b /other/tree  # Compare with another built tree
+```
+
+Scenarios and models are defined in `benchmarks/run_benchmarks.py`, `benchmarks/scenario.py` runs inside Renode. Don't run anything else at the same time.
 
 See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentation on I2C unit testing.
 
@@ -300,11 +301,10 @@ Run successfully 'example' example
 
 ### PIO Simulation
 
-PIO is implemented as an **external C++ simulator** (`piosim`) due to performance issues with C# implementation. PIO is modeled as an additional CPU.
+The PIO is written in C#. `ManagedPioEngine` (`rp2040_managed_pio.cs`) simulates the state machines behind `IPioEngine`, `PioBlock` (`pio_block.cs`) does the rest: time, DMA, interrupts, the other block. `tests/unit/pio/pio_connected_traces.txt` stores pin changes of random programs, a deliberate change of the timing needs new ones.
 
-- **Synchronization**: Renode executes multiple steps at once per CPU, so manual synchronization is necessary for PIO interworking
-- **Download**: Use `piosim/fetch_piosim.py` to download pre-built libraries
-- **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
+- **Synchronization**: PIO has no thread. A block is executed up to the current time on accesses to its registers and to the DMA, on changes of pins it reads and at the end of every quantum. Blocks that read pins of each other run in turns (`RP2040PioPins.RunInTurns`), checked against a quantum of one cycle by `tests/unit/pio/pio_connected.robot`
+- **Pin interface**: `PioBlock` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RP2040PioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
 
 ### Peripheral Implementation Pattern
 
@@ -366,10 +366,9 @@ emulation SetGlobalQuantum "0.000001"
 
 ## Common Issues
 
-1. **Segmentation faults on Windows**: Ensure `piosim.dll` is compiled in MSYS environment with matching compiler
-2. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
-3. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
-4. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
+1. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
+2. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
+3. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
 
 ## Development Workflow
 

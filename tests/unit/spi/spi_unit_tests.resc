@@ -9,4 +9,4 @@ include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
 cpu0 IsHalted true
 cpu1 IsHalted true
 
-emulation SetGlobalQuantum "0.00001"
+emulation SetGlobalQuantum "0.0001"

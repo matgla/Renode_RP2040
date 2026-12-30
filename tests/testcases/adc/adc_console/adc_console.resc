@@ -9,6 +9,6 @@ sysbus.adc FeedVoltageSampleToChannel 3 3.0 0.001 20 100
 
 showAnalyzer sysbus.uart0
 
-# Increased accuracy is necessary to not miss ADC updates in CPU due to overflows
-# when accuracy is too low adc may push to many elements to FIFO before next synchronization
-emulation SetGlobalQuantum "0.000001"
+# ADC samples are taken by a clock of Renode every 2 us. With a longer quantum many of them come at once: the core
+# doesn't empty the FIFO in time and the samples are lost. 20 us is already too much
+emulation SetGlobalQuantum "0.000005"

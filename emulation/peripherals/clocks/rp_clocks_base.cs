@@ -73,8 +73,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             UpdateClockChanges(force: true);
         }
 
-        public long Size => 0x1000;
-
         public GPIO IRQ { get; }
 
         public ulong SystemClockFrequency => Frequency(indexByName["Sys"]);

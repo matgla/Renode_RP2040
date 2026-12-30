@@ -9,11 +9,8 @@ Test Teardown       Test Teardown
 Test Timeout        1000 seconds
 
 
-*** Test Cases ***
-Run successfully 'dma_capture' example
-    Execute Command    include @${CURDIR}/dma_capture.resc
-
-
+*** Keywords ***
+Captured Samples Should Form A Triangle Wave
     Create Terminal Tester    sysbus.uart0
 
     Wait For Line On Uart    Arming DMA    timeout=1
@@ -62,3 +59,9 @@ Run successfully 'dma_capture' example
         ${delta}      Evaluate     abs(${expected}-${element})
         Should Be True        ${delta} < 2 
     END
+
+
+*** Test Cases ***
+Run successfully 'dma_capture' example
+    Execute Command    include @${CURDIR}/dma_capture.resc
+    Captured Samples Should Form A Triangle Wave

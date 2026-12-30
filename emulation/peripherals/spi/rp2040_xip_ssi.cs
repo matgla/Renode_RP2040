@@ -169,14 +169,12 @@ namespace Antmicro.Renode.Peripherals.SPI
       rxDmaEnabled = false;
       txDmaEnabled = false;
 
-      bytesToTransfer = 0;
       lock (transferLock)
       {
         receiveBuffer.Clear();
         transmitBuffer.Clear();
         ssiEnabled = false;
       }
-      commandBytesTransferred = 0;
 
       slaveEnabled.Value = false;
       numberOfDataFrames.Value = 0;
@@ -194,9 +192,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       transferType.Value = 0;
       clockDivider.Value = 0;
       busy.Value = false;
-      bytesToTransfer = 0;
       addressBytes = 0;
-      commandBytesTransferred = 0;
       cyclesToWait = 0;
       framesToTransfer = 0;
 
@@ -483,11 +479,6 @@ namespace Antmicro.Renode.Peripherals.SPI
       Registers.SSIENR.Define(registers)
         .WithFlag(0, writeCallback: (_, value) =>
         {
-          if (!value)
-          {
-            commandBytesTransferred = 0;
-          }
-
           bool startClock = value && clockDivider.Value != 0;
           lock (transferLock)
           {
@@ -527,10 +518,6 @@ namespace Antmicro.Renode.Peripherals.SPI
       Registers.SER.Define(registers)
         .WithFlag(0, out slaveEnabled, writeCallback: (_, value) =>
         {
-          if (value)
-          {
-            commandBytesTransferred = 0;
-          }
           lock (transferLock)
           {
             chipSelect.OnGPIO(0, value);
@@ -737,9 +724,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private IValueRegisterField clockDivider;
     private IGPIOReceiver chipSelect;
     private IFlagRegisterField busy;
-    private int bytesToTransfer;
     private int addressBytes;
-    private int commandBytesTransferred;
     private int cyclesToWait;
     private int framesToTransfer;
 

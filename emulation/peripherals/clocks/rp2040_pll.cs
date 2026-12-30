@@ -239,8 +239,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        public long Size { get { return 0x1000; } }
-
         private readonly bool hasLockInterrupt;
         private bool bypass;
         private byte refdiv;
