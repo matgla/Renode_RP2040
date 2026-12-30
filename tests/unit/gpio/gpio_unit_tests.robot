@@ -120,3 +120,22 @@ Level Interrupt Stays Asserted While The Level Holds
     GPIO IRQ Should Be    0    True
     Drive Pin    5    false
     GPIO IRQ Should Be    0    False
+
+QSPI Pad Pulls Belong To Their Own Pin
+    # SCLK, SD0-SD3, SS. Bit 2 is PDE, bit 3 is PUE
+    Prepare GPIO
+    @{pads}=    Create List    0x04    0x08    0x0C    0x10    0x14    0x18
+    FOR    ${pad}    IN    @{pads}
+        Execute Command    sysbus.qspi_pads WriteDoubleWord ${pad} 0x0
+    END
+    FOR    ${written}    IN    @{pads}
+        FOR    ${pulls}    IN    0x4    0x8    0x0
+            Execute Command    sysbus.qspi_pads WriteDoubleWord ${written} ${pulls}
+            FOR    ${pad}    IN    @{pads}
+                ${expected}=    Set Variable If    '${pad}' == '${written}'    ${pulls}    0x0
+                ${value}=    Execute Command    sysbus.qspi_pads ReadDoubleWord ${pad}
+                ${bits}=    Evaluate    int(${value.strip()}) & 0xC
+                Should Be Equal As Integers    ${bits}    ${expected}    pad ${pad} after a write to ${written}
+            END
+        END
+    END
