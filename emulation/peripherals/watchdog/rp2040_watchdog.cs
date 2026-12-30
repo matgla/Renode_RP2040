@@ -39,7 +39,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             Reset();
             if (ticks == null)
             {
-                clocks.OnRefClockChange(UpdateTimerFrequency);
+                clocks.OnRefClockChange(_ => UpdateTimerFrequency());
             }
             else
             {
@@ -99,27 +99,19 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.Enabled = enabled && !tickStopped;
         }
 
-        private void UpdateTimerFrequency(long frequency)
+        // RP2040: called when TICK is written or clk_ref changes
+        private void UpdateTimerFrequency()
         {
             NotifyTick();
-            if (cycles.Value == 0)
-            {
-                this.Log(LogLevel.Debug, "Watchdog disabled due to lack of cycles configuration");
-                tickStopped = true;
-                UpdateTimerEnabled();
-                return;
-            }
-
             // * 2 due to bug in RP2040, please check errrata RP2040-E1 inside datasheet
-            long newFrequency = frequency / (long)cycles.Value * 2;
+            var newFrequency = TickFrequency * 2;
             this.Log(LogLevel.Debug, "Changed frequency to: {0}", newFrequency);
-
-            this.Log(LogLevel.Debug, "Enabled: {0}, timer limit: {1}, timer value: {2}", timer.Enabled, timer.Limit, timer.Value);
-            // clk_ref stopped: pause the timer, LimitTimer does not accept frequency 0
+            // no tick: ENABLE = 0, CYCLES = 0 or clk_ref stopped. The timer is
+            // paused, LimitTimer does not accept frequency 0
             tickStopped = newFrequency == 0;
             if (!tickStopped)
             {
-                timer.Frequency = (ulong)newFrequency;
+                timer.Frequency = newFrequency;
             }
             UpdateTimerEnabled();
         }
@@ -181,16 +173,12 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
 
             Registers.TICK.Define(this, 0x200)
-                .WithValueField(0, 9, out cycles,
-                    writeCallback: (_, value) =>
-                    {
-                        UpdateTimerFrequency((long)clocks.ReferenceClockFrequency);
-                    }, name: "CYCLES")
+                .WithValueField(0, 9, out cycles, name: "CYCLES")
                 .WithFlag(9, out tickEnable, name: "ENABLE")
-                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => timer.Enabled, name: "RUNNING")
+                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => TickFrequency != 0, name: "RUNNING")
                 .WithValueField(11, 9, FieldMode.Read, valueProviderCallback: _ => 0, name: "COUNT")
                 .WithReservedBits(20, 12)
-                .WithWriteCallback((_, __) => NotifyTick());
+                .WithWriteCallback((_, __) => UpdateTimerFrequency());
 
         }
 

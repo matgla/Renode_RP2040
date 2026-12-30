@@ -129,6 +129,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             ClockSource.None, ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Rosc,
             ClockSource.Xosc, ClockSource.Gpin0, ClockSource.Gpin1, ClockSource.Ref, ClockSource.Sys,
             ClockSource.Peri, ClockSource.Usb, ClockSource.Adc, ClockSource.Hstx, ClockSource.Lposc,
+            ClockSource.None, // OTP_CLK2FC is not modelled
+            ClockSource.PllUsb,
         };
     }
 }

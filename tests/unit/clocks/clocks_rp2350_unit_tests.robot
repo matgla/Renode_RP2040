@@ -66,9 +66,39 @@ ${INTE}              0xc8
 ${INTF}              0xcc
 ${INTS}              0xd0
 
+${DIV_ONE}           0x10000
+
 *** Keywords ***
+All Registers Should Have Reset Values
+    # RESET of clocks.h, except: ENABLED0/1 follow WAKE_EN0/1, CLK_SYS_SELECTED follows SRC.
+    Registers Should Be
+    ...    0x00    0x00000000      0x04    0x00010000      0x08    0x00000001
+    ...    0x0c    0x00000000      0x10    0x00010000      0x14    0x00000001
+    ...    0x18    0x00000000      0x1c    0x00010000      0x20    0x00000001
+    ...    0x24    0x00000000      0x28    0x00010000      0x2c    0x00000001
+    ...    0x30    0x00000000      0x34    0x00010000      0x38    0x00000001
+    ...    0x3c    0x00000041      0x40    0x00010000      0x44    0x00000002
+    ...    0x48    0x00000000      0x4c    0x00010000      0x50    0x00000001
+    ...    0x54    0x00000000      0x58    0x00010000      0x5c    0x00000001
+    ...    0x60    0x00000000      0x64    0x00010000      0x68    0x00000001
+    ...    0x6c    0x00000000      0x70    0x00010000      0x74    0x00000001
+    ...    0x78    0x00000000      0x7c    0x00000000      0x80    0x00000000
+    ...    0x84    0x000000ff      0x88    0x00000000      0x8c    0x00000000
+    ...    0x90    0x00000000      0x94    0x01ffffff      0x98    0x00000001
+    ...    0x9c    0x00000008      0xa0    0x00000000      0xa4    0x00000000
+    ...    0xa8    0x00000000      0xac    0xffffffff      0xb0    0x7fffffff
+    ...    0xb4    0xffffffff      0xb8    0x7fffffff      0xbc    0xffffffff
+    ...    0xc0    0x7fffffff      0xc4    0x00000000      0xc8    0x00000000
+    ...    0xcc    0x00000000      0xd0    0x00000000
+
 Prepare Clocks
     Execute Command    include @${CURDIR}/clocks_rp2350_unit_tests.resc
+
+Configure Clocks For Sources
+    Registers Are Written    0x34    0x20000    0x30    2    0x40    0x50000    0x3c    1    0x4c    0x30000    0x48    0x840    0x58    0x20000    0x54    0x820    0x64    0x30000    0x60    0x860    0x70    0x20000    0x6c    0x880
+
+Set Dividers To One
+    Registers Are Written    0x34    0x10000    0x4c    0x10000    0x58    0x10000    0x64    0x10000    0x70    0x10000
 
 *** Test Cases ***
 # --- Behaviour that is already right ---
@@ -646,3 +676,112 @@ C55 Gpin Stops With Gpio Reset
     [Tags]    C55
     Prepare Clocks
     Gpin Stops With Gpio Reset    9
+
+Reset Value Of Every Register
+    Prepare Clocks
+    All Registers Should Have Reset Values
+
+Reserved Bits Of Every Register And Reset
+    # BITS of clocks.h
+    Prepare Clocks
+    Registers Should Keep Only
+    ...    0x00    0x10131de0      0x04    0xffffffff      0x0c    0x10131de0
+    ...    0x10    0xffffffff      0x18    0x10131de0      0x1c    0xffffffff
+    ...    0x24    0x10131de0      0x28    0xffffffff      0x30    0x00000063
+    ...    0x34    0x00ff0000      0x3c    0x000000e1      0x40    0xffffffff
+    ...    0x48    0x10000ce0      0x4c    0x00030000      0x54    0x10130ce0
+    ...    0x58    0x00030000      0x60    0x10130ce0      0x64    0x000f0000
+    ...    0x6c    0x10130ce0      0x70    0x000f0000      0x78    0x00000003
+    ...    0x7c    0x00000003      0x80    0x00000003      0x84    0x000111ff
+    ...    0x8c    0x000fffff      0x90    0x01ffffff      0x94    0x01ffffff
+    ...    0x98    0x00000007      0x9c    0x0000000f      0xa0    0x000000ff
+    ...    0xac    0xffffffff      0xb0    0x7fffffff      0xb4    0xffffffff
+    ...    0xb8    0x7fffffff      0xc8    0x00000001      0xcc    0x00000001
+    Execute Command    sysbus.clocks Reset
+    All Registers Should Have Reset Values
+    Clocks IRQ Should Be    False
+
+Every Aux Source Of Every Clock
+    Prepare Clocks
+    Start All Sources    9
+    # ref 6 MHz, sys 25 MHz, peri 16 MHz, hstx 62.5 MHz, usb 4 MHz, adc 5 MHz
+    Configure Clocks For Sources
+    Aux Sources Should Give    GpoutClockFrequency 0    0x00    0x800    4
+    ...    125000000    10000000    7000000    48000000    48000000    ${ROSC_HZ}    12000000    32768    25000000    4000000    5000000    6000000    16000000    62500000
+    Aux Sources Should Give    GpoutClockFrequency 1    0x0c    0x800    4
+    ...    125000000    10000000    7000000    48000000    48000000    ${ROSC_HZ}    12000000    32768    25000000    4000000    5000000    6000000    16000000    62500000
+    Aux Sources Should Give    GpoutClockFrequency 2    0x18    0x800    4
+    ...    125000000    10000000    7000000    48000000    48000000    ${ROSC_HZ}    12000000    32768    25000000    4000000    5000000    6000000    16000000    62500000
+    Aux Sources Should Give    GpoutClockFrequency 3    0x24    0x800    4
+    ...    125000000    10000000    7000000    48000000    48000000    ${ROSC_HZ}    12000000    32768    25000000    4000000    5000000    6000000    16000000    62500000
+    Set Dividers To One
+    Aux Sources Should Give    PeripheralClockFrequency    ${PERI_CTRL}    0x800    3
+    ...    25000000    125000000    48000000    ${ROSC_HZ}    12000000    10000000    7000000
+    Aux Sources Should Give    HstxClockFrequency    ${HSTX_CTRL}    0x800    3
+    ...    25000000    125000000    48000000    10000000    7000000
+    Aux Sources Should Give    UsbClockFrequency    ${USB_CTRL}    0x800    3
+    ...    48000000    125000000    ${ROSC_HZ}    12000000    10000000    7000000
+    Aux Sources Should Give    AdcClockFrequency    ${ADC_CTRL}    0x800    3
+    ...    48000000    125000000    ${ROSC_HZ}    12000000    10000000    7000000
+    Aux Sources Should Give    ReferenceClockFrequency    ${REF_CTRL}    1    2
+    ...    48000000    10000000    7000000    48000000
+    Write Register    ${CLOCKS_BASE}    ${SYS_DIV}    ${DIV_ONE}
+    Aux Sources Should Give    SystemClockFrequency    ${SYS_CTRL}    1    3
+    ...    125000000    48000000    ${ROSC_HZ}    12000000    10000000    7000000
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    3
+    Clock Frequency Should Be    ReferenceClockFrequency    32768
+
+C58 Fc0 Of Every Source
+    [Tags]    C58
+    Prepare Clocks
+    Start All Sources    9
+    Configure Clocks For Sources
+    # 0x0f is OTP_CLK2FC, not modelled, 0x10 is PLL USB again
+    Fc0 Sources Should Give    0    125000000    48000000    ${ROSC_HZ}    ${ROSC_HZ}    12000000    10000000    7000000
+    ...    6000000    25000000    16000000    4000000    5000000    62500000    32768    0    48000000    0
+
+Every Divider
+    # clk_xosc through every divider: integer, fraction and 0
+    Prepare Clocks
+    Enable XOSC
+    Dividers Should Give    GpoutClockFrequency 0    0x00    0x8c0    0x04
+    ...    0x30000    4000000    0x28000    4800000    0    183
+    Dividers Should Give    GpoutClockFrequency 1    0x0c    0x8c0    0x10
+    ...    0x30000    4000000    0x28000    4800000    0    183
+    Dividers Should Give    GpoutClockFrequency 2    0x18    0x8c0    0x1c
+    ...    0x30000    4000000    0x28000    4800000    0    183
+    Dividers Should Give    GpoutClockFrequency 3    0x24    0x8c0    0x28
+    ...    0x30000    4000000    0x28000    4800000    0    183
+    Dividers Should Give    SystemClockFrequency    ${SYS_CTRL}    0x61    ${SYS_DIV}
+    ...    0x30000    4000000    0x28000    4800000    0    183
+    Dividers Should Give    ReferenceClockFrequency    ${REF_CTRL}    2    ${REF_DIV}    0xc80000    60000    0    46875
+    Dividers Should Give    PeripheralClockFrequency    ${PERI_CTRL}    0x880    ${PERI_DIV}    0x30000    4000000    0    3000000
+    Dividers Should Give    HstxClockFrequency    ${HSTX_CTRL}    0x800    ${HSTX_DIV}    0x30000    4000000    0    3000000
+    Dividers Should Give    UsbClockFrequency    ${USB_CTRL}    0x860    ${USB_DIV}    0xf0000    800000    0    750000
+    Dividers Should Give    AdcClockFrequency    ${ADC_CTRL}    0x860    ${ADC_DIV}    0xf0000    800000    0    750000
+
+Pll Change Reaches Every Clock
+    Prepare Clocks
+    Set Pll 125MHz    ${PLL_BASE}
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    # ref, usb, adc and gpout1 on PLL USB; sys, hstx and gpout0 on PLL SYS; peri on sys
+    Registers Are Written    0x30    0x01    0x3c    0x01    0x48    0x800    0x54    0x820    0x60    0x800    0x6c    0x800    0x00    0x800    0x0c    0x860
+    # POSTDIV2 * 2 and FBDIV / 2 halve the outputs
+    Write Register    ${PLL_BASE}    0x0c    0x64000
+    Write Register    ${PLLUSB_BASE}    0x08    50
+    Clocks Should Run At    62500000    SystemClockFrequency    PeripheralClockFrequency    HstxClockFrequency    GpoutClockFrequency 0
+    Clocks Should Run At    24000000    ReferenceClockFrequency    UsbClockFrequency    AdcClockFrequency    GpoutClockFrequency 1
+    Nvic Frequency Should Be    0    62500000
+    Nvic Frequency Should Be    1    62500000
+
+Fc0 Status For Every Result
+    Prepare Clocks
+    Fc0 Status Should Compare Limits
+
+Interrupt Of Every Combination
+    Prepare Clocks
+    Interrupt Should Follow All Combinations
+
+Started SysTick Follows Sys
+    Prepare Clocks
+    SysTick Should Follow Sys

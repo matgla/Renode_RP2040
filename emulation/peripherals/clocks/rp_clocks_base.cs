@@ -202,7 +202,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             RegistersCollection.DefineRegister(resusOffset, resetValue: 0xff)
-                .WithValueField(0, 17, name: "CLK_SYS_RESUS_CTRL")
+                .WithValueField(0, 8, name: "TIMEOUT")
+                .WithFlag(8, name: "ENABLE")
+                .WithReservedBits(9, 3)
+                .WithFlag(12, name: "FRCE")
+                .WithReservedBits(13, 3)
+                .WithFlag(16, name: "CLEAR")
                 .WithReservedBits(17, 15)
                 .WithWriteCallback((_, value) => OnResusCtrlWrite(value));
             RegistersCollection.DefineRegister(resusOffset + 0x4)
@@ -239,14 +244,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(0, 30, FieldMode.Read, valueProviderCallback: _ => Fc0ResultValue(), name: "FC0_RESULT")
                 .WithReservedBits(30, 2);
 
+            // 15 bits on RP2040, 31 on RP2350
+            var en1Bits = 0;
+            while ((en1Mask >> en1Bits) != 0)
+            {
+                en1Bits++;
+            }
             RegistersCollection.DefineRegister(resusOffset + 0x28, resetValue: 0xffffffff).WithValueField(0, 32, out wakeEn0, name: "WAKE_EN0");
-            RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, 31, out wakeEn1, name: "WAKE_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x2c, resetValue: en1Mask).WithValueField(0, en1Bits, out wakeEn1, name: "WAKE_EN1").WithReservedBits(en1Bits, 32 - en1Bits);
             RegistersCollection.DefineRegister(resusOffset + 0x30, resetValue: 0xffffffff).WithValueField(0, 32, name: "SLEEP_EN0");
-            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, 31, name: "SLEEP_EN1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x34, resetValue: en1Mask).WithValueField(0, en1Bits, name: "SLEEP_EN1").WithReservedBits(en1Bits, 32 - en1Bits);
             // ENABLED follows WAKE_EN, except the always-on clocks of
             // register 0 (CLK_SYS_CLOCKS and CLK_SYS_BUSFABRIC)
             RegistersCollection.DefineRegister(resusOffset + 0x38).WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => wakeEn0.Value | enabled0ForcedMask, name: "ENABLED0");
-            RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, 31, FieldMode.Read, valueProviderCallback: _ => wakeEn1.Value, name: "ENABLED1").WithReservedBits(31, 1);
+            RegistersCollection.DefineRegister(resusOffset + 0x3c).WithValueField(0, en1Bits, FieldMode.Read, valueProviderCallback: _ => wakeEn1.Value, name: "ENABLED1").WithReservedBits(en1Bits, 32 - en1Bits);
 
             RegistersCollection.DefineRegister(resusOffset + 0x40).WithFlag(0, FieldMode.Read, valueProviderCallback: _ => resussed, name: "INTR_CLK_SYS_RESUS").WithReservedBits(1, 31);
             RegistersCollection.DefineRegister(resusOffset + 0x44).WithFlag(0, out interruptEnable, name: "INTE_CLK_SYS_RESUS").WithReservedBits(1, 31)
@@ -346,9 +357,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     n.Frequency = frequency;
                 }
             }
+            // NVIC.Frequency sets only the Non-secure SysTick (systick_NS). Cortex-M33
+            // has also a Secure one (systick_S), which pico-sdk firmware uses.
             foreach (var c in machine.ClockSource.GetAllClockEntries())
             {
-                if (c.LocalName == "systick")
+                if (c.LocalName == "systick_S")
                 {
                     machine.ClockSource.ExchangeClockEntryWith(c.Handler, oldEntry => oldEntry.With(frequency: frequency));
                 }

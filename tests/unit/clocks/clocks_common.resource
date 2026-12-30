@@ -186,3 +186,127 @@ Gpin Stops With Gpio Reset
     Clock Frequency Should Be    ReferenceClockFrequency    10000000
     Execute Command    sysbus.gpio Reset
     Clock Frequency Should Be    ReferenceClockFrequency    0
+
+# Tables of offset and value pairs, the values come from clocks.h of the SDK
+Registers Should Be
+    [Arguments]    @{table}
+    FOR    ${offset}    ${value}    IN    @{table}
+        Register Should Be    ${CLOCKS_BASE}    ${offset}    ${value}
+    END
+
+Registers Should Keep Only
+    [Arguments]    @{table}
+    FOR    ${offset}    ${mask}    IN    @{table}
+        Write Register    ${CLOCKS_BASE}    ${offset}    0xffffffff
+        Register Should Be    ${CLOCKS_BASE}    ${offset}    ${mask}
+    END
+
+# Every source gets another frequency, so a swapped entry of a table is seen:
+# PLL SYS 125 MHz, PLL USB 48 MHz, XOSC 12 MHz, GPIN0 10 MHz, GPIN1 7 MHz
+Start All Sources
+    [Arguments]    ${gpin_function}
+    Set Pll 125MHz    ${PLL_BASE}
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Set Gpin Frequency    0    10000000
+    Set Gpin Frequency    1    7000000
+    Select Pin Function    20    ${gpin_function}
+    Select Pin Function    22    ${gpin_function}
+
+# Sources in the order of AUXSRC, the values above the last one give 0
+Aux Sources Should Give
+    [Arguments]    ${property}    ${ctrl}    ${ctrl_value}    ${width}    @{expected}
+    ${count}=    Get Length    ${expected}
+    FOR    ${aux}    IN RANGE    2 ** ${width}
+        ${value}=    Evaluate    hex(${ctrl_value} | (${aux} << 5))
+        ${frequency}=    Evaluate    $expected[${aux}] if ${aux} < ${count} else 0
+        Write Register    ${CLOCKS_BASE}    ${ctrl}    ${value}
+        Clock Frequency Should Be    ${property}    ${frequency}
+    END
+
+Dividers Should Give
+    [Arguments]    ${property}    ${ctrl}    ${ctrl_value}    ${div}    @{table}
+    Write Register    ${CLOCKS_BASE}    ${ctrl}    ${ctrl_value}
+    FOR    ${value}    ${frequency}    IN    @{table}
+        Write Register    ${CLOCKS_BASE}    ${div}    ${value}
+        Clock Frequency Should Be    ${property}    ${frequency}
+    END
+    Write Register    ${CLOCKS_BASE}    ${div}    ${DIV_ONE}
+
+Fc0 Sources Should Give
+    [Arguments]    @{expected}
+    ${source}=    Set Variable    0
+    FOR    ${frequency}    IN    @{expected}
+        ${result}=    Evaluate    (${frequency} << 5) // 1000
+        Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    ${source}
+        Register Should Be    ${CLOCKS_BASE}    ${FC0_RESULT}    ${result}
+        ${source}=    Evaluate    ${source} + 1
+    END
+
+Fc0 Status Should Compare Limits
+    # XOSC is 12000 kHz
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${FC0_SRC}    5
+    FOR    ${min}    ${max}    ${status}    IN
+    ...    12000    12000    0x00000011
+    ...    12001    13000    0x00110010
+    ...    11000    11999    0x01010010
+        Write Register    ${CLOCKS_BASE}    ${FC0_MIN}    ${min}
+        Write Register    ${CLOCKS_BASE}    ${FC0_MAX}    ${max}
+        Register Should Be    ${CLOCKS_BASE}    ${FC0_STATUS}    ${status}
+    END
+
+Interrupt Should Follow All Combinations
+    FOR    ${latch}    IN    0    1
+        # FRCE sets INTR, CLEAR clears it
+        ${resus}=    Set Variable If    ${latch}    0x1000    0x10000
+        Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    ${resus}
+        FOR    ${enable}    IN    0    1
+            FOR    ${force}    IN    0    1
+                Write Register    ${CLOCKS_BASE}    ${INTE}    ${enable}
+                Write Register    ${CLOCKS_BASE}    ${INTF}    ${force}
+                ${status}=    Evaluate    (${latch} & ${enable}) | ${force}
+                ${irq}=    Evaluate    str(bool(${status}))
+                Register Should Be    ${CLOCKS_BASE}    ${INTR}    ${latch}
+                Register Should Be    ${CLOCKS_BASE}    ${INTS}    ${status}
+                Clocks IRQ Should Be    ${irq}
+            END
+        END
+    END
+
+SysTick Counts In One Millisecond
+    [Arguments]    ${core}    ${expected}
+    Execute Command    sysbus WriteDoubleWord 0xe000e014 0xffffff sysbus.cpu${core}
+    Execute Command    sysbus WriteDoubleWord 0xe000e018 0 sysbus.cpu${core}
+    # ENABLE and CLKSOURCE = processor clock
+    Execute Command    sysbus WriteDoubleWord 0xe000e010 5 sysbus.cpu${core}
+    Execute Command    emulation RunFor "0.0001"
+    ${before}=    Execute Command    sysbus ReadDoubleWord 0xe000e018 sysbus.cpu${core}
+    Execute Command    emulation RunFor "0.001"
+    ${after}=    Execute Command    sysbus ReadDoubleWord 0xe000e018 sysbus.cpu${core}
+    ${count}=    Evaluate    int("${before.strip()}", 0) - int("${after.strip()}", 0)
+    Should Be True    ${expected} * 0.98 < ${count} < ${expected} * 1.02
+
+SysTick Should Follow Sys
+    Enable XOSC
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    FOR    ${core}    IN    0    1
+        SysTick Counts In One Millisecond    ${core}    12000
+    END
+    # the running SysTick follows a change of clk_sys
+    ${half}=    Evaluate    hex(${DIV_ONE} * 2)
+    Write Register    ${CLOCKS_BASE}    ${SYS_DIV}    ${half}
+    FOR    ${core}    IN    0    1
+        SysTick Counts In One Millisecond    ${core}    6000
+    END
+
+Registers Are Written
+    [Arguments]    @{table}
+    FOR    ${offset}    ${value}    IN    @{table}
+        Write Register    ${CLOCKS_BASE}    ${offset}    ${value}
+    END
+
+Clocks Should Run At
+    [Arguments]    ${frequency}    @{properties}
+    FOR    ${property}    IN    @{properties}
+        Clock Frequency Should Be    ${property}    ${frequency}
+    END
