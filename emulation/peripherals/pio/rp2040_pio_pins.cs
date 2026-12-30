@@ -9,6 +9,7 @@
 //
 // Connects a PIO model to the GPIO and clock models of this repository.
 //
+using System;
 using System.Collections.Generic;
 
 using Antmicro.Renode.Core;
@@ -22,6 +23,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             this.gpio = gpio;
             this.clocks = clocks;
+            gpio.LevelChanged += OnLevelChanged;
         }
 
         public void Reset()
@@ -30,13 +32,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Attach(IPioBlock pio, int id)
         {
-            var source = new Source { Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
-            sources[id] = source;
-            for(var i = 0; i < gpio.NumberOfPins; i++)
+            var source = new Source { Owner = this, Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
+            if(id >= sources.Length)
             {
-                var pin = i;
-                ((IGPIOWithHooks)gpio.GetGpio(pin)).AddStateChangedHook(level => pio.OnPinChanged(pin, level));
+                Array.Resize(ref sources, id + 1);
             }
+            sources[id] = source;
+            blocks.Add(pio);
             gpio.SubscribeOnFunctionChange((pin, function) =>
             {
                 if(function == source.Function)
@@ -55,28 +57,70 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var changed = (levels ^ source.Levels) | changedEnables;
             source.Levels = levels;
             source.Enables = enables;
-            while(changed != 0)
+            // The PIO blocks get all changes made by this write, also those made by devices that respond to it, in one call
+            var outerWrite = currentWrite;
+            currentWrite = source;
+            try
             {
-                var pin = System.Numerics.BitOperations.TrailingZeroCount(changed);
-                changed &= changed - 1;
-                if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
+                while(changed != 0)
                 {
-                    DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
+                    var pin = System.Numerics.BitOperations.TrailingZeroCount(changed);
+                    changed &= changed - 1;
+                    if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
+                    {
+                        DrivePin(source, pin, (changedEnables >> pin & 1) != 0);
+                    }
+                }
+                // All pins of this write are set, a parallel receiver can take the value
+                if(operationDoneConnected)
+                {
+                    gpio.OperationDone.Toggle();
                 }
             }
-            // All pins of this write are set, a parallel receiver can take the value
-            if(gpio.OperationDone.IsConnected)
+            finally
             {
-                gpio.OperationDone.Toggle();
+                currentWrite = outerWrite;
+                if(outerWrite != source && source.ChangedMask != 0)
+                {
+                    var changedPins = source.ChangedMask;
+                    source.ChangedMask = 0;
+                    NotifyBlocks(source.ChangedLevels, changedPins);
+                }
             }
             Driven?.Invoke(id, cycle, levels, enables);
         }
 
-        public bool NeedsAllWrites => gpio.OperationDone.IsConnected;
+        public bool Start()
+        {
+            // IsConnected takes a lock, too slow for every write
+            operationDoneConnected = gpio.OperationDone.IsConnected;
+            return operationDoneConnected;
+        }
 
         public event PioDriveHandler Driven;
 
         public ulong Inputs => gpio.GetGpioStateBitmap();
+
+        private void OnLevelChanged(int pin, bool level)
+        {
+            var bit = 1ul << pin;
+            var write = currentWrite;
+            if(write != null && write.Owner == this)
+            {
+                write.ChangedMask |= bit;
+                write.ChangedLevels = level ? write.ChangedLevels | bit : write.ChangedLevels & ~bit;
+                return;
+            }
+            NotifyBlocks(level ? bit : 0, bit);
+        }
+
+        private void NotifyBlocks(ulong levels, ulong mask)
+        {
+            foreach(var block in blocks)
+            {
+                block.OnPinsChanged(levels, mask);
+            }
+        }
 
         private void DrivePin(Source source, int pin, bool directionChanged)
         {
@@ -111,13 +155,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private readonly RP2040GPIO gpio;
         private readonly IRPClocks clocks;
-        private readonly Dictionary<int, Source> sources = new Dictionary<int, Source>();
+        private readonly List<IPioBlock> blocks = new List<IPioBlock>();
+        private Source[] sources = new Source[2];
+        private bool operationDoneConnected;
+
+        // Write in progress on this thread, every PIO block runs on its own
+        [ThreadStatic]
+        private static Source currentWrite;
 
         private class Source
         {
+            public RP2040PioPins Owner;
             public RpGpioFunction Function;
             public int Select;
-            public ulong Levels, Enables, InvertedEnables, Driven;
+            public ulong Levels, Enables, InvertedEnables, Driven, ChangedLevels, ChangedMask;
         }
     }
 }

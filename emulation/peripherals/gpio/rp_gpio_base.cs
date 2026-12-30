@@ -731,6 +731,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         break;
                     }
                 }
+                // Before the receivers, they may change the pin again
+                LevelChanged?.Invoke(pin, value);
                 Connections[pin].Set(value);
             }
         }
@@ -760,6 +762,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // This is necessary to have synchronized PIO with System Clock
         public List<Action<uint>> ReevaluatePioActions { get; set; }
         public GPIO OperationDone { get; }
+
+        // Every level change of any pin, cheaper than a hook on every GPIO. Called on the thread that changed the level
+        public event Action<int, bool> LevelChanged;
 
         private void UpdateStateBitmap(int pin, bool value)
         {

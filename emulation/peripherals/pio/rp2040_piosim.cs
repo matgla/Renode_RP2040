@@ -129,9 +129,9 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             bool plain = offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
                 || (offset >= 0xc8 && offset < 0x128 && (offset - 0xc8) % 0x18 == 0x10);
+            MarkUsed();
             lock (this)
             {
-                used = true;
                 PioWriteMemory(pioId, (uint)offset, plain ? value : operation(PioReadMemory(pioId, (uint)offset), value));
             }
             UpdateInterrupts();
@@ -169,14 +169,41 @@ namespace Antmicro.Renode.Peripherals.CPU
                 LoadPins();
                 pins.Drive(pioId, PioCycle(pioId), 0, 0);
             }
-            IRQ0.Unset();
-            IRQ1.Unset();
+            lock (interruptLock)
+            {
+                interruptLines = 0;
+                IRQ0.Unset();
+                IRQ1.Unset();
+            }
         }
 
         private void LoadPins()
         {
-            PioReportAllWrites(pioId, pins.NeedsAllWrites ? 1u : 0u);
-            PioSetInputs(pioId, (uint)pins.Inputs, uint.MaxValue);
+            PioReportAllWrites(pioId, pins.Start() ? 1u : 0u);
+            LoadInputs();
+        }
+
+        private void LoadInputs()
+        {
+            // Another thread may change a pin between reading and storing the levels
+            uint levels;
+            do
+            {
+                levels = (uint)pins.Inputs;
+                PioSetInputs(pioId, levels, uint.MaxValue);
+            }
+            while ((uint)pins.Inputs != levels);
+        }
+
+        // An unused PIO doesn't follow the pins and doesn't repeat DMA requests. Must be called without the lock of this PIO,
+        // because the pins have their own one
+        private void MarkUsed()
+        {
+            if (!used)
+            {
+                used = true;
+                LoadInputs();
+            }
         }
 
         public virtual uint ReadDoubleWord(long offset)
@@ -192,9 +219,9 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         public virtual void WriteDoubleWord(long offset, uint value)
         {
+            MarkUsed();
             lock (this)
             {
-                used = true;
                 PioWriteMemory(pioId, (uint)offset, value);
             }
             UpdateInterrupts();
@@ -207,9 +234,12 @@ namespace Antmicro.Renode.Peripherals.CPU
         public ushort ReadWord(long offset) => (ushort)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 2) * 8);
 
         // The library only stores the change, so this is safe from any thread, also while the PIO is running
-        public void OnPinChanged(int pin, bool level)
+        public void OnPinsChanged(ulong levels, ulong mask)
         {
-            PioSetInputs(pioId, level ? 1u << pin : 0, 1u << pin);
+            if (used)
+            {
+                PioSetInputs(pioId, (uint)levels, (uint)mask);
+            }
         }
 
         public void RunAhead(uint steps)
@@ -282,7 +312,12 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             lock (interruptLock)
             {
-                uint lines = Signals();
+                uint lines = Signals() & 3;
+                if (lines == interruptLines)
+                {
+                    return;
+                }
+                interruptLines = lines;
                 IRQ0.Set((lines & 1) != 0);
                 IRQ1.Set((lines & 2) != 0);
             }
@@ -400,7 +435,8 @@ namespace Antmicro.Renode.Peripherals.CPU
         private readonly object interruptLock = new object();
         private long frequency = 1000000;
         private ulong stepsAhead;
-        private bool used; // Written since the reset? An unused PIO does not repeat requests
+        private uint interruptLines;
+        private volatile bool used; // Written since the reset?
         private const uint FifoLevelRegister = 0x0c;
 
         public override ulong ExecutedInstructions => totalExecutedInstructions;

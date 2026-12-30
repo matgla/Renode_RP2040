@@ -17,8 +17,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // What the pin side needs from a PIO model
     public interface IPioBlock
     {
-        // Has to be called for every change of an input level
-        void OnPinChanged(int pin, bool level);
+        // Has to be called for every change of input levels, mask selects the changed pins
+        void OnPinsChanged(ulong levels, ulong mask);
 
         // Runs a fixed number of clocks past the current time
         void RunAhead(uint steps);
@@ -39,8 +39,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         void Drive(int id, ulong cycle, ulong levels, ulong enables);
 
-        // True if Drive has to be called also for writes that do not change any level
-        bool NeedsAllWrites { get; }
+        // Called when the emulation starts. Returns true if Drive has to be called also for writes that do not change any level
+        bool Start();
 
         // Current input levels
         ulong Inputs { get; }
