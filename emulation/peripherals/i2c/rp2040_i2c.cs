@@ -727,6 +727,12 @@ namespace Antmicro.Renode.Peripherals.I2C
 
             currentTargetAddress = targetAddress;
 
+            if (currentDevice == null || command.Restart)
+            {
+                // No transfer in progress (or a repeated START requested): the controller issues START
+                rawIntrStat |= (uint)InterruptBits.START_DET;
+            }
+
             var targetDevice = currentDevice ?? FindDevice(targetAddress);
 
             currentDevice = targetDevice;
@@ -1007,6 +1013,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                             return (ulong)data;
                         }
                         // RX underflow
+                        rawIntrStat |= (uint)InterruptBits.RX_UNDER;
+                        UpdateInterrupts();
                         return 0;
                     },
                     name: "DAT")

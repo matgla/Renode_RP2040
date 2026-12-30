@@ -11,6 +11,7 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Clocks;
 using Antmicro.Renode.Peripherals.I2C;
+using Xunit;
 
 namespace Antmicro.Renode.Tests.Peripherals.I2C
 {
@@ -20,11 +21,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
     /// </summary>
     public class I2CRegisterTests
     {
-        // Custom attribute to mark test methods
-        [AttributeUsage(AttributeTargets.Method)]
-        public class TestAttribute : Attribute { }
-
-        [Test]
+        [Fact]
         public void MockGPIO_ConfigureI2C0Pins_FunctionsSet()
         {
             var gpio = new MockGPIO();
@@ -37,7 +34,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Pin 1 should be I2C0_SCL");
         }
 
-        [Test]
+        [Fact]
         public void MockGPIO_PinState_CanBeSetAndRead()
         {
             var gpio = new MockGPIO();
@@ -48,7 +45,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Pin 5 should be low");
         }
 
-        [Test]
+        [Fact]
         public void MockGPIO_PinDirection_OutputCanWrite()
         {
             var gpio = new MockGPIO();
@@ -60,7 +57,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Pin 10 should be low after write");
         }
 
-        [Test]
+        [Fact]
         public void MockClocks_DefaultValues_AreSet()
         {
             var clocks = new MockClocks();
@@ -71,7 +68,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Default system clock should be 125MHz");
         }
 
-        [Test]
+        [Fact]
         public void MockClocks_CanSetPeripheralClock()
         {
             var clocks = new MockClocks();
@@ -82,7 +79,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Peripheral clock should be 48MHz");
         }
 
-        [Test]
+        [Fact]
         public void MockI2CDevice_Write_DataRecorded()
         {
             var device = new MockI2CDevice(0x17);
@@ -96,7 +93,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Data mismatch");
         }
 
-        [Test]
+        [Fact]
         public void MockI2CDevice_Read_ReturnsResponseData()
         {
             var device = new MockI2CDevice(0x17);
@@ -108,7 +105,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Read data mismatch");
         }
 
-        [Test]
+        [Fact]
         public void MockI2CDevice_Read_EmptyReturns0xFF()
         {
             var device = new MockI2CDevice(0x17);
@@ -120,7 +117,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("Empty read should return 0xFF");
         }
 
-        [Test]
+        [Fact]
         public void MockI2CDevice_FinishTransmission_Called()
         {
             var device = new MockI2CDevice(0x17);
@@ -131,7 +128,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
                 throw new Exception("FinishTransmission should be marked as called");
         }
 
-        [Test]
+        [Fact]
         public void MockI2CDevice_Transactions_Recorded()
         {
             var device = new MockI2CDevice(0x17);

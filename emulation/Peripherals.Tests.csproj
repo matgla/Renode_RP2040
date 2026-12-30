@@ -25,7 +25,11 @@
     <Compile Include="tests\peripherals\i2c\mocks\MockGPIO.cs" />
     <Compile Include="tests\peripherals\i2c\mocks\MockClocks.cs" />
     <Compile Include="tests\peripherals\i2c\mocks\MockI2CDevice.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CTestBase.cs" />
     <Compile Include="tests\peripherals\i2c\I2CRegisterTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CFifoTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CInterruptTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CProtocolTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />

@@ -8,15 +8,13 @@
 
 using System;
 using Antmicro.Renode.Peripherals.I2C;
+using Xunit;
 
 namespace Antmicro.Renode.Tests.Peripherals.I2C
 {
     public class SSD1306Tests
     {
-        [AttributeUsage(AttributeTargets.Method)]
-        public class TestAttribute : Attribute { }
-
-        [Test]
+        [Fact]
         public void SSD1306_ContinuedCommandStream_WritesFramebufferData()
         {
             var display = new SSD1306();
