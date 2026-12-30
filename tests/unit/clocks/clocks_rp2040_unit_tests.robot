@@ -247,11 +247,6 @@ Gpout Toggles Pin
     ${count}=    Execute Command    python "print(len(levels))"
     Should Be True    int("${count.strip()}") > 0
 
-Xosc Count Write Reads Back
-    Prepare Clocks
-    Write Register    ${XOSC_BASE}    0x1c    100
-    Register Should Be    ${XOSC_BASE}    0x1c    100
-
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 C1 Peri Auxsrc 3 Is ROSC And 4 Is XOSC
@@ -271,7 +266,7 @@ C2 Adc Uses Its Own Source Not Rtc
     Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
     Clock Frequency Should Be    AdcClockFrequency    ${XOSC_HZ}
 
-C3 Enable And Kill Stop The Clock
+C3 Enable Zero Stops The Clock
     [Tags]    robot:skip-on-failure    C3
     Prepare Clocks
     Enable XOSC
@@ -283,8 +278,20 @@ C3 Enable And Kill Stop The Clock
     Clock Frequency Should Be    AdcClockFrequency    0
     Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0x60
     Clock Frequency Should Be    RtcClockFrequency    0
-    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x460
+
+C3 Kill Stops The Clock
+    [Tags]    robot:skip-on-failure    C3
+    Prepare Clocks
+    Enable XOSC
+    # ENABLE stays set, only KILL can stop the clock
+    Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0xc60
+    Clock Frequency Should Be    PeripheralClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0xc60
     Clock Frequency Should Be    UsbClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0xc60
+    Clock Frequency Should Be    AdcClockFrequency    0
+    Write Register    ${CLOCKS_BASE}    ${RTC_CTRL}    0xc60
+    Clock Frequency Should Be    RtcClockFrequency    0
 
 C4 Peri Follows Pll Usb Change
     [Tags]    robot:skip-on-failure    C4
@@ -370,6 +377,7 @@ C13 Reset Values Of Resus And Fc0
     Register Should Be    ${CLOCKS_BASE}    ${FC0_DELAY}    1
     Register Should Be    ${CLOCKS_BASE}    ${FC0_INTERVAL}    8
     Register Should Be    ${CLOCKS_BASE}    ${WAKE_EN1}    0x7fff
+    Register Should Be    ${CLOCKS_BASE}    ${SLEEP_EN1}    0x7fff
 
 C14 Gpout Enable Zero Stops Output
     [Tags]    robot:skip-on-failure    C14
@@ -399,7 +407,8 @@ C15 Gpout Fractional Divider Changes Frequency
     Write Register    ${CLOCKS_BASE}    ${GPOUT0_DIV}    0x280
     Execute Command    emulation RunFor "0.005"
     ${frac_count}=    Execute Command    python "print(len(levels))"
-    Should Be True    int("${frac_count.strip()}") < int("${int_count.strip()}")
+    # 2.5 against 2.0
+    Should Be True    1.23 < int("${int_count.strip()}") / int("${frac_count.strip()}") < 1.27
 
 C16 Gpout Does Not Drive Pin Of Other Function
     [Tags]    robot:skip-on-failure    C16
@@ -418,7 +427,7 @@ C16 Gpout Does Not Drive Pin Of Other Function
     Pin Change Count Is    0
     Gpio In Bits Should Be    0x200000    0
 
-C25 Pll Powered Down Or Bypassed
+C25 Pll Powered Down Stops Sys
     [Tags]    robot:skip-on-failure    C25
     Prepare Clocks
     Set Pll 125MHz    ${PLL_BASE}
@@ -426,9 +435,15 @@ C25 Pll Powered Down Or Bypassed
     Clock Frequency Should Be    SystemClockFrequency    125000000
     Write Register    ${PLL_BASE}    0x04    0x2d
     Clock Frequency Should Be    SystemClockFrequency    0
+
+C25 Pll Lock Needs Vco
+    [Tags]    robot:skip-on-failure    C25
     Prepare Clocks
     Write Register    ${PLL_BASE}    0x04    0x20
     Register Bits Should Be    ${PLL_BASE}    0x00    0x80000000    0
+
+C25 Pll Bypass Gives XOSC
+    [Tags]    robot:skip-on-failure    C25
     Prepare Clocks
     Write Register    ${PLL_BASE}    0x00    0x101
     Write Register    ${PLL_BASE}    0x04    0x2c
@@ -441,7 +456,7 @@ C27 Pll Prim Change Reaches Sys
     Set Pll 125MHz    ${PLL_BASE}
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x01
     Clock Frequency Should Be    SystemClockFrequency    125000000
-    Write Register    ${PLL_BASE}    0x0c    0x52800
+    Write Register    ${PLL_BASE}    0x0c    0x52000
     Clock Frequency Should Be    SystemClockFrequency    150000000
 
 C28 Xosc Stop Starts Resus
@@ -468,23 +483,37 @@ C30 Count Resets To Zero
     Register Should Be    ${XOSC_BASE}    0x1c    0
     Register Should Be    ${ROSC_BASE}    0x20    0
 
-C31 Badwrite Clears Only On Writing One
+C30 Xosc Count Reads One While Running
+    [Tags]    robot:skip-on-failure    C30
+    Prepare Clocks
+    Write Register    ${XOSC_BASE}    0x1c    100
+    Register Should Be    ${XOSC_BASE}    0x1c    1
+
+C31 Xosc Badwrite Clears Only On Writing One
     [Tags]    robot:skip-on-failure    C31
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x00    0x123aa0
     Write Register    ${XOSC_BASE}    0x04    0
     Register Bits Should Be    ${XOSC_BASE}    0x04    0x1000000    0x1000000
+
+C31 Rosc Badwrite Clears Only On Writing One
+    [Tags]    robot:skip-on-failure    C31
     Prepare Clocks
     Write Register    ${ROSC_BASE}    0x00    0x123aa0
     Write Register    ${ROSC_BASE}    0x18    0
     Register Bits Should Be    ${ROSC_BASE}    0x18    0x1000000    0x1000000
 
-C32 Invalid Enable Code Enables Oscillator
+C32 Invalid Enable Code Enables Xosc
     [Tags]    robot:skip-on-failure    C32
     Prepare Clocks
     Write Register    ${XOSC_BASE}    0x00    0x123aa0
     Register Bits Should Be    ${XOSC_BASE}    0x04    0x01001000    0x01001000
+
+C32 Invalid Enable Code Enables Rosc
+    [Tags]    robot:skip-on-failure    C32
     Prepare Clocks
+    # ROSC runs after reset, stop it first
+    Disable ROSC
     Write Register    ${ROSC_BASE}    0x00    0x123aa0
     Register Bits Should Be    ${ROSC_BASE}    0x18    0x01001000    0x01001000
 
@@ -512,11 +541,15 @@ C35 Rosc Freq Range Scales Frequency
 C36 Rosc Div Outside Range Gives 31
     [Tags]    robot:skip-on-failure    C36
     Prepare Clocks
+    # The FREQA writes recalculate the frequency, so that C29 does not hide this bug
     Write Register    ${ROSC_BASE}    0x10    0xaa0
+    Write Register    ${ROSC_BASE}    0x04    0x96960000
     ${low}=    Execute Command    sysbus.rosc Frequency
     Write Register    ${ROSC_BASE}    0x10    0xac8
+    Write Register    ${ROSC_BASE}    0x04    0x96960000
     ${div31}=    Execute Command    sysbus.rosc Frequency
-    Should Be True    int("${div31.strip()}", 0) > int("${low.strip()}", 0)
+    # LOW / 31 against LOW / 32
+    Should Be True    1.03 < int("${div31.strip()}", 0) / int("${low.strip()}", 0) < 1.035
 
 C37 Rosc Drive Strength Is Popcount
     [Tags]    robot:skip-on-failure    C37
