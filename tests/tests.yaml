@@ -35,6 +35,7 @@
 - testcases/multicore/multicore_fifo_irqs/multicore_fifo_irqs.robot
 - testcases/multicore/multicore_runner/multicore_runner.robot
 - testcases/multicore/multicore_runner_queue/multicore_runner_queue.robot
+- testcases/multicore/sio_regression/sio_regression.robot
 - testcases/pio/addition/addition.robot
 - testcases/pio/hello_pio/hello_pio.robot
 - testcases/pio/pio_blink/pio_blink.robot

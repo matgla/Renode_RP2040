@@ -37,6 +37,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public override void Reset()
         {
             base.Reset();
+            for (var i = 0; i < NumberOfCores; ++i)
+            {
+                divider[i].Reset();
+            }
         }
 
         public GPIO Core0IRQ => fifoIrq[0];
@@ -77,70 +81,71 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void DefineDividerRegisters()
         {
+            // Dividend and Divisor are one 32-bit register each: the signed or unsigned
+            // interpretation follows the last write, so Calculate() takes it as a parameter.
             Registers.DIV_UDIVIDEND.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
-                        divider[CurrentCore()].Dividend = (long)value;
-                        divider[CurrentCore()].Dirty = true;
-                        divider[CurrentCore()].CalculateUnsigned();
+                        divider[CurrentCore()].Dividend = (uint)value;
+                        divider[CurrentCore()].Calculate(false);
                     },
-                    valueProviderCallback: _ => (uint)divider[CurrentCore()].Dividend,
+                    valueProviderCallback: _ => divider[CurrentCore()].Dividend,
                     name: "DIV_UDIVIDEND");
 
             Registers.DIV_UDIVISOR.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
-                        divider[CurrentCore()].Divisor = (long)value;
-                        divider[CurrentCore()].Dirty = true;
-                        divider[CurrentCore()].CalculateUnsigned();
+                        divider[CurrentCore()].Divisor = (uint)value;
+                        divider[CurrentCore()].Calculate(false);
                     },
-                    valueProviderCallback: _ => (uint)divider[CurrentCore()].Divisor,
+                    valueProviderCallback: _ => divider[CurrentCore()].Divisor,
                     name: "DIV_UDIVISOR");
 
             Registers.DIV_SDIVIDEND.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
-                        divider[CurrentCore()].Dividend = (int)value;
-                        divider[CurrentCore()].Dirty = true;
-                        divider[CurrentCore()].CalculateSigned();
+                        divider[CurrentCore()].Dividend = (uint)value;
+                        divider[CurrentCore()].Calculate(true);
                     },
-                    valueProviderCallback: _ => (uint)divider[CurrentCore()].Dividend,
+                    valueProviderCallback: _ => divider[CurrentCore()].Dividend,
                     name: "DIV_SDIVIDEND");
 
             Registers.DIV_SDIVISOR.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
-                        divider[CurrentCore()].Divisor = (int)value;
-                        divider[CurrentCore()].CalculateSigned();
+                        divider[CurrentCore()].Divisor = (uint)value;
+                        divider[CurrentCore()].Calculate(true);
                     },
-                    valueProviderCallback: _ => (uint)divider[CurrentCore()].Divisor,
+                    valueProviderCallback: _ => divider[CurrentCore()].Divisor,
                     name: "DIV_SDIVISOR");
 
             Registers.DIV_QUOTIENT.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
+                        divider[CurrentCore()].Quotient = (uint)value;
+                        divider[CurrentCore()].Ready = true;
                         divider[CurrentCore()].Dirty = true;
-                        divider[CurrentCore()].Quotient = (int)value;
                     },
                     valueProviderCallback: _ =>
                     {
                         divider[CurrentCore()].Dirty = false;
-                        return (uint)divider[CurrentCore()].Quotient;
+                        return divider[CurrentCore()].Quotient;
                     }, name: "DIV_QUOTIENT");
 
             Registers.DIV_REMAINDER.Define(this)
                 .WithValueField(0, 32, FieldMode.Write | FieldMode.Read,
                     writeCallback: (_, value) =>
                     {
+                        divider[CurrentCore()].Remainder = (uint)value;
+                        divider[CurrentCore()].Ready = true;
                         divider[CurrentCore()].Dirty = true;
-                        divider[CurrentCore()].Remainder = (int)value;
                     },
-                    valueProviderCallback: _ => (uint)divider[CurrentCore()].Remainder,
+                    valueProviderCallback: _ => divider[CurrentCore()].Remainder,
                     name: "DIV_REMAINDER");
 
             Registers.DIV_CSR.Define(this)

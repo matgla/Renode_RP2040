@@ -143,7 +143,7 @@ B8 Reset Clears FIFO Spinlocks And Flags
     Reset Clears Fifo Spinlocks And Flags
 
 B8 Divider Reset
-    [Tags]    B8    robot:skip-on-failure
+    [Tags]    B8
     Prepare SIO
     Divider Reset
 
@@ -152,22 +152,22 @@ B9 SPINLOCK_ST Shows Locked And Does Not Lock
     Spinlock Status Shows Locked And Does Not Lock
 
 B10 Every Operand Write Sets DIRTY
-    [Tags]    B10    robot:skip-on-failure
+    [Tags]    B10
     Prepare SIO
     Every Operand Write Sets Dirty
 
 B11 Operand Type Follows Last Write
-    [Tags]    B11    robot:skip-on-failure
+    [Tags]    B11
     Prepare SIO
     Operand Type Follows Last Write
 
 B12 DIV_CSR Ready After Loading Board
-    [Tags]    B12    robot:skip-on-failure
+    [Tags]    B12
     Prepare SIO
     Csr Ready After Loading Board
 
 B12 QUOTIENT Write Sets Ready And DIRTY
-    [Tags]    B12    robot:skip-on-failure
+    [Tags]    B12
     Prepare SIO
     Quotient Write Sets Ready And Dirty
 
