@@ -1,5 +1,6 @@
 # Monitor commands for pio_connected.robot
 import random
+import zlib
 
 drives = []
 
@@ -85,3 +86,26 @@ def mc_compare_connected_pio(first, count, connected=1):
                 i = next((n for n, (a, b) in enumerate(zip(expected, actual)) if a != b), min(len(expected), len(actual)))
                 print("seed %d, change %d: %s expected, %s got" % (seed, i, expected[i:i + 3], actual[i:i + 3]))
     print("%d programs, %d changes, %d different" % (count, changes, len(different)))
+
+
+def _checksum(seed):
+    trace = _run(seed, "0.0001", True)
+    text = " ".join("%d,%d,%x,%x" % change for change in trace)
+    return "%d %d %08x" % (seed, len(trace), zlib.crc32(text.encode()) & 0xffffffff)
+
+
+def mc_write_pio_traces(path, count):
+    """Stores the number of pin changes and the checksum of all of them, for every program"""
+    with open(path, "w") as output:
+        for seed in range(count):
+            output.write(_checksum(seed) + "\n")
+
+
+def mc_check_pio_traces(path):
+    """Compares with the stored traces, prints the number of programs and of those with a difference"""
+    with open(path) as stored:
+        expected = stored.read().splitlines()
+    different = [line for seed, line in enumerate(expected) if _checksum(seed) != line]
+    if different:
+        print("first different, seed, changes and checksum: " + different[0])
+    print("%d programs, %d different" % (len(expected), len(different)))

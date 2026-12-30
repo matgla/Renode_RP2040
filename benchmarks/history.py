@@ -26,12 +26,12 @@ def render(history):
     for entry in history:
         for result in entry["results"]:
             if result["value"] is not None:
-                series.setdefault((result["scenario"], result["model"]), []).append((entry, result["value"]))
+                series.setdefault(result["scenario"], []).append((entry, result["value"]))
 
-    for (scenario, model), points in series.items():
+    for scenario, points in series.items():
         points = points[-CHART_POINTS:]
         top = max(value for _, value in points) * 1.1
-        lines += [f"## {scenario}, {model}", "", "```mermaid", "xychart-beta",
+        lines += [f"## {scenario}", "", "```mermaid", "xychart-beta",
                   "    x-axis [" + ", ".join(f'"{entry["commit"][:7]}"' for entry, _ in points) + "]",
                   f'    y-axis "x real time" 0 --> {top:.3f}',
                   "    line [" + ", ".join(f"{value:.3f}" for _, value in points) + "]", "```", ""]
@@ -55,7 +55,7 @@ def main():
     history = [entry for entry in history if entry["commit"] != arguments.commit]
     results = json.loads(arguments.results.read_text())
     history.append({"commit": arguments.commit, "date": arguments.date, "cpu": results["cpu"],
-                    "results": [{key: r[key] for key in ("scenario", "model", "value")} for r in results["results"]]})
+                    "results": [{key: r[key] for key in ("scenario", "value")} for r in results["results"]]})
     path.write_text("".join(json.dumps(entry) + "\n" for entry in history))
     (arguments.directory / "README.md").write_text(render(history), encoding="utf-8")
 

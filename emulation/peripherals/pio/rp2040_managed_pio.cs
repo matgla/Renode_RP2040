@@ -30,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000)
         {
             this.machine = machine;
-            block = new ManagedPioBlock(this, machine, address, id, pins, frequency);
+            block = new ManagedPioBlock(machine, address, id, pins, frequency);
             engine = block.Engine;
             Pins = pins;
 
@@ -112,16 +112,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly ManagedPioEngine engine;
     }
 
-    // Used also by RP2040PioSim when the native library can't be loaded
+    // Accesses to the registers right after a written instruction
     public class ManagedPioBlock : PioBlock
     {
-        public ManagedPioBlock(IPeripheral owner, IMachine machine, ulong address, int id, IPioPins pins, long frequency, Func<bool> isHalted = null)
-            : this(owner, machine, address, id, pins, new ManagedPioEngine(id, pins), frequency, isHalted)
+        public ManagedPioBlock(IMachine machine, ulong address, int id, IPioPins pins, long frequency)
+            : this(machine, address, id, pins, new ManagedPioEngine(id, pins), frequency)
         {
         }
 
-        private ManagedPioBlock(IPeripheral owner, IMachine machine, ulong address, int id, IPioPins pins, ManagedPioEngine engine, long frequency, Func<bool> isHalted)
-            : base(owner, machine, address, id, pins, engine, frequency, isHalted)
+        private ManagedPioBlock(IMachine machine, ulong address, int id, IPioPins pins, ManagedPioEngine engine, long frequency)
+            : base(machine, address, id, pins, engine, frequency)
         {
             this.machine = machine;
             Engine = engine;

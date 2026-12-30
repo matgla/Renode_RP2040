@@ -261,12 +261,7 @@ class TestRunner:
             self.log("ERROR: No Renode unit test suites found in tests/unit", Colors.RED)
             return False
         
-        success = self.run_robot_files(renode_test, robot_files, "Renode", "renode_test.log")
-        
-        # The default PIO model is written in C#, the same suites check piosim
-        pio_files = [f for f in robot_files if f.parent.name == "pio" and f.name.startswith("pio_")]
-        return self.run_robot_files(renode_test, pio_files, "Renode piosim", "renode_test_piosim.log",
-                                    ["--variable", "PIO_BOARD:raspberry_pico_piosim.repl"]) and success
+        return self.run_robot_files(renode_test, robot_files, "Renode", "renode_test.log")
     
     def run_robot_files(self, renode_test: str, robot_files: list, name: str, log_name: str, options: list = []) -> bool:
         """Run Renode unit test suites."""

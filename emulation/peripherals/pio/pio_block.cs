@@ -8,7 +8,7 @@
 
 //
 // Everything that a PIO block needs besides its state machines: time, synchronization with cores, DMA and the other block, and
-// interrupts. The state machines are simulated by an IPioEngine: RP2040ManagedPio (C#) or RP2040PioSim (native library).
+// interrupts. The state machines are simulated by an IPioEngine: ManagedPioEngine.
 //
 using System;
 using System.Collections.Generic;
@@ -26,16 +26,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class PioBlock : IPioBlock, IDisposable
     {
-        public PioBlock(IPeripheral owner, IMachine machine, ulong address, int id, IPioPins pins, IPioEngine engine, long frequency, Func<bool> isHalted = null)
+        public PioBlock(IMachine machine, ulong address, int id, IPioPins pins, IPioEngine engine, long frequency)
         {
-            this.owner = owner;
             this.machine = machine;
             this.address = address;
             this.id = id;
             this.pins = pins;
             this.engine = engine;
             this.frequency = frequency;
-            this.isHalted = isHalted ?? (() => false);
             IRQ0 = new GPIO();
             IRQ1 = new GPIO();
             Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, 8).ToDictionary(i => i, i => (IGPIO)new GPIO()));
@@ -182,7 +180,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private TimeInterval Now()
         {
-            if (machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu is BaseCPU core && core != owner)
+            if (machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu is BaseCPU core)
             {
                 core.SyncTime();
                 return core.TimeHandle.TotalElapsedTime;
@@ -221,10 +219,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 lock (scheduleLock)
                 {
-                    if (isHalted())
-                    {
-                        scheduledCycle = SimulatedCycle;
-                    }
                     return scheduledCycle;
                 }
             }
@@ -439,7 +433,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 // The other block is already in this cycle, also when the time of this one is not scheduled yet.
                 // Without a cycle the caller holds the lock of the pins and OnPinsChanging has done it
-                if (cycle.HasValue && (ReadPins & mask) != 0 && !isHalted())
+                if (cycle.HasValue && (ReadPins & mask) != 0)
                 {
                     RunTo(cycle.Value + 1);
                 }
@@ -695,10 +689,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly (IDmaWithStreams Dma, int Number)[] requests = new (IDmaWithStreams, int)[8];
         private readonly ulong address;
         private readonly int id;
-        private readonly IPeripheral owner;
         private readonly IMachine machine;
         private readonly IPioEngine engine;
-        private readonly Func<bool> isHalted;
         private readonly object engineLock = new object();
         private const ulong TicksPerSecond = 1000000000; // of TimeInterval
         private const long InstructionMemory = 0x48;

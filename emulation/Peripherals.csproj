@@ -45,7 +45,6 @@
     <!-- PIO -->
     <Compile Include="peripherals/pio/pio_interfaces.cs" />
     <Compile Include="peripherals/pio/pio_block.cs" />
-    <Compile Include="peripherals/pio/rp2040_piosim.cs" />
     <Compile Include="peripherals/pio/rp2040_managed_pio.cs" />
     <Compile Include="peripherals/pio/rp2040_pio_pins.cs" />
     

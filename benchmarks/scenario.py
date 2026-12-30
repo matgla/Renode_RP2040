@@ -24,7 +24,7 @@ DMA = 0x50000000
 SYSTEM_CLOCK = 150000000
 # Slow models need fewer samples, in seconds
 MAX_HOST_TIME = 5
-# .NET replaces the code of a hot loop with an optimized one only after a while, until then the C# model is 2-4 times slower.
+# .NET replaces the code of a hot loop with an optimized one only after a while, until then the PIO is 2-4 times slower.
 # In seconds of the host
 MIN_WARMUP = 3
 
@@ -43,22 +43,14 @@ def run_for(seconds):
 
 def set_pio_clock():
     # Without firmware nothing configures the clocks
-    for name in ("pio0", "pio1", "piocpu0", "piocpu1"):
-        try:
-            pio = machine["sysbus." + name]
-        except Exception:
-            continue
-        if hasattr(pio, "Frequency"):
-            pio.Frequency = SYSTEM_CLOCK
-        else:
-            pio.PerformanceInMips = SYSTEM_CLOCK // 1000000
+    for name in ("pio0", "pio1"):
+        machine["sysbus." + name].Frequency = SYSTEM_CLOCK
 
 
 def halt_cores():
     execute("sysbus.cpu0 IsHalted true")
     execute("sysbus.cpu1 IsHalted true")
     set_pio_clock()
-    # piosim resets its state when the emulation starts
     run_for(0.0002)
 
 

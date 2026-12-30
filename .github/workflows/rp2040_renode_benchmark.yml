@@ -38,7 +38,7 @@ jobs:
           # The previous main, for a pull request the first parent of its merge commit is the current main
           BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: |
-          # Versions older than the benchmark have the previous piosim, it is too slow to be measured here
+          # Versions older than the benchmark used the native library piosim, that is not measured here
           if ! git cat-file -e "$BASE:benchmarks/run_benchmarks.py"; then
             exit 0
           fi

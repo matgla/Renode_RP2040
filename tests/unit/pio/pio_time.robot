@@ -97,21 +97,6 @@ Unused PIO Counts The Same Cycles
     ${elapsed}=                 Evaluate  ${awake} - ${start}
     Cycles Should Be Close      ${elapsed}  120000
 
-Halted PIO Is Not Started By A Write
-    Skip If                     "piosim" not in "${PIO_BOARD}"  Only piosim is a CPU that can be halted
-    Execute Command             emulation RunFor "0.001"
-    Execute Command             sysbus.pio0 IsHalted true
-    Execute Command             record_pin_edges 2
-    Start Square Wave
-    Execute Command             emulation RunFor "0.001"
-    ${halted}=                  Read Number  pin_edges_count
-    Should Be Equal As Integers  ${halted}  0
-    Execute Command             sysbus.pio0 IsHalted false
-    Execute Command             emulation RunFor "0.001"
-    ${resumed}=                 Read Number  pin_edges_count
-    Should Be True              897 <= ${resumed} <= 1010     Edges: ${resumed}
-
-
 Core Sees The PIO At Its Own Time
     [Documentation]             A state machine pushes one word every 10 us. The core starts it after a delay, waits 35 us and
     ...                         reads FLEVEL, all within one quantum

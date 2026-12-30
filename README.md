@@ -28,7 +28,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **PLL** | $${\color{green}✓}$$ | $${\color{green}✓}$$ |  |
 | **SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | C# model by default, native `piosim` optionally. IRQ and DMA supported, no `OUT_STICKY` in the C# model |
+| **PIO** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **UART** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Reimplemented PL011 to support DREQ generation for DMA and PIO interworking (in the future, not done yet) |
 | **SPI** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Clock configuration not yet supported. Only master mode implemented with only one mode. Interworking with PIO is implemented! |
@@ -49,23 +49,9 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 
 # How PIO simulation works
 
-There are two models of the PIO:
+The PIO is written in C# (`RP2040ManagedPio`), it works without a native library. The blocks are named `sysbus.pio0` and `sysbus.pio1`. The first seconds are 2-4 times slower, until
+.NET optimizes the code, see [PIO Benchmark](#pio-benchmark).
 
-- `RP2040ManagedPio`, written in C#. It is the default one, because it works everywhere without a native library.
-- `RP2040PioSim`, the native library `piosim` written in C++. With the default global quantum of 100 us fast signals are simulated about 10-20% faster with
-  it, and it doesn't need the first seconds in which .NET optimizes the C# model. With a quantum of 1 us the C# model is faster, see [PIO Benchmark](#pio-benchmark).
-
-To use `piosim`, load the board with another platform file:
-```
-(monitor) $platform_file=@boards/raspberry_pico_piosim.repl
-(monitor) include @boards/initialize_raspberry_pico.resc
-```
-For a custom board, use `cores/rp2040_piosim.repl` instead of `cores/rp2040.repl`. The blocks are named `sysbus.pio0` and `sysbus.pio1` in both cases.
-
-If the library can't be loaded (it is missing, too old or built for another platform), a warning is logged and the C# model is used instead. `sysbus.pio0 IsNative` tells which
-one is running.
-
-Both models only simulate the state machines. Everything else is common (`PioBlock`, `RP2040PioPins`), so they give the same pin changes in the same cycles.
 Cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
 
 Many PIO cycles are executed at one moment of the virtual time, at most one global quantum. A device that needs exact times has to use the cycle number
@@ -90,14 +76,7 @@ each of them up to the cycle in which the other may change something, so such pr
 Known limitations: a core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block, and a device that measures
 the virtual time instead of using `IPioPins.Driven` sees many changes at the same time.
 
-`sysbus.pio0 StartTrace "file"` of the C# model writes every change of the pin outputs with its system clock number.
-
-> [!IMPORTANT]
-> Only for `piosim`: for Windows piosim.dll must be compiled inside msys environment:
-> If you want to modify you have to setup msys environment with mingw-gcc and mingw-make.
-> Exactly the same as for Verilator modules: [CoSimulation Renode](https://renode.readthedocs.io/en/latest/tutorials/co-simulating-custom-hdl.html).
-> Otherwise expect segmentation faults or Renode crashing on reading file header.
-
+`sysbus.pio0 StartTrace "file"` writes every change of the pin outputs with its system clock number.
 
 # How to use Raspberry Pico simulation
 
@@ -262,7 +241,7 @@ The test runner now builds `emulation/Peripherals.csproj` once at the start of a
 
 ## PIO Benchmark
 
-`benchmarks/run_benchmarks.py` measures how many times slower than real time the PIO models run, lower is better. It needs built pico-examples and `Peripherals.dll`.
+`benchmarks/run_benchmarks.py` measures how many times slower than real time the PIO is simulated, lower is better. It needs built pico-examples and `Peripherals.dll`.
 
 ```bash
 # All scenarios
@@ -276,8 +255,6 @@ Every scenario also checks that the pins (or UART) work, a broken model fails in
 
 In CI a pull request is compared with `main` on the same machine, the table is in the summary of the workflow run. A slowdown over 20% is only a warning.
 Results of `main` are collected with charts on the `benchmark-history` branch.
-
-Both models are measured, `-m managed` or `-m piosim` selects one.
 
 ## ADC
 | Example | Passed |

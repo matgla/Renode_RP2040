@@ -26,3 +26,9 @@ Comparison Detects Blocks Executed One After Another
     ${result}=                  Execute Command  compare_connected_pio 1 20 0
     Should Contain              ${result}  20 programs
     Should Not Contain          ${result}  ${SPACE}0 different
+
+Pin Changes Are The Same As Stored
+    [Documentation]             The stored programs gave the same changes in the C# model and in the removed native library piosim, that had
+    ...                         a separate implementation. After a deliberate change of the timing: write_pio_traces "file" 300
+    ${result}=                  Execute Command  check_pio_traces "${CURDIR}/pio_connected_traces.txt"
+    Should Contain              ${result}  300 programs, 0 different

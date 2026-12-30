@@ -7,7 +7,7 @@
 # Distributed under the terms of the MIT License.
 #
 
-"""Measures how much slower than real time the PIO models simulate, optionally against another source tree.
+"""Measures how much slower than real time the PIO is simulated, optionally against another source tree.
 
 The result is the host time divided by the virtual time, so lower is better. Each Renode process gives its
 best sample and the median of the processes is used, because whole processes happen to be 2 times slower or faster.
@@ -28,20 +28,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 EXAMPLES = ROOT / "tests" / "pico-examples" / "build"
 
-MODELS = ("managed", "piosim")
-
-
-def find_board(tree, model):
-    """Returns the board file with the model, or None. The default model of older trees was piosim."""
-    default = "boards/raspberry_pico.repl"
-    piosim = "boards/raspberry_pico_piosim.repl"
-    if (tree / piosim).exists():
-        return piosim if model == "piosim" else default
-    if model == "piosim":
-        return default
-    managed = "boards/raspberry_pico_managed_pio.repl"
-    return managed if (tree / managed).exists() else None
-
+BOARD = "boards/raspberry_pico.repl"
 
 # One failed process is only a warning, a scenario fails after that many
 MAX_FAILURES = 2
@@ -80,14 +67,14 @@ SCENARIOS = {
 }
 
 
-def run_renode(renode, tree, board, scenario, samples, timeout):
+def run_renode(renode, tree, scenario, samples, timeout):
     """Returns (slowdown, None) or (None, reason)."""
     with tempfile.TemporaryDirectory(prefix="pio_benchmark_") as directory:
         output = Path(directory) / "result.json"
         parameters = dict(scenario, samples=samples, output=output.as_posix())
         commands = [
             f"path add @{tree.as_posix()}",
-            f"$platform_file=@{(tree / board).as_posix()}",
+            f"$platform_file=@{(tree / BOARD).as_posix()}",
             f"include @{(tree / 'boards/initialize_raspberry_pico.resc').as_posix()}",
             "logLevel 3",
         ]
@@ -132,11 +119,11 @@ def cpu_name():
 
 
 def format_table(results, with_baseline, warn_above):
-    header = ["Scenario", "Model", "x real time"] + (["base", "change"] if with_baseline else [])
-    lines = ["| " + " | ".join(header) + " |", "|---|---|" + "---:|" * (len(header) - 2)]
+    header = ["Scenario", "x real time"] + (["base", "change"] if with_baseline else [])
+    lines = ["| " + " | ".join(header) + " |", "|---|" + "---:|" * (len(header) - 1)]
     for entry in results:
         value, base = entry["value"], entry.get("baseline")
-        row = [entry["scenario"], entry["model"], "failed" if value is None else f"{value:.2f}"]
+        row = [entry["scenario"], "failed" if value is None else f"{value:.2f}"]
         if with_baseline:
             change = "–"
             if value and base:
@@ -154,7 +141,6 @@ def is_slower(entry, warn_above):
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("pattern", nargs="*", help="run only scenarios containing one of these texts")
-    parser.add_argument("-m", "--model", action="append", choices=MODELS, help="run only this model")
     parser.add_argument("-e", "--renode", default="renode", help="path to renode")
     parser.add_argument("-r", "--repeat", type=int, default=3, help="Renode processes per scenario (default 3)")
     parser.add_argument("-s", "--samples", type=int, default=3, help="samples in each process (default 3)")
@@ -188,20 +174,18 @@ def main():
     if missing:
         sys.exit(f"Build pico-examples first, missing in {EXAMPLES}: " + ", ".join(missing))
 
-    models = arguments.model or MODELS
-    results = [{"scenario": s, "model": m, "value": None} for s in scenarios for m in models]
+    results = [{"scenario": s, "value": None} for s in scenarios]
     failures = {}
     values = {}
     for repeat in range(arguments.repeat):
         for entry in results:
             for key, tree in trees.items():
-                run = (entry["scenario"], entry["model"], key)
-                board = find_board(tree, entry["model"])
-                if failures.get(run, 0) >= MAX_FAILURES or board is None:
+                run = (entry["scenario"], key)
+                if failures.get(run, 0) >= MAX_FAILURES:
                     continue
-                value, error = run_renode(renode, tree, board, scenarios[entry["scenario"]], arguments.samples,
+                value, error = run_renode(renode, tree, scenarios[entry["scenario"]], arguments.samples,
                                           arguments.timeout)
-                label = f"[{repeat + 1}/{arguments.repeat}] {run[0]} {run[1]}" + (" base" if key == "baseline" else "")
+                label = f"[{repeat + 1}/{arguments.repeat}] {run[0]}" + (" base" if key == "baseline" else "")
                 if error:
                     failures[run] = failures.get(run, 0) + 1
                     print(f"{label}: FAILED, {error}", flush=True)
@@ -212,10 +196,10 @@ def main():
                 entry[key] = statistics.median(values[run])
                 print(f"{label}: x{value:.2f}", flush=True)
 
-    for (scenario, model, key), count in failures.items():
-        if count >= MAX_FAILURES or (scenario, model, key) not in values:
+    for (scenario, key), count in failures.items():
+        if count >= MAX_FAILURES or (scenario, key) not in values:
             for entry in results:
-                if (entry["scenario"], entry["model"]) == (scenario, model):
+                if entry["scenario"] == scenario:
                     entry[key] = None
 
     table = format_table(results, arguments.baseline is not None, arguments.warn_above)
@@ -227,9 +211,8 @@ def main():
             output.write(f"## PIO benchmark\n\nHost time / virtual time, lower is better. {cpu_name()}\n\n{table}\n")
 
     for entry in results:
-        name = f"{entry['scenario']} ({entry['model']})"
         if is_slower(entry, arguments.warn_above) and os.environ.get("GITHUB_ACTIONS"):
-            print(f"::warning title=PIO benchmark::{name}: x{entry['baseline']:.2f} -> x{entry['value']:.2f}")
+            print(f"::warning title=PIO benchmark::{entry['scenario']}: x{entry['baseline']:.2f} -> x{entry['value']:.2f}")
     # Only a scenario that doesn't work is an error, times on shared runners are too noisy for that
     return 1 if any(entry["value"] is None for entry in results) else 0
 

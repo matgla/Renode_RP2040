@@ -1,5 +1,5 @@
 $machine_name="pico_tests"
-$platform_file=$ORIGIN/../../../../boards/raspberry_pico_piosim.repl
+$platform_file=$ORIGIN/../../../../boards/raspberry_pico.repl
 
 include $ORIGIN/../../../prepare.resc
 showAnalyzer sysbus.uart0
