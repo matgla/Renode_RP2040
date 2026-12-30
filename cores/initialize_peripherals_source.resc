@@ -49,12 +49,12 @@ include $ORIGIN/../emulation/peripherals/pio/pio_interfaces.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IPioPins"
 include $ORIGIN/../emulation/peripherals/pio/pio_block.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.PioBlock"
+include $ORIGIN/../emulation/peripherals/pio/rp2040_managed_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ManagedPio"
 include $ORIGIN/../emulation/peripherals/pio/rp2040_piosim.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.CPU.PioSimPathExtension"
 emulation CreateSegmentDisplayTester "piosim_path"
 piosim_path path $ORIGIN/../piosim
-include $ORIGIN/../emulation/peripherals/pio/rp2040_managed_pio.cs
-EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ManagedPio"
 include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
 
 

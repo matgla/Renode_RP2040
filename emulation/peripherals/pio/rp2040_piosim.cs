@@ -38,7 +38,8 @@ namespace Antmicro.Renode.Peripherals.CPU
     {
         public string path;
     }
-    // PIO simulated by the native library piosim. It is a CPU only because NativeBinder and halting need one
+    // PIO simulated by the native library piosim. It is a CPU only because NativeBinder and halting need one.
+    // Without a working library the C# engine is used
     public class RP2040PioSim : BaseCPU, IRP2040Peripheral, IGPIOReceiver, ITimeSink, IDisposable, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, INumberedGPIOOutput, IPioEngine
     {
         private static string GetSourceFileDirectory([CallerFilePath] string sourceFilePath = "")
@@ -87,17 +88,47 @@ namespace Antmicro.Renode.Peripherals.CPU
                 piosimPath = GetPioSimPath();
             }
             string libraryFile = GetPioSimLibraryPath(piosimPath);
-            binder = new NativeBinder(this, libraryFile);
             var bus = machine.GetSystemBus(this);
             bus.Register(this, new BusRangeRegistration(new Antmicro.Renode.Core.Range(address, (ulong)Size)));
             bus.Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
             bus.Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
             bus.Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
-            PioInitialize(pioId);
-            block = new PioBlock(this, machine, address, pioId, pins, this, 1000000, () => HasAnyHaltingCondition);
+            if (TryLoad(libraryFile))
+            {
+                block = new PioBlock(this, machine, address, pioId, pins, this, InitialFrequency, () => HasAnyHaltingCondition);
+            }
+            else
+            {
+                block = new ManagedPioBlock(this, machine, address, pioId, pins, InitialFrequency, () => HasAnyHaltingCondition);
+            }
 
             this.Log(LogLevel.Info, "PIO{0} successfuly created!", id);
         }
+
+        // Fails when the library is missing, was built for another platform or is older than this class
+        private bool TryLoad(string libraryFile)
+        {
+            try
+            {
+                if (!File.Exists(libraryFile))
+                {
+                    throw new FileNotFoundException("file not found");
+                }
+                binder = new NativeBinder(this, libraryFile);
+                PioInitialize(pioId);
+                return true;
+            }
+            catch (Exception e)
+            {
+                binder?.Dispose();
+                binder = null;
+                this.Log(LogLevel.Warning, "PIO{0}: can't use piosim from {1} ({2}), the C# model is used instead", pioId, libraryFile, e.Message);
+                return false;
+            }
+        }
+
+        // False when the C# model replaces the library
+        public bool IsNative => binder != null;
 
         [ConnectionRegion("XOR")]
         public virtual void WriteDoubleWordXor(long offset, uint value) => WriteAlias(offset, value, (a, b) => a ^ b);
@@ -175,7 +206,10 @@ namespace Antmicro.Renode.Peripherals.CPU
         public override void Dispose()
         {
             block.Dispose();
-            PioDeinitialize(pioId);
+            if (IsNative)
+            {
+                PioDeinitialize(pioId);
+            }
             base.Dispose();
         }
 
@@ -218,6 +252,7 @@ namespace Antmicro.Renode.Peripherals.CPU
         private readonly PioBlock block;
         private readonly IPioPins pins;
         private const uint FifoLevelRegister = 0x0c;
+        private const long InitialFrequency = 1000000;
 
         public override ulong ExecutedInstructions => block.SimulatedCycle;
 
@@ -232,6 +267,8 @@ namespace Antmicro.Renode.Peripherals.CPU
         public const ulong setAliasOffset = 0x2000;
         public const ulong clearAliasOffset = 0x3000;
 
+        // Assigned by NativeBinder
+#pragma warning disable 649
         [Import]
         private ActionInt32 PioInitialize;
 
@@ -273,6 +310,7 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         [Import]
         private ActionInt32IntPtr PioAttachStreams;
+#pragma warning restore 649
     }
 }
 

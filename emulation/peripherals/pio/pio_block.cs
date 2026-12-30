@@ -44,10 +44,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // Asked at the end of a quantum. True leaves its cycles to the next synchronization
-        public Func<bool> Postpone { get; set; }
+        protected virtual bool Postpone() => false;
 
         // For registers that have to be read before the time moves
-        public uint ReadWithoutSynchronization(Func<uint> read)
+        protected uint ReadWithoutSynchronization(Func<uint> read)
         {
             lock (engineLock)
             {
@@ -55,7 +55,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        public void Dispose()
+        public virtual void Dispose()
         {
             if (timeSource != null)
             {
@@ -65,7 +65,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
 
         // Registers without a value to modify (FIFOs, instruction memory, SMx_INSTR) and flags cleared by writing 1 take the written bits
-        public void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
+        public virtual void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
         {
             bool plain = offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
                 || (offset >= 0xc8 && offset < 0x128 && (offset - 0xc8) % 0x18 == 0x10);
@@ -105,7 +105,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        public void Reset()
+        public virtual void Reset()
         {
             lock (engineLock)
             {
@@ -169,7 +169,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void OnQuantumEnd(TimeInterval now)
         {
-            if (Postpone == null || !Postpone())
+            if (!Postpone())
             {
                 Synchronize(now);
             }
@@ -325,7 +325,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        public uint ReadDoubleWord(long offset)
+        public virtual uint ReadDoubleWord(long offset)
         {
             if (used)
             {
@@ -340,7 +340,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return value;
         }
 
-        public void WriteDoubleWord(long offset, uint value)
+        public virtual void WriteDoubleWord(long offset, uint value)
         {
             Synchronize();
             MarkUsed();

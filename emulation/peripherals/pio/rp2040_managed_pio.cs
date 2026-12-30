@@ -30,8 +30,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000)
         {
             this.machine = machine;
-            engine = new ManagedPioEngine(id, pins);
-            block = new PioBlock(this, machine, address, id, pins, engine, frequency) { Postpone = PostponeForced };
+            block = new ManagedPioBlock(this, machine, address, id, pins, frequency);
+            engine = block.Engine;
             Pins = pins;
 
             var bus = machine.GetSystemBus(this);
@@ -43,43 +43,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Reset();
         }
 
-        public void Reset()
-        {
-            forcedCpu = null;
-            block.Reset();
-        }
+        public void Reset() => block.Reset();
 
         public void Dispose()
         {
             machine.StateChanged -= OnMachineStateChanged;
             block.Dispose();
-            engine.StopTrace();
         }
 
-        public uint ReadDoubleWord(long offset)
-        {
-            if(forcedCpu != null)
-            {
-                // Only a read by the very next CPU instruction still sees the state before the written instruction is executed
-                if(IsNextInstruction()) return block.ReadWithoutSynchronization(() => engine.ReadBeforeForced((uint)offset));
-                forcedCpu = null;
-            }
-            return block.ReadDoubleWord(offset);
-        }
-
-        public void WriteDoubleWord(long offset, uint value)
-        {
-            forcedCpu = null;
-            block.WriteDoubleWord(offset, value);
-            RememberForcedWrite(offset);
-        }
-
-        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
-        {
-            forcedCpu = null;
-            block.WriteAlias(offset, value, operation);
-            RememberForcedWrite(offset);
-        }
+        public uint ReadDoubleWord(long offset) => block.ReadDoubleWord(offset);
+        public void WriteDoubleWord(long offset, uint value) => block.WriteDoubleWord(offset, value);
+        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation) => block.WriteAlias(offset, value, operation);
 
         // Byte and halfword writes are replicated on all lanes of the 32-bit bus (datasheet 2.1.4)
         public void WriteByte(long offset, byte value) => WriteDoubleWord(offset & ~3L, value * 0x01010101u);
@@ -133,9 +107,68 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if(state.CurrentState == MachineStateChangedEventArgs.State.Started) block.Start();
         }
 
+        private readonly IMachine machine;
+        private readonly ManagedPioBlock block;
+        private readonly ManagedPioEngine engine;
+    }
+
+    // Used also by RP2040PioSim when the native library can't be loaded
+    public class ManagedPioBlock : PioBlock
+    {
+        public ManagedPioBlock(IPeripheral owner, IMachine machine, ulong address, int id, IPioPins pins, long frequency, Func<bool> isHalted = null)
+            : this(owner, machine, address, id, pins, new ManagedPioEngine(id, pins), frequency, isHalted)
+        {
+        }
+
+        private ManagedPioBlock(IPeripheral owner, IMachine machine, ulong address, int id, IPioPins pins, ManagedPioEngine engine, long frequency, Func<bool> isHalted)
+            : base(owner, machine, address, id, pins, engine, frequency, isHalted)
+        {
+            this.machine = machine;
+            Engine = engine;
+        }
+
+        public ManagedPioEngine Engine { get; }
+
+        public override void Reset()
+        {
+            forcedCpu = null;
+            base.Reset();
+        }
+
+        public override void Dispose()
+        {
+            base.Dispose();
+            Engine.StopTrace();
+        }
+
+        public override uint ReadDoubleWord(long offset)
+        {
+            if(forcedCpu != null)
+            {
+                // Only a read by the very next CPU instruction still sees the state before the written instruction is executed
+                if(IsNextInstruction()) return ReadWithoutSynchronization(() => Engine.ReadBeforeForced((uint)offset));
+                forcedCpu = null;
+            }
+            return base.ReadDoubleWord(offset);
+        }
+
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            forcedCpu = null;
+            base.WriteDoubleWord(offset, value);
+            RememberForcedWrite(offset);
+        }
+
+        public override void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
+        {
+            forcedCpu = null;
+            base.WriteAlias(offset, value, operation);
+            RememberForcedWrite(offset);
+        }
+
         // If the quantum ends between a write to SMx_INSTR and the next CPU instruction, its cycles wait.
         // Otherwise that instruction would already see the state after the execution
-        private bool PostponeForced()
+        protected override bool Postpone()
         {
             var cpu = forcedCpu;
             if(cpu == null || postponed || cpu.PC.RawValue != NextAfterForced()) return false;
@@ -143,12 +176,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return true;
         }
 
-        private ulong NextAfterForced() => forcedPc + InstructionSize(machine.GetSystemBus(this).ReadWord(forcedPc));
+        private ulong NextAfterForced() => forcedPc + InstructionSize(machine.SystemBus.ReadWord(forcedPc));
 
         // Renode does not advance time inside a block of instructions, so a distance of one instruction is detected from the CPU address.
         private bool IsNextInstruction()
         {
-            return machine.GetSystemBus(this).TryGetCurrentCPU(out var cpu) && cpu == forcedCpu && cpu.PC.RawValue == NextAfterForced();
+            return machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu == forcedCpu && cpu.PC.RawValue == NextAfterForced();
         }
 
         // Length of a Thumb instruction. On a Cortex-M33 the store can take 4 bytes
@@ -157,12 +190,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void RememberForcedWrite(long offset)
         {
             if(offset < 0xc8 || offset >= 0x128 || (offset - 0xc8) % 0x18 != 0x10) return;
-            if(machine.GetSystemBus(this).TryGetCurrentCPU(out var cpu)) { forcedPc = cpu.PC.RawValue; postponed = false; forcedCpu = cpu; }
+            if(machine.SystemBus.TryGetCurrentCPU(out var cpu)) { forcedPc = cpu.PC.RawValue; postponed = false; forcedCpu = cpu; }
         }
 
         private readonly IMachine machine;
-        private readonly PioBlock block;
-        private readonly ManagedPioEngine engine;
         private volatile ICPU forcedCpu;
         private ulong forcedPc;
         private bool postponed;

@@ -316,6 +316,7 @@ Two engines (`IPioEngine`) simulate the state machines: `RP2040ManagedPio` (C#, 
 
 - **Synchronization**: PIO has no thread. A block is executed up to the current time on accesses to its registers and to the DMA, on changes of pins it reads and at the end of every quantum. Blocks that read pins of each other run in turns (`RP2040PioPins.RunInTurns`), checked against a quantum of one cycle by `tests/unit/pio/pio_connected.robot`
 - **Pin interface**: `PioBlock` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RP2040PioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
+- **Fallback**: `RP2040PioSim` uses `ManagedPioBlock` with the C# engine and logs a warning when the library can't be loaded (`tests/unit/pio/piosim_fallback.robot`)
 - **Download of piosim**: Use `piosim/fetch_piosim.py` to download pre-built libraries
 - **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
 

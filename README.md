@@ -62,6 +62,9 @@ To use `piosim`, load the board with another platform file:
 ```
 For a custom board, use `cores/rp2040_piosim.repl` instead of `cores/rp2040.repl`. The blocks are named `sysbus.pio0` and `sysbus.pio1` in both cases.
 
+If the library can't be loaded (it is missing, too old or built for another platform), a warning is logged and the C# model is used instead. `sysbus.pio0 IsNative` tells which
+one is running.
+
 Both models only simulate the state machines. Everything else is common (`PioBlock`, `RP2040PioPins`), so they give the same pin changes in the same cycles.
 Cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
 
