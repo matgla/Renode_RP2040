@@ -17,7 +17,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // Not modelled: interpolators, TMDS encoder, RISC-V MTIME/soft IRQ, GPIO32-47 (RP2350B).
     public class RP2350SIO : RpSioBase
     {
-        public RP2350SIO(Machine machine, RP2350GPIO gpio, ulong address) : base(machine, address, gpio, 4)
+        public RP2350SIO(Machine machine, RP2350GPIO gpio, ulong address) : base(machine, address, gpio, 4, anyWriteClearsFifoErrors: true)
         {
             doorbells = new uint[NumberOfCores];
             periNonsec = new uint[NumberOfCores];

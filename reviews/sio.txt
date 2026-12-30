@@ -95,6 +95,8 @@ Note:      The prose in both datasheets says the flags are cleared by
            type. This review follows the register table, as the plan
            already decided (Q2). To confirm on hardware: set ROE by
            reading an empty FIFO, write 0 to FIFO_ST, read FIFO_ST.
+           Measured later on RP2350: any write clears both flags, the model of
+           RP2350 does it now. RP2040 is not measured and follows the table.
 Fix:       Clear only when the written value has the bit set.
 Tests:     Writing 0 to FIFO_ST keeps WOF and ROE; writing 1 clears them.
 

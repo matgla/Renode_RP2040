@@ -21,11 +21,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // 8 and 16-bit accesses are replicated on all byte lanes of the aligned word (D3).
     public abstract class RpSioBase : BasicDoubleWordPeripheral, IBytePeripheral, IWordPeripheral, IKnownSize
     {
-        protected RpSioBase(Machine machine, ulong address, RpGpioBase gpio, int fifoDepth) : base(machine)
+        protected RpSioBase(Machine machine, ulong address, RpGpioBase gpio, int fifoDepth, bool anyWriteClearsFifoErrors) : base(machine)
         {
             _ = address; // kept for the REPL, registration uses Size
             this.gpio = gpio;
             this.fifoDepth = fifoDepth;
+            this.anyWriteClearsFifoErrors = anyWriteClearsFifoErrors;
             fifo = new[] { new Queue<uint>(), new Queue<uint>() };
             fifoStatus = new[] { new FifoStatus(), new FifoStatus() };
             spinlocks = new bool[NumberOfSpinlocks];
@@ -265,21 +266,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void DefineFifoRegisters()
         {
-            // WOF/ROE are write-one-to-clear (register table), although the datasheet
-            // prose says writing any value clears them (Q2, unsettled).
+            // The register tables of both chips type WOF and ROE as write-one-to-clear, the text says
+            // that writing any value clears them (Q2). On RP2350 any write clears both flags, measured
+            // with tests/hardware/sio_questions. RP2040 is not measured and follows the table.
             // each core reads from its own FIFO and writes to the other core's one
             Registers.FIFO_ST.Define(this)
                 .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => { lock (sync) { return fifo[CurrentCore()].Count != 0; } }, name: "VLD")
                 .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => { lock (sync) { return fifo[1 - CurrentCore()].Count < fifoDepth; } }, name: "RDY")
-                .WithFlag(2, FieldMode.Read | FieldMode.WriteOneToClear,
-                    valueProviderCallback: _ => fifoStatus[CurrentCore()].Wof,
-                    writeCallback: (_, value) => { if (value) ClearFifoError(wof: true); },
-                    name: "WOF")
-                .WithFlag(3, FieldMode.Read | FieldMode.WriteOneToClear,
-                    valueProviderCallback: _ => fifoStatus[CurrentCore()].Roe,
-                    writeCallback: (_, value) => { if (value) ClearFifoError(wof: false); },
-                    name: "ROE")
-                .WithReservedBits(4, 28);
+                .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => fifoStatus[CurrentCore()].Wof, name: "WOF")
+                .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => fifoStatus[CurrentCore()].Roe, name: "ROE")
+                .WithReservedBits(4, 28)
+                .WithWriteCallback((_, value) => ClearFifoErrors(
+                    wof: anyWriteClearsFifoErrors || (value & 0x4) != 0,
+                    roe: anyWriteClearsFifoErrors || (value & 0x8) != 0));
 
             Registers.FIFO_WR.Define(this)
                 .WithValueField(0, 32, FieldMode.Write, writeCallback: (_, value) => WriteFifo((uint)value), name: "FIFO_WR");
@@ -326,7 +325,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private void ClearFifoError(bool wof)
+        private void ClearFifoErrors(bool wof, bool roe)
         {
             var core = CurrentCore();
             lock (sync)
@@ -335,7 +334,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     fifoStatus[core].Wof = false;
                 }
-                else
+                if (roe)
                 {
                     fifoStatus[core].Roe = false;
                 }
@@ -405,6 +404,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected readonly RpGpioBase gpio;
         protected readonly int fifoDepth;
+        private readonly bool anyWriteClearsFifoErrors;
         protected readonly Queue<uint>[] fifo;
         protected readonly FifoStatus[] fifoStatus;
         protected readonly bool[] spinlocks;

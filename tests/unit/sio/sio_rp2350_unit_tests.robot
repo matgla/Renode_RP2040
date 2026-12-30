@@ -189,9 +189,9 @@ B5 FIFO_ST Write From Receiver Keeps Writer WOF
     Prepare SIO
     Fifo Status Write From Receiver Keeps Writer Wof
 
-B6 FIFO_ST Write Zero Keeps Flags One Clears Them
+B6 Any FIFO_ST Write Clears Flags
     Prepare SIO
-    Fifo Status Write Zero Keeps Flags One Clears Them
+    Any Fifo Status Write Clears Flags
 
 B7 ROE Survives Successful Read
     Prepare SIO

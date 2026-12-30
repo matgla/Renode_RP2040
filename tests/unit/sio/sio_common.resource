@@ -385,6 +385,22 @@ Spinlock Status Shows Locked And Does Not Lock
     SIO Register Should Be    0    ${SPINLOCK_ST}    0x1
     Spinlock Should Be    0    0    0x0
 
+Any Fifo Status Write Clears Flags
+    # measured on RP2350 with tests/hardware/sio_questions
+    ${count}=    Evaluate    ${FIFO_DEPTH} + 1
+    FOR    ${value}    IN    0x0    0x1    0x2    0x4    0x8    0x10    0xfffffff0
+        Reset SIO
+        Fifo Read    0
+        Write Fifo Words    0    ${count}    1
+        Fifo Status Bits Should Be    0    0xc    0xc
+        # a read does not clear them
+        Fifo Status Bits Should Be    0    0xc    0xc
+        Fifo IRQ Should Be    ${Core0FifoIRQ}    True
+        Write SIO As Core    0    ${FIFO_ST}    ${value}
+        Fifo Status Bits Should Be    0    0xc    0x0
+        Fifo IRQ Should Be    ${Core0FifoIRQ}    False
+    END
+
 Fifo Status Write From Receiver Keeps Writer Wof
     ${count}=    Evaluate    ${FIFO_DEPTH} + 1
     Write Fifo Words    0    ${count}    1
