@@ -288,7 +288,7 @@ Run successfully 'example' example
 
 1. Create a `.resc` script in `tests/testcases/<category>/<testname>/`
 2. Create a `.robot` file with the same base name
-3. Add the test to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350)
+3. Add the test to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350) and to the table in `docs/tests.md`
 4. If using pico-examples, add patches to `tests/pico_examples_patches/`
 
 ### Test Resources

@@ -47,407 +47,110 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only Cortex-M33 cores are simulated |
 | **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | $${\color{red}✗}$$ |  |
 
-# How PIO simulation works
+# Requirements
 
-The PIO is written in C# (`RP2040ManagedPio`), it works without a native library. The blocks are named `sysbus.pio0` and `sysbus.pio1`. The first seconds are 2-4 times slower, until
-.NET optimizes the code, see [PIO Benchmark](#pio-benchmark).
+- Renode **1.17.1**, use exactly this version. On Linux take `renode-1.17.1.linux-portable.tar.gz`
+- .NET 10 SDK, to build the peripherals
+- Python 3, for tests and the visualization
 
-Cycles in which no state machine executes anything are skipped, so a waiting PIO costs almost nothing.
+Build the peripherals once, and after every change in `emulation/`:
 
-Many PIO cycles are executed at one moment of the virtual time, at most one global quantum. A device that needs exact times has to use the cycle number
-instead of the virtual time: every pin change is reported by the event `IPioPins.Driven` as (block, system clock cycle, output levels, output enables).
-
-Every pin change that somebody reacts to is delivered one by one, this is the slowest part of fast signals. Changes of a pin without listeners are merged: only
-the last level and the edge flags in `INTR` are updated after a batch of cycles. A listener is a connection in a `.repl` file, a hook on the GPIO, an enabled interrupt,
-a subscriber of `IPioPins.Driven` or a program in the other PIO that reads pins. Everything that can't be ruled out counts as a listener, see `RpGpioBase.IsPinWatched`.
-
-DMA transfers paced by a PIO are prepared before a batch of cycles: the model gets up to 256 words of every FIFO and moves them in the cycle in which the DMA would.
-The last word of a transfer always goes through the DMA model, so interrupts and chaining are not affected. `sysbus.pio0 DmaStreams false` goes back to single transfers.
-
-PIO blocks don't have threads of their own. A block is executed up to the current time before every access to its registers (with the exact time of the core),
-before a change of a pin that its program reads and at the end of every quantum. A core sees the right state of the PIO also in the middle of a quantum, but changes
-that nobody asked about (pins, interrupts, DMA requests) are delivered at the end of the quantum at the latest.
-The PIO is also executed before every access to the registers of the DMA and before a start of its channels, so words are neither moved before the start of a channel
-nor missing when a core checks the progress.
-
-A block that reads pins of another block gets their changes in the right cycle, whatever the quantum is. Two blocks that read pins of each other are simulated in turns,
-each of them up to the cycle in which the other may change something, so such programs are slower the more often they do anything.
-
-Known limitations: a core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block, and a device that measures
-the virtual time instead of using `IPioPins.Driven` sees many changes at the same time.
-
-`sysbus.pio0 StartTrace "file"` writes every change of the pin outputs with its system clock number.
-
-# How to use Raspberry Pico simulation
-
-To use Raspberry Pico simulation clone Renode_RP2040 repository, then add path to it and include `boards/initialize_raspberry_pico.resc`.
-
-Example use:
-```
-(monitor) path add @repos/Renode_RP2040
-(monitor) include @boards/initialize_raspberry_pico.resc
-(raspberry_pico) sysbus LoadELF @repos/Renode_RP2040/pico-examples/build/hello_world/serial/
-hello_serial.elf
-(raspberry_pico) showAnalyzer sysbus.uart0
-(raspberry_pico) start
-```
-> [!NOTE]
-> set VectorTableOffset to valid address for your firmware, for pico-examples it can be __VECTOR_TABLE symbol.
-
-You may use it inside your simulation scripts, look at `tests/prepare.resc` as an example.
-
-# RP2350 (Raspberry Pico 2) basic support
-
-RP2350A with Cortex-M33 cores is described in `cores/rp2350a.repl`, Raspberry Pico 2 board in `boards/raspberry_pico2.repl`.
-pico-examples built with `PICO_BOARD=pico2` (`scripts/build_pico_examples.sh pico2`) run `hello_serial`, `blink`, `hello_gpio_irq`, `hello_multicore`, `multicore_runner`, `multicore_runner_queue`, `multicore_doorbell`, `hello_timer`, `timer_lowlevel`, `hello_divider`, `hello_48MHz` and `hello_watchdog`.
-
-```
-(monitor) path add @repos/Renode_RP2040
-(monitor) include @boards/initialize_raspberry_pico2.resc
-(raspberry_pico_2) sysbus LoadELF @hello_serial.elf
-(raspberry_pico_2) sysbus.cpu0 InitVectorTableOffset 0x10000000
-(raspberry_pico_2) sysbus.cpu0 VectorTableOffset 0x10000000
-(raspberry_pico_2) showAnalyzer sysbus.uart0
-(raspberry_pico_2) start
+```bash
+./scripts/build_peripherals.sh
 ```
 
-Supported peripherals and limitations are listed in the [peripherals section](#supported-peripherals-and-hardware).
+The script finds Renode on `PATH`. Set `RenodePath` to use another one.
 
-# How to define own board
-Raspberry Pico configuration may be extended to configure board connections.
-As an example you can check `tests/pio/clocked_input/raspberry_pico_with_redirected_spi.repl`.
+# Running firmware
 
-Then you can include `boards/initialize_custom_board.resc` after setting $platform_file variable that points to your board.
+## Raspberry Pico
+
+`run_firmware.resc` in the root of the repository starts a firmware from an ELF file. In the Renode console:
+
+```
+$global.FIRMWARE=@my_firmware.elf
+include @run_firmware.resc
+showAnalyzer sysbus.uart0
+start
+```
+
+## Raspberry Pico 2
+
+RP2350 has basic support. Core 0 starts from the vector table in flash:
+
+```
+path add @path/to/Renode_RP2040
+include @boards/initialize_raspberry_pico2.resc
+sysbus LoadELF @my_firmware.elf
+sysbus.cpu0 InitVectorTableOffset 0x10000000
+sysbus.cpu0 VectorTableOffset 0x10000000
+showAnalyzer sysbus.uart0
+start
+```
+
+## Your own board
+
+Describe the devices connected to the Pico in a `.repl` file that starts with `using "boards/raspberry_pico.repl"`.
+[raspberry_clock.repl](raspberry_clock.repl) is an example with a LED, a button and a 7-segment display. Then set the file before the script is included:
 
 ```
 $platform_file=@my_board.repl
-include @boards/initialize_custom_board.resc
-```
-
-# Easy firmware execution
-In the root of repository, there is the `run_firmware.resc` script that configures RP2040 with specified firmware in ELF file.
-
-Just define your script or use renode console to use it.
-
-```
-$global.FIRMWARE=my_awesome_binary.elf
+$global.FIRMWARE=@my_firmware.elf
 include @run_firmware.resc
 ```
 
-If you need to use your own board:
+To connect many simulated boards use the GPIOConnector of Renode, as in the [MSPC Board Simulation](https://github.com/matgla/mspc-south-bridge/).
+
+## Accuracy
+
+Renode executes many instructions of one core at once. If your firmware depends on exact timing between cores or devices, use a smaller quantum, the simulation gets slower:
+
 ```
-$platform_file=@my_awesome_board.repl
-$global.FIRMWARE=my_awesome_binary.elf
-include @run_firmware.resc
+emulation SetGlobalQuantum "0.000001"
 ```
 
 # Board visualization
-There is possibility to visualize board using python visualization plugin.
-> [!IMPORTANT]
-> Only Raspberry Pico based boards are currently supported
-> You can add buttons or leds and they will be automatically registered
-> But totally different boards are not supported yet
 
-To use it create python virtual env, then inside virtualenv:
-```
+![gui](./images/gui_example.png)
+
+LEDs, buttons and 7-segment displays of a board based on Raspberry Pico can be shown in a web browser. Install the dependencies in the Python environment Renode is started from:
+
+```bash
 pip3 install -r visualization/requirements.txt
-renode --console your_simulation.resc
+```
 
-inside renode console:
-(rasbperry_pico) startVisualization 8080
+Load a firmware with `run_firmware.resc`, then use
+
+```
+startVisualization 8080
 ```
 and open localhost:8080 in your web browser.
 
 Layouts are defined by user and can be saved in JSON file with `save` button inside `layout` section.
+They can be loaded on the page, too, or with `visualizationLoadLayout @path_to_file`. `stopVisualization` closes the server.
 
-Loading is supported from website or with `visualizationLoadLayout @path_to_file` command.
-
-Elements on PCB can be marked as board elements with `visualizationSetBoardElement <name>` command.
-But they are not rendered yet. This is planned feature.
-
-Example GUI may look like shown below:
-![gui](./images/gui_example.png)
-
-## Known bugs
-There is a bug that sometimes 7-segment display is not rendered correctly.
-Zooming or refreshing browser seems to fix the problem as a workaround.
-
-# Multi Node simulation.
-Many RP2040 simulators may interwork together. I am using that possibility in full MSPC simulation. To interwork between them GPIOConnector may be used, please check existing usage (`simulation` directory):
- [MSPC Board Simulation](https://github.com/matgla/mspc-south-bridge/)
-
-# Emulation accuracy
-Renode is using optimizations to speed up emulation executing huge number of instructions at once per core.
-This leads to accuracy problems which may be visible in some testing scenarios.
-To improve accuracy you can use command:
-``` emulation SetGlobalQuantum "0.000001" ```
-With value necessary for your needs.
-
-You can check example usages inside tests/pio/pio_blink/pio_blink.resc or tests/adc/adc_console/adc_console.resc.
-
-# Renode Version
-
-This respository is highly coupled with Renode version.
-Use this repository with stable Renode **1.17.1**.
-
-On Linux use `renode-1.17.1.linux-portable.tar.gz` (bundled runtime, used by CI).
-
-Building `Peripherals.dll` requires the .NET 10 SDK. The build looks for Renode assemblies in `RenodePath`
-(default `/opt/renode`); `scripts/build_peripherals.sh` derives it from the `renode` found on `PATH`, otherwise pass it explicitly:
-
-```bash
-dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/renode_1.17.1-portable
-```
+If a 7-segment display is drawn wrong, zoom or refresh the page.
 
 # Testing
-I am testing simulator code using official pico-examples and some custom made build on top of pico-examples. For more informations look at pico_example_patches. Current tests list with statuses:
-
-## Test Setup
-
-Tests require Python dependencies to be installed. The recommended way is to use a virtual environment:
 
 ```bash
-# Setup virtual environment and install dependencies
-./scripts/setup_venv.sh
-
-# Run tests
-./scripts/run_tests.sh
-
-# Run tests of one board only: rp2040, rp2350 or all (default)
-./scripts/run_tests.sh --board rp2350
+./scripts/setup_venv.sh                       # once, Python dependencies
+./scripts/run_tests.sh                        # all integration tests
+./scripts/run_tests.sh --board rp2350         # one board: rp2040 or rp2350
+./scripts/run_single_test.sh blink            # tests with a matching name
+python3 scripts/run_unit_tests.py             # unit tests
 ```
 
-RP2040 tests are listed in `tests/tests.yaml`, RP2350 tests in `tests/tests_rp2350.yaml`.
+The list of tested examples is in [docs/tests.md](docs/tests.md).
 
-Alternatively, you can manually set up the environment:
+# Documentation
 
-```bash
-# Create virtual environment
-python3 -m venv venv
-
-# Activate it
-source venv/bin/activate
-
-# Install dependencies
-pip install -r tests/requirements.txt
-
-# Run tests
-./scripts/run_tests.sh
-```
-
-Scripts in `scripts/` that build or run tests share one lock, so a second one started in the same checkout waits for the first.
-
-The test runner now builds `emulation/Peripherals.csproj` once at the start of a run and uses the precompiled DLL via `cores/initialize_peripherals.resc`. For live source compilation while developing peripherals, include `cores/initialize_peripherals_source.resc` explicitly.
-
-## PIO Benchmark
-
-`benchmarks/run_benchmarks.py` measures how many times slower than real time the PIO is simulated, lower is better. It needs built pico-examples and `Peripherals.dll`.
-
-```bash
-# All scenarios
-python3 benchmarks/run_benchmarks.py
-
-# Only the scenarios with these names, compared with another built tree
-python3 benchmarks/run_benchmarks.py clock_30mhz bus -b /path/to/other/Renode_RP2040
-```
-
-Every scenario also checks that the pins (or UART) work, a broken model fails instead of being fast.
-
-In CI a pull request is compared with `main` on the same machine, the table is in the summary of the workflow run. A slowdown over 20% is only a warning.
-Results of `main` are collected with charts on the `benchmark-history` branch.
-
-## ADC
-| Example | Passed |
-| :---: | :---:    |
-| [adc_console](https://github.com/raspberrypi/pico-examples/tree/master/adc/adc_console) | $${\color{green}✓}$$ |
-| [dma_capture](https://github.com/raspberrypi/pico-examples/tree/master/adc/dma_capture) | $${\color{green}✓}$$ |
-| [hello_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/hello_adc) | $${\color{green}✓}$$ |
-| [joystick_display](https://github.com/raspberrypi/pico-examples/tree/master/adc/joystick_display) | $${\color{green}✓}$$ |
-| [microphone_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/microphone_adc) | $${\color{green}✓}$$ |
-| [onboard_temperature](https://github.com/raspberrypi/pico-examples/tree/master/adc/onboard_temperature) | $${\color{green}✓}$$ |
-| [read_vsys](https://github.com/raspberrypi/pico-examples/tree/master/adc/read_vsys) | $${\color{green}✓}$$ |
-
-## Blink
-| Example | Passed |
-| :---: | :---:    |
-| [blink](https://github.com/raspberrypi/pico-examples/tree/master/blink) | $${\color{green}✓}$$ |
-
-## Clocks
-| Example | Passed |
-| :---: | :---:    |
-| [detached_clk_peri](https://github.com/raspberrypi/pico-examples/tree/master/clocks/detached_clk_peri) | $${\color{green}✓}$$ |
-| [hello_48MHz](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_48MHz) | $${\color{green}✓}$$ |
-| [hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | $${\color{green}✓}$$ |
-| [hello_resus](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_resus) | $${\color{green}✓}$$ |
-
-## Divider
-
-| Example | Passed |
-| :---: | :---:    |
-| [divider](https://github.com/raspberrypi/pico-examples/tree/master/divider) | $${\color{green}✓}$$ |
-
-## DMA
-| Example | Passed |
-| :---: | :---:    |
-| [channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) | $${\color{green}✓}$$ |
-| [control_blocks](https://github.com/raspberrypi/pico-examples/tree/master/dma/control_blocks) | $${\color{green}✓}$$ |
-| [hello_dma](https://github.com/raspberrypi/pico-examples/tree/master/dma/hello_dma) | $${\color{green}✓}$$ |
-| [sniff_crc](https://github.com/raspberrypi/pico-examples/tree/master/dma/sniff_crc) | $${\color{green}✓}$$ |
-
-## Flash
-| Example | Passed |
-| :---: | :---:    |
-| [cache_perfctr](https://github.com/raspberrypi/pico-examples/tree/master/flash/cache_perfctr) | $${\color{red}✗}$$ |
-| [nuke](https://github.com/raspberrypi/pico-examples/tree/master/flash/nuke) | $${\color{green}✓}$$ |
-| [program](https://github.com/raspberrypi/pico-examples/tree/master/flash/program) | $${\color{green}✓}$$ |
-| [ssi_dma](https://github.com/raspberrypi/pico-examples/tree/master/flash/ssi_dma) | $${\color{green}✓}$$ |
-| [xip_stream](https://github.com/raspberrypi/pico-examples/tree/master/flash/xip_stream) | $${\color{red}✗}$$ |
-
-## GPIO
-| Example | Passed |
-| :---: | :---:    |
-| [dht_sensor](https://github.com/raspberrypi/pico-examples/tree/master/gpio/dht_sensor) | $${\color{red}✗}$$ |
-| [hello_7segment](https://github.com/raspberrypi/pico-examples/tree/master/gpio/hello_7segment) | $${\color{green}✓}$$ |
-| [hello_gpio_irq](https://github.com/raspberrypi/pico-examples/tree/master/gpio/hello_gpio_irq) | $${\color{green}✓}$$ |
-
-## Hello World
-
-| Example | Passed |
-| :---: | :---:    |
-| [serial](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/serial) | $${\color{green}✓}$$ |
-| [usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb) | $${\color{red}✗}$$ |
-
-## I2C
-| Example | Passed |
-| :---: | :---:    |
-| [bmp280_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bmp280_i2c) | $${\color{green}✓}$$ |
-| [bus_scan](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bus_scan) | $${\color{green}✓}$$ |
-| [ht16k33_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ht16k33_i2c) | $${\color{green}✓}$$ |
-| [lcd_1602_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lcd_1602_i2c) | $${\color{green}✓}$$ |
-| [lis3dh_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lis3dh_i2c) | $${\color{green}✓}$$ |
-| [mpc9808_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mcp9808_i2c) | $${\color{green}✓}$$ |
-| [mma8451_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mma8451_i2c) | $${\color{green}✓}$$ |
-| [mpl3115a2_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpl3115a2_i2c) | $${\color{green}✓}$$ |
-| [mpu6050_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpu6050_i2c) | $${\color{green}✓}$$ |
-| [pa1010d_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pa1010d_i2c) | $${\color{green}✓}$$ |
-| [pcf8523_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pcf8523_i2c) | $${\color{green}✓}$$ |
-| [slave_mem_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/slave_mem_i2c) | $${\color{green}✓}$$ |
-| [ssd1306_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ssd1306_i2c) | $${\color{green}✓}$$ |
-
-## Interp
-
-| Example | Passed |
-| :---: | :---:    |
-| [hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) | $${\color{red}✗}$$ |
-
-## Multicore
-| Example | Passed |
-| :---: | :---:    |
-| [hello_multicore](https://github.com/raspberrypi/pico-examples/tree/master/multicore/hello_multicore) | $${\color{green}✓}$$ |
-| [multicore_fifo_irqs](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_fifo_irqs) | $${\color{green}✓}$$ |
-| [multicore_runners](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner) | $${\color{green}✓}$$ |
-| [multicore_runner_queue](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner_queue) | $${\color{green}✓}$$ |
-
-## PIO
-| Example | Passed |
-| :---: | :---:    |
-| [addition](https://github.com/raspberrypi/pico-examples/tree/master/pio/addition) | $${\color{green}✓}$$ |
-| [apa102](https://github.com/raspberrypi/pico-examples/tree/master/pio/apa102) | $${\color{red}✗}$$ |
-| [clocked_input](https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input) | $${\color{green}✓}$$ |
-| [differential_manchester](https://github.com/raspberrypi/pico-examples/tree/master/pio/differential_manchester) | $${\color{green}✓}$$ |
-| [hello_pio](https://github.com/raspberrypi/pico-examples/tree/master/pio/hello_pio) | $${\color{green}✓}$$ |
-| [hub75](https://github.com/raspberrypi/pico-examples/tree/master/pio/hub75) | $${\color{red}✗}$$ |
-| [i2c](https://github.com/raspberrypi/pico-examples/tree/master/pio/i2c) | $${\color{red}✗}$$ |
-| [ir_nec](https://github.com/raspberrypi/pico-examples/tree/master/pio/ir_nec) | $${\color{red}✗}$$ |
-| [logic_analyser](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser) | $${\color{red}✗}$$ |
-| [manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | $${\color{red}✗}$$ |
-| [onewire](https://github.com/raspberrypi/pico-examples/tree/master/pio/onewire) | $${\color{red}✗}$$ |
-| [pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | $${\color{green}✓}$$ |
-| [pwm](https://github.com/raspberrypi/pico-examples/tree/master/pio/pwm) | $${\color{red}✗}$$ |
-| [quadrature_encoder](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder) | $${\color{red}✗}$$ |
-| [spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | $${\color{red}✗}$$ |
-| [squarewave](https://github.com/raspberrypi/pico-examples/tree/master/pio/squarewave) | $${\color{red}✗}$$ |
-| [st7789_lcd](https://github.com/raspberrypi/pico-examples/tree/master/pio/st7789_lcd) | $${\color{red}✗}$$ |
-| [uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx) | $${\color{red}✗}$$ |
-| [uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx) | $${\color{red}✗}$$ |
-| [ws2812](https://github.com/raspberrypi/pico-examples/tree/master/pio/ws2812) | $${\color{red}✗}$$ |
-
-## PWM
-| Example | Passed |
-| :---: | :---:    |
-| [hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm) | $${\color{red}✗}$$ |
-| [led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | $${\color{red}✗}$$ |
-| [measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | $${\color{red}✗}$$ |
-
-## Reset
-| Example | Passed |
-| :---: | :---:    |
-| [hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) | $${\color{red}✗}$$ |
-
-## RTC
-| Example | Passed |
-| :---: | :---:    |
-| [hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc) | $${\color{red}✗}$$ |
-| [rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm) | $${\color{red}✗}$$ |
-| [rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) | $${\color{red}✗}$$ |
-
-## SPI
-| Example | Passed |
-| :---: | :---:    |
-| [bme280_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/bme280_spi) | $${\color{red}✗}$$ |
-| [max7219_32x8_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_32x8_spi) | $${\color{red}✗}$$ |
-| [max7219_8x7seg_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_8x7seg_spi) | $${\color{red}✗}$$ |
-| [mpu9250_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/mpu9250_spi) | $${\color{red}✗}$$ |
-| [spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) | $${\color{red}✗}$$ |
-| [spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash) | $${\color{red}✗}$$ |
-| [spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) | $${\color{red}✗}$$ |
-
-## System
-| Example | Passed |
-| :---: | :---:    |
-| [hello_double_tap](https://github.com/raspberrypi/pico-examples/tree/master/system/hello_double_tap) | $${\color{red}✗}$$ |
-| [narrow_io_write](https://github.com/raspberrypi/pico-examples/tree/master/system/narrow_io_write) | $${\color{red}✗}$$ |
-| [unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) | $${\color{red}✗}$$ |
-
-# Timer
-| Example | Passed |
-| :---: | :---:    |
-| [hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | $${\color{green}✓}$$ |
-| [periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | $${\color{red}✗}$$ |
-| [timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | $${\color{green}✓}$$ |
-
-# USB
-| Example | Passed |
-| :---: | :---:    |
-| [device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device) | $${\color{red}✗}$$ |
-| [dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual) | $${\color{red}✗}$$ |
-| [host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) | $${\color{red}✗}$$ |
-
-# Watchdog
-| Example | Passed |
-| :---: | :---:    |
-| [hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | $${\color{green}✓}$$ |
+- [Tested pico-examples](docs/tests.md)
+- [How the PIO simulation works, and its benchmark](docs/pio.md)
+- [I2C](docs/i2c_support.md) and [its unit tests](docs/i2c_unit_testing.md)
+- [Profiling of tests](docs/profiling.md)
+- [Missing features](docs/todo.md)
 
 # License
 
-MIT License
-
-Copyright (c) 2024 Mateusz Stadnik (matgla@live.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+MIT, see [LICENSE](LICENSE).
