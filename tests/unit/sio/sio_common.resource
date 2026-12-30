@@ -526,6 +526,11 @@ Peri Nonsec Per Core
     Write SIO As Core    0    ${PERI_NONSEC}    0x23
     SIO Register Should Be    1    ${PERI_NONSEC}    0
     SIO Register Should Be    0    ${PERI_NONSEC}    0x23
+    Write SIO As Core    0    ${PERI_NONSEC}    0xffffffff
+    SIO Register Should Be    0    ${PERI_NONSEC}    0x23
+    Reset SIO
+    SIO Register Should Be    0    ${PERI_NONSEC}    0
+    SIO Register Should Be    1    ${PERI_NONSEC}    0
 
 Doorbell Write Releases Spinlock Below
     Spinlock Should Be    0    0    0x1

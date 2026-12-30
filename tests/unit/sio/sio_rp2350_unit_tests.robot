@@ -197,22 +197,22 @@ B16 GPIO_OUT Does Not Drive Pin Of Other Function
     Out Does Not Drive Pin Of Other Function
 
 B19 GPIO_HI_IN Is Zero
-    [Tags]    B19    robot:skip-on-failure
+    [Tags]    B19
     Prepare SIO
     Hi In Is Zero
 
 B20 GPIO_HI_OE Reserved Bits Masked
-    [Tags]    B20    robot:skip-on-failure
+    [Tags]    B20
     Prepare SIO
     Hi Oe Reserved Bits Masked
 
 B20 GPIO_HI_OUT Write All Ones Reads Valid Bits
-    [Tags]    B20    robot:skip-on-failure
+    [Tags]    B20
     Prepare SIO
     Hi Out Write All Ones Reads Valid Bits
 
 B21 PERI_NONSEC Per Core
-    [Tags]    B21    robot:skip-on-failure
+    [Tags]    B21
     Prepare SIO
     Peri Nonsec Per Core
 

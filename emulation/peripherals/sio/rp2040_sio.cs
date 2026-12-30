@@ -51,6 +51,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return gpioQspi.GetGpioStateBitmap();
         }
 
+        protected override uint ReadGpioHiIn()
+        {
+            return gpioQspi.GetGpioStateBitmap();
+        }
+
         protected override uint ReadGpioHiOe()
         {
             return gpioQspi.GetOutputEnableBitmap();

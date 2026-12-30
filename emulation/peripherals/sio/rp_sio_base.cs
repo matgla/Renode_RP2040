@@ -137,8 +137,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case GpioRegister.OeLo:
                     return gpio.GetOutputEnableBitmap();
                 case GpioRegister.OutHi:
-                case GpioRegister.InHi:
                     return ReadGpioHiOut();
+                case GpioRegister.InHi:
+                    return ReadGpioHiIn();
                 case GpioRegister.OeHi:
                     return ReadGpioHiOe();
                 default:
@@ -191,6 +192,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // HI GPIO bank: RP2350 keeps values without pins, RP2040 drives the QSPI bank.
         protected abstract uint ReadGpioHiOut();
+        protected abstract uint ReadGpioHiIn();
         protected abstract uint ReadGpioHiOe();
         protected abstract void WriteGpioHiOut(GpioOperation operation, uint value);
         protected abstract void WriteGpioHiOe(GpioOperation operation, uint value);

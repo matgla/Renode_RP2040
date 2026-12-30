@@ -20,20 +20,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public RP2350SIO(Machine machine, RP2350GPIO gpio, ulong address) : base(machine, address, gpio, 4)
         {
             doorbells = new uint[NumberOfCores];
+            periNonsec = new uint[NumberOfCores];
             DoorbellIRQ = new[] { new GPIO(), new GPIO() };
             DefineCommonRegisters();
             DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 8, GpioRegister.OutLo, "OUT", 0xffffffff);
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 8, GpioRegister.OutHi, "OUT", 0xffffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 8, GpioRegister.OutHi, "OUT", 0xff00ffff);
             DefineGpioRegisterBlock((long)Registers.GPIO_OE, 8, GpioRegister.OeLo, "OE", 0xffffffff);
-            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 8, GpioRegister.OeHi, "OE", 0xffffffff);
+            DefineGpioRegisterBlock((long)Registers.GPIO_HI_OE, 8, GpioRegister.OeHi, "OE", 0xff00ffff);
             DefineDoorbellRegisters();
 
+            // PERI_NONSEC has no effect on the modelled peripherals: it only selects
+            // secure/non-secure access for interpolators and TMDS, which are not modelled.
+            // Kept per core, masked to the implemented bits INTERP0, INTERP1 and TMDS.
             Registers.PERI_NONSEC.Define(this)
-                .WithFlag(0, name: "INTERP0")
-                .WithFlag(1, name: "INTERP1")
-                .WithReservedBits(2, 3)
-                .WithFlag(5, name: "TMDS")
-                .WithReservedBits(6, 26);
+                .WithValueField(0, 32,
+                    writeCallback: (_, value) => periNonsec[CurrentCore()] = (uint)value & 0x23,
+                    valueProviderCallback: _ => periNonsec[CurrentCore()],
+                    name: "PERI_NONSEC");
             Reset();
         }
 
@@ -46,6 +49,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 for (var i = 0; i < NumberOfCores; ++i)
                 {
                     doorbells[i] = 0;
+                    periNonsec[i] = 0;
                 }
             }
             base.Reset();
@@ -70,6 +74,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected override uint ReadGpioHiOut()
         {
             return gpioHiOut;
+        }
+
+        protected override uint ReadGpioHiIn()
+        {
+            // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI), so it reads 0
+            // instead of the written GPIO_HI_OUT.
+            return 0;
         }
 
         protected override uint ReadGpioHiOe()
@@ -125,6 +136,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private readonly uint[] doorbells;
+        private readonly uint[] periNonsec;
         private readonly GPIO[] DoorbellIRQ;
         private uint gpioHiOut;
         private uint gpioHiOe;
