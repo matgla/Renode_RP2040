@@ -110,7 +110,7 @@ clocks: Miscellaneous.RP2040Clocks @ sysbus 0x40008000 {
 }
 
 clocks:
-    IRQ -> nvic0@17
+    IRQ -> nvic0@17 | nvic1@17
 
 gpio: GPIOPort.RP2040GPIO @ sysbus 0x40014000 {
     numberOfPins: 30;

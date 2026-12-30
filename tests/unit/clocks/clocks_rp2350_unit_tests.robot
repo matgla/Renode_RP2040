@@ -39,6 +39,9 @@ ${USB_SELECTED}      0x68
 ${ADC_CTRL}          0x6c
 ${ADC_DIV}           0x70
 ${ADC_SELECTED}      0x74
+${DFTCLK_XOSC}      0x78
+${DFTCLK_ROSC}      0x7c
+${DFTCLK_LPOSC}     0x80
 ${RESUS_CTRL}        0x84
 ${RESUS_STATUS}      0x88
 ${FC0_REF}           0x8c
@@ -212,7 +215,7 @@ Watchdog Stands Still Without Tick
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 C17 Nvic Follows Sys
-    [Tags]    robot:skip-on-failure    C17
+    [Tags]    C17
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
@@ -221,7 +224,7 @@ C17 Nvic Follows Sys
     Nvic Frequency Should Be    1    ${XOSC_HZ}
 
 C18 Divider Zero Depends On Width
-    [Tags]    robot:skip-on-failure    C18
+    [Tags]    C18
     Prepare Clocks
     Enable XOSC
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0x880
@@ -230,24 +233,42 @@ C18 Divider Zero Depends On Width
     Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    2
     Write Register    ${CLOCKS_BASE}    ${REF_DIV}    0
     Clock Frequency Should Be    ReferenceClockFrequency    46875
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${USB_DIV}    0
+    Clock Frequency Should Be    UsbClockFrequency    750000
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
+    Write Register    ${CLOCKS_BASE}    ${ADC_DIV}    0
+    Clock Frequency Should Be    AdcClockFrequency    750000
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0x61
+    Write Register    ${CLOCKS_BASE}    ${HSTX_CTRL}    0x800
+    Write Register    ${CLOCKS_BASE}    ${HSTX_DIV}    0
+    Clock Frequency Should Be    HstxClockFrequency    3000000
 
 C19 Reserved Bits Of Ctrl And Div Read Zero
-    [Tags]    robot:skip-on-failure    C19
+    [Tags]    C19
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${PERI_DIV}    0xffffffff
     Register Should Be    ${CLOCKS_BASE}    ${PERI_DIV}    0x30000
+    Write Register    ${CLOCKS_BASE}    ${USB_DIV}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${USB_DIV}    0xf0000
     # KILL and ENABLE are both set. The datasheet does not say what ENABLED (bit 28) shows
     # then. If the model shows 0, expect 0xce0 here.
     Write Register    ${CLOCKS_BASE}    ${PERI_CTRL}    0xffffffff
     Register Should Be    ${CLOCKS_BASE}    ${PERI_CTRL}    0x10000ce0
+    Write Register    ${CLOCKS_BASE}    ${SYS_CTRL}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0xe1
+    Write Register    ${CLOCKS_BASE}    ${USB_CTRL}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${USB_CTRL}    0x10130ce0
 
 C19 Ref Ctrl Has No Enabled Bit
     [Tags]    C19
     Prepare Clocks
     Register Should Be    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${REF_CTRL}    0x63
 
 C20 Sys Ctrl Resets To 0x41
-    [Tags]    robot:skip-on-failure    C20
+    [Tags]    C20
     Prepare Clocks
     Register Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41
 
@@ -386,8 +407,20 @@ C34 Xosc Freq Range Is Stored
     Register Bits Should Be    ${XOSC_BASE}    0x04    0x3    1
 
 C39 Clocks Irq Reaches Both Cores
-    [Tags]    robot:skip-on-failure    C39
+    [Tags]    C39
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
     Write Register    ${CLOCKS_BASE}    ${INTF}    1
     Nvic Pending Bit Should Be    1    ${CLOCKS_IRQ}    1
+
+Dftclk Registers Are Stored
+    Prepare Clocks
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_XOSC}    0
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_ROSC}    0
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_LPOSC}    0
+    Write Register    ${CLOCKS_BASE}    ${DFTCLK_XOSC}    0xffffffff
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_XOSC}    3
+    Write Register    ${CLOCKS_BASE}    ${DFTCLK_ROSC}    2
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_ROSC}    2
+    Write Register    ${CLOCKS_BASE}    ${DFTCLK_LPOSC}    1
+    Register Should Be    ${CLOCKS_BASE}    ${DFTCLK_LPOSC}    1

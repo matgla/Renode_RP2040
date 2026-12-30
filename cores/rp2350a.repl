@@ -107,11 +107,13 @@ clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
     xosc: xosc;
     pll: pll;
     pllusb: pll_usb;
+    nvic0: nvic0;
+    nvic1: nvic1;
     address: 0x40010000
 }
 
 clocks:
-    IRQ -> nvic0@30
+    IRQ -> nvic0@30 | nvic1@30
 
 timer0: Timers.RP2040Timer @ sysbus 0x400b0000 {
     address: 0x400b0000;

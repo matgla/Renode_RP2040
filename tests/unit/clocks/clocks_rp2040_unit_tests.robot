@@ -644,7 +644,7 @@ C38 Rosc Status Stable And Div Running Only When On
     Register Should Be    ${ROSC_BASE}    0x18    0
 
 C39 Resus Irq Reaches Both Cores
-    [Tags]    robot:skip-on-failure    C39
+    [Tags]    C39
     Prepare Clocks
     Write Register    ${CLOCKS_BASE}    ${INTE}    1
     Write Register    ${CLOCKS_BASE}    ${RESUS_CTRL}    0x10ff

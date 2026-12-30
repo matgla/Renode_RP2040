@@ -7,22 +7,35 @@
  */
 
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.IRQControllers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Clock generators of RP2350. The registers and frequencies are in
-    // RpClocksBase; this class only passes its clock table and the
-    // frequencies of the not modelled oscillators.
+    // RpClocksBase; this class only passes its clock table, the
+    // frequencies of the not modelled oscillators and the DFTCLK registers.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350Clocks : RpClocksBase
     {
-        public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
+        public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address, NVIC nvic0 = null, NVIC nvic1 = null) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
         {
-            DefineRegisters();
             pll.RegisterClient(NotifyClockChanges);
             pllusb.RegisterClient(NotifyClockChanges);
             xosc.RegisterClient(NotifyClockChanges);
+            DefineRegisters();
+            DefineDftclkRegisters();
+            Reset();
+        }
+
+        // DFTCLK_*_CTRL at 0x78-0x80: a 2-bit SRC, stored only.
+        private void DefineDftclkRegisters()
+        {
+            foreach (var (offset, name) in new[] { (0x78, "DFTCLK_XOSC_CTRL"), (0x7c, "DFTCLK_ROSC_CTRL"), (0x80, "DFTCLK_LPOSC_CTRL") })
+            {
+                RegistersCollection.DefineRegister(offset).WithValueField(0, 2, name: name).WithReservedBits(2, 30);
+            }
         }
 
         public ulong HstxClockFrequency => FrequencyOf("Hstx");
@@ -32,16 +45,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected override bool RoscEnabled => true;
         protected override ulong LposcFrequency => 32768;
 
-        // DIV is treated as 16.16 fixed point with integer part 0 meaning
-        // 2^16 for every clock, and CTRL resets to 0: as before, C18-C20
-        // are fixed in step 6
+        // Integer part 0 means 1 << divIntBits, so it depends on the width
+        // of the field: ref 256, peri and hstx 4, usb and adc 16, sys and
+        // gpout 65536. CLK_SYS_CTRL resets to 0x41 (ROSC through the aux
+        // mux), the A3 stepping value; A2 resets it to 0.
         private static ClockGenerator Gpout(int id)
         {
             return new ClockGenerator("Gpout" + id, offset: id * 0xc, sources: null,
                 auxSources: new[] { ClockSource.PllSys, ClockSource.None, ClockSource.None, ClockSource.PllUsb, ClockSource.PllUsb,
                     ClockSource.Rosc, ClockSource.Xosc, ClockSource.Lposc, ClockSource.Sys, ClockSource.Usb, ClockSource.Adc, ClockSource.Ref,
                     ClockSource.Peri, ClockSource.Hstx },
-                ctrlMask: 0x1fffffff, auxBits: 4, divIntLsb: 16, divIntBits: 16, divFracBits: 16);
+                ctrlMask: 0x131de0, auxBits: 4, divIntLsb: 16, divIntBits: 16, divFracBits: 16, divZeroValue: 1ul << 16);
         }
 
         private static readonly ClockGenerator[] Clocks =
@@ -52,22 +66,22 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Gpout(3),
             new ClockGenerator("Ref", offset: 0x30, sources: new[] { ClockSource.Rosc, ClockSource.Aux, ClockSource.Xosc, ClockSource.Lposc },
                 auxSources: new[] { ClockSource.PllUsb, ClockSource.None, ClockSource.None, ClockSource.PllUsb },
-                ctrlMask: 0x1fffffff, auxBits: 2, srcBits: 2, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0x63, auxBits: 2, srcBits: 2, divIntLsb: 16, divIntBits: 8, divZeroValue: 1ul << 8),
             new ClockGenerator("Sys", offset: 0x3c, sources: new[] { ClockSource.Ref, ClockSource.Aux },
                 auxSources: new[] { ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc },
-                ctrlMask: 0x1fffffff, auxBits: 3, srcBits: 1, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0xe1, auxBits: 3, srcBits: 1, ctrlReset: 0x41, divIntLsb: 16, divIntBits: 16, divFracBits: 16, divZeroValue: 1ul << 16),
             new ClockGenerator("Peri", offset: 0x48, sources: null,
                 auxSources: new[] { ClockSource.Sys, ClockSource.PllSys, ClockSource.PllUsb, ClockSource.Rosc, ClockSource.Xosc },
-                ctrlMask: 0x1fffffff, auxBits: 3, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0xce0, auxBits: 3, divIntLsb: 16, divIntBits: 2, divZeroValue: 1ul << 2),
             new ClockGenerator("Hstx", offset: 0x54, sources: null,
                 auxSources: new[] { ClockSource.Sys, ClockSource.PllSys, ClockSource.PllUsb },
-                ctrlMask: 0x1fffffff, auxBits: 3, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 16, divIntBits: 2, divZeroValue: 1ul << 2),
             new ClockGenerator("Usb", offset: 0x60, sources: null,
                 auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
-                ctrlMask: 0x1fffffff, auxBits: 3, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 16, divIntBits: 4, divZeroValue: 1ul << 4),
             new ClockGenerator("Adc", offset: 0x6c, sources: null,
                 auxSources: new[] { ClockSource.PllUsb, ClockSource.PllSys, ClockSource.Rosc, ClockSource.Xosc },
-                ctrlMask: 0x1fffffff, auxBits: 3, divIntLsb: 16, divIntBits: 16, divFracBits: 16),
+                ctrlMask: 0x130ce0, auxBits: 3, divIntLsb: 16, divIntBits: 4, divZeroValue: 1ul << 4),
         };
 
         private static readonly ClockSource[] Fc0Sources =

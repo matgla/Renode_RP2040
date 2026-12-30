@@ -286,7 +286,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void UpdateNvicFrequency(bool force)
         {
-            // RP2350 does not pass its NVICs yet (step 6), its SysTick keeps the configured frequency
             if (nvic[0] == null && nvic[1] == null)
             {
                 return;
