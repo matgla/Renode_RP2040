@@ -284,8 +284,9 @@ namespace Antmicro.Renode.Peripherals.Analog
         if (time < dividerIntegral + (decimal)dividerFrac / 256)
         {
           state = State.Delay;
+          return;
         }
-        return;
+        // DIV is not longer than the time already spent: start the next conversion at once
       }
       time = 1;
       state = State.Sampling;

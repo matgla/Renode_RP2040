@@ -10,6 +10,7 @@ ${CLOCKS_BASE}       0x40010000
 ${XOSC_BASE}         0x40048000
 ${PLL_BASE}          0x40050000
 ${PLLUSB_BASE}       0x40058000
+${WATCHDOG_BASE}     0x400d8000
 ${GPIO_BASE}         0x40028000
 ${CLOCKS_IRQ}        30
 ${XOSC_HZ}           12000000
@@ -190,6 +191,16 @@ Xor Set Clear Aliases Of Sys Ctrl
     Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x01
     Execute Command    sysbus WriteDoubleWord 0x4001103c 0x01
     Register Bits Should Be    ${CLOCKS_BASE}    ${SYS_CTRL}    0x41    0x00
+
+Watchdog Stands Still Without Tick
+    Prepare Clocks
+    FOR    ${reset}    IN    ${False}    ${True}
+        IF    ${reset}    Execute Command    sysbus.watchdog Reset
+        Write Register    ${WATCHDOG_BASE}    0x04    0x100000
+        Write Register    ${WATCHDOG_BASE}    0x00    0x40000000
+        Execute Command    emulation RunFor "0.001"
+        Register Bits Should Be    ${WATCHDOG_BASE}    0x00    0xffffff    0x100000
+    END
 
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 

@@ -56,13 +56,15 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.Limit = 0;
             timer.Value = 0;
             enabled = false;
+            // TICKS of RP2350 generates nothing after reset, it reports the frequency when enabled
+            tickStopped = ticks != null;
         }
 
         private void UpdateTickFrequency(ulong frequency)
         {
             // RP2350: one tick per count, RP2040-E1 is fixed
-            tickFrequency = frequency;
-            if (frequency != 0)
+            tickStopped = frequency == 0;
+            if (!tickStopped)
             {
                 timer.Frequency = frequency;
             }
@@ -71,7 +73,7 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void UpdateTimerEnabled()
         {
-            timer.Enabled = enabled && (ticks == null || tickFrequency != 0);
+            timer.Enabled = enabled && !tickStopped;
         }
 
         private void UpdateTimerFrequency(long frequency)
@@ -88,7 +90,13 @@ namespace Antmicro.Renode.Peripherals.Timers
             this.Log(LogLevel.Debug, "Changed frequency to: {0}", newFrequency);
 
             this.Log(LogLevel.Debug, "Enabled: {0}, timer limit: {1}, timer value: {2}", timer.Enabled, timer.Limit, timer.Value);
-            timer.Frequency = (ulong)newFrequency;
+            // clk_ref stopped: pause the timer, LimitTimer does not accept frequency 0
+            tickStopped = newFrequency == 0;
+            if (!tickStopped)
+            {
+                timer.Frequency = (ulong)newFrequency;
+            }
+            UpdateTimerEnabled();
         }
         private void DefineRegisters()
         {
@@ -216,7 +224,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         private LimitTimer timer;
         private IRPClocks clocks;
         private readonly RP2350Ticks ticks;
-        private ulong tickFrequency;
+        private bool tickStopped;
         private bool enabled;
         private bool rebootPending;
 

@@ -12,6 +12,7 @@ ${PLL_BASE}          0x40028000
 ${PLLUSB_BASE}       0x4002c000
 ${ROSC_BASE}         0x40060000
 ${ADC_BASE}          0x4004c000
+${WATCHDOG_BASE}     0x40058000
 ${GPIO_BASE}         0x40014000
 ${CLOCKS_IRQ}        17
 ${XOSC_HZ}           12000000
@@ -62,6 +63,41 @@ ${INTS}              0xc4
 *** Keywords ***
 Prepare Clocks
     Execute Command    include @${CURDIR}/clocks_rp2040_unit_tests.resc
+
+Start Adc With Divider
+    # Free running from clk_adc = 48 MHz, results go to the FIFO
+    [Arguments]    ${div}
+    Set Pll 48MHz    ${PLLUSB_BASE}
+    Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    Write Register    ${ADC_BASE}    0x10    ${div}
+    Write Register    ${ADC_BASE}    0x08    0x01
+    Write Register    ${ADC_BASE}    0x00    0x09
+
+Adc Fifo Level
+    ${fcs}=    Read Register    ${ADC_BASE}    0x08
+    ${level}=    Evaluate    (int("${fcs}", 0) >> 16) & 0xf
+    RETURN    ${level}
+
+Drain Adc Fifo
+    FOR    ${i}    IN RANGE    8
+        Read Register    ${ADC_BASE}    0x0c
+    END
+
+Adc With Divider Should Survive Frequency Change
+    [Arguments]    ${div}
+    Prepare Clocks
+    Start Adc With Divider    ${div}
+    Execute Command    emulation RunFor "0.001"
+    Write Register    ${CLOCKS_BASE}    ${ADC_DIV}    0x200
+    Drain Adc Fifo
+    Execute Command    emulation RunFor "0.001"
+    ${level}=    Adc Fifo Level
+    Should Be True    ${level} > 0
+
+Watchdog Time
+    ${ctrl}=    Read Register    ${WATCHDOG_BASE}    0x00
+    ${time}=    Evaluate    int("${ctrl}", 0) & 0xffffff
+    RETURN    ${time}
 
 *** Test Cases ***
 # --- Behaviour that is already right ---
@@ -625,3 +661,48 @@ C40 Adc Pauses At Zero Frequency And Resumes
     ${after}=    Execute Command    sysbus ReadDoubleWord 0x4004c008
     ${after_level}=    Evaluate    (int("${after.strip()}", 0) >> 16) & 0xf
     Should Be True    ${after_level} > 0
+
+C41 Watchdog Pauses When Ref Is Stopped And Resumes
+    [Tags]    C41
+    Prepare Clocks
+    # TICK: ENABLE, CYCLES = 12
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Write Register    ${WATCHDOG_BASE}    0x04    0x100000
+    Write Register    ${WATCHDOG_BASE}    0x00    0x40000000
+    Execute Command    emulation RunFor "0.001"
+    ${running}=    Watchdog Time
+    Should Be True    0 < ${running} < 0x100000
+    # clk_ref from PLL USB, which is off. The TICK write makes the watchdog read clk_ref.
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    1
+    Clock Frequency Should Be    ReferenceClockFrequency    0
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    ${stopped}=    Watchdog Time
+    Execute Command    emulation RunFor "0.001"
+    ${still_stopped}=    Watchdog Time
+    Should Be Equal As Integers    ${still_stopped}    ${stopped}
+    Write Register    ${CLOCKS_BASE}    ${REF_CTRL}    0
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
+    Execute Command    emulation RunFor "0.001"
+    ${resumed}=    Watchdog Time
+    Should Be True    0 < ${resumed} < ${stopped}
+
+C42 Adc With Divider 10 Survives Frequency Change
+    [Tags]    C42
+    Adc With Divider Should Survive Frequency Change    0xa00
+
+C42 Adc With Divider 95 Survives Frequency Change
+    [Tags]    C42
+    Adc With Divider Should Survive Frequency Change    0x5f00
+
+C42 Adc With Divider 256 Survives Frequency Change
+    [Tags]    C42
+    Adc With Divider Should Survive Frequency Change    0x10000
+
+C42 Adc Is Not Faster Than 96 Cycles
+    [Tags]    C42
+    Prepare Clocks
+    Start Adc With Divider    0x5f00
+    # 480 cycles of 48 MHz are 5 conversions, the first one may start late
+    Execute Command    emulation RunFor "0.00001"
+    ${level}=    Adc Fifo Level
+    Should Be True    4 <= ${level} <= 5
