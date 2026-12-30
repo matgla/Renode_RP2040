@@ -308,7 +308,7 @@ PIO is implemented as an **external C++ simulator** (`piosim`) due to performanc
 - **Synchronization**: Renode executes multiple steps at once per CPU, so manual synchronization is necessary for PIO interworking
 - **Download**: Use `piosim/fetch_piosim.py` to download pre-built libraries
 - **Build from source**: Requires MinGW-GCC on Windows (MSYS environment), standard GCC on Linux/macOS
-- **Managed PIO (optional)**: `RP2040ManagedPio` is a C# model without the library, used by `cores/rp2040_managed_pio.repl` and `boards/raspberry_pico_managed_pio.repl`. `RP2040PioPins` connects it to the GPIO and clocks. Tests are in `tests/testcases/pio/managed_pio`
+- **Managed PIO (optional)**: `RP2040ManagedPio` is a C# model without the library, used by `cores/rp2040_managed_pio.repl` and `boards/raspberry_pico_managed_pio.repl`. `RP2040PioPins` connects it to the GPIO and clocks. Tests are in `tests/testcases/pio/managed_pio` and `tests/unit/pio`
 
 ### Peripheral Implementation Pattern
 
