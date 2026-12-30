@@ -14,6 +14,10 @@ namespace Antmicro.Renode.Peripherals.DMA
   // The device decides in which cycle a word is moved, so it works like single transfers paced by DREQ
   public interface IDmaWithStreams
   {
+    // Before an access to the registers and before a start of any channel. The device has to move the words of the past cycles now,
+    // otherwise the software sees an old state or a word is moved before the channel was started
+    event Action Accessing;
+
     // Bit n: a running channel waits for DREQ n. Other requests have no effect
     ulong AwaitedRequests { get; }
 

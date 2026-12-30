@@ -14,6 +14,7 @@ using System.Collections.Generic;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -57,10 +58,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var source = sources[id];
             if(Driven == null && !operationDoneConnected)
             {
-                var otherBlockReads = false;
+                var readByOthers = 0ul;
                 foreach(var block in blocks)
                 {
-                    otherBlockReads |= block != source.Block && block.ReadsPins;
+                    readByOthers |= block != source.Block ? block.ReadPins : 0;
                 }
                 for(var pin = 0; pin < gpio.NumberOfPins; pin++)
                 {
@@ -68,7 +69,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     {
                         unconnected |= 1ul << pin;
                     }
-                    else if(!otherBlockReads && !gpio.IsPinWatched(pin))
+                    else if((readByOthers >> pin & 1) == 0 && !gpio.IsPinWatched(pin))
                     {
                         unwatched |= 1ul << pin;
                     }
@@ -113,6 +114,140 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             Driven?.Invoke(id, cycle, levels, enables);
+        }
+
+        // Blocks that read pins of each other can be simulated in turns or, less accurately, one after another
+        public bool ConnectBlocks { get; set; } = true;
+
+        public void Run(IPioBlock block, TimeInterval now)
+        {
+            block.Schedule(now);
+            if(!ConnectBlocks || !IsDependent(block))
+            {
+                // Blocks that read the pins of this one follow it, see NotifyBlocks
+                block.Run(ulong.MaxValue);
+                return;
+            }
+
+            var remaining = new List<IPioBlock> { block };
+            for(var i = 0; i < remaining.Count; i++)
+            {
+                foreach(var other in blocks)
+                {
+                    if(!remaining.Contains(other) && DependsOn(remaining[i], other))
+                    {
+                        other.Schedule(now);
+                        remaining.Add(other);
+                    }
+                }
+            }
+            while(remaining.Count > 0)
+            {
+                var next = remaining.Find(b => !remaining.Exists(other => DependsOn(b, other)));
+                if(next == null)
+                {
+                    RunInTurns(remaining);
+                    return;
+                }
+                remaining.Remove(next);
+                var limit = ulong.MaxValue;
+                foreach(var other in blocks)
+                {
+                    // The caller is a device that reacts to the other block, which is not further than that
+                    if(other.Executing && DependsOn(next, other))
+                    {
+                        limit = Math.Min(limit, other.SimulatedCycle + 1);
+                    }
+                }
+                next.Run(limit);
+            }
+        }
+
+        private bool IsDependent(IPioBlock block)
+        {
+            foreach(var other in blocks)
+            {
+                if(DependsOn(block, other))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private bool DependsOn(IPioBlock reader, IPioBlock writer)
+        {
+            if(reader == writer || reader.ReadPins == 0)
+            {
+                return false;
+            }
+            foreach(var source in sources)
+            {
+                if(source?.Block == writer)
+                {
+                    for(var pins = reader.ReadPins; pins != 0; pins &= pins - 1)
+                    {
+                        var pin = System.Numerics.BitOperations.TrailingZeroCount(pins);
+                        if(pin < gpio.NumberOfPins && gpio.functionSelect[pin] == source.Select)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        // A change made in a cycle is visible for other blocks at the earliest in the next one, so a block can be simulated up to
+        // the first cycle in which any other may do something
+        private void RunInTurns(List<IPioBlock> connected)
+        {
+            var started = 0;
+            try
+            {
+                for(; started < connected.Count; started++)
+                {
+                    if(!connected[started].BeginTurns())
+                    {
+                        return;
+                    }
+                }
+                while(true)
+                {
+                    IPioBlock first = null;
+                    ulong firstEvent = 0, limit = 0;
+                    foreach(var block in connected)
+                    {
+                        var next = block.NextEvent;
+                        if(block.SimulatedCycle < block.ScheduledCycle && (first == null || next < firstEvent))
+                        {
+                            first = block;
+                            firstEvent = next;
+                        }
+                    }
+                    if(first == null)
+                    {
+                        return;
+                    }
+                    limit = ulong.MaxValue;
+                    foreach(var block in connected)
+                    {
+                        if(block != first)
+                        {
+                            var next = block.NextEvent;
+                            limit = next == ulong.MaxValue ? limit : Math.Min(limit, next + 1);
+                        }
+                    }
+                    first.RunTurn(limit);
+                }
+            }
+            finally
+            {
+                while(--started >= 0)
+                {
+                    connected[started].EndTurns();
+                }
+            }
         }
 
         public bool Start()

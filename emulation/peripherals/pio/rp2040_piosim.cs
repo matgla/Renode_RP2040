@@ -140,7 +140,7 @@ namespace Antmicro.Renode.Peripherals.CPU
             lock (this)
             {
                 PioWriteMemory(pioId, (uint)offset, plain ? value : operation(PioReadMemory(pioId, (uint)offset), value));
-                CheckInstruction(offset, value);
+                FindReadPins(offset, value);
             }
             UpdateInterrupts();
         }
@@ -178,8 +178,12 @@ namespace Antmicro.Renode.Peripherals.CPU
             lock (this)
             {
                 used = false;
-                Array.Clear(pinReaders);
-                ReadsPins = false;
+                Array.Clear(program);
+                Array.Clear(forcedInstructions);
+                Array.Clear(inputBases);
+                Array.Clear(jumpPins);
+                enabledMachines = 0;
+                ReadPins = 0;
                 PioReset(pioId);
                 LoadPins();
                 pins.Drive(pioId, PioCycle(pioId), 0, 0, 0, 0);
@@ -232,8 +236,7 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         private void Synchronize(TimeInterval now)
         {
-            Schedule(now);
-            RunTo(ulong.MaxValue);
+            pins.Run(this, now);
         }
 
         private TimeInterval Now()
@@ -247,7 +250,7 @@ namespace Antmicro.Renode.Peripherals.CPU
         }
 
         // Counts the cycles of the system clock that passed until the given time. The time of a core that is behind is ignored
-        private void Schedule(TimeInterval now)
+        public void Schedule(TimeInterval now)
         {
             lock (scheduleLock)
             {
@@ -263,9 +266,30 @@ namespace Antmicro.Renode.Peripherals.CPU
             }
         }
 
-        // Executes the scheduled cycles, at most to the given one. Never waits: a thread that is executing this PIO may need locks
-        // of the caller (pins, DMA), and it is moving to the current time anyway
-        private void RunTo(ulong limit)
+        public ulong ScheduledCycle
+        {
+            get
+            {
+                lock (scheduleLock)
+                {
+                    if (HasAnyHaltingCondition)
+                    {
+                        scheduledCycle = SimulatedCycle;
+                    }
+                    return scheduledCycle;
+                }
+            }
+        }
+
+        public ulong SimulatedCycle => PioCycle(pioId);
+
+        public bool Executing => executing;
+
+        public void Run(ulong limit) => RunTo(Math.Min(limit, ScheduledCycle));
+
+        // Never waits: a thread that is executing this PIO may need locks of the caller (pins, DMA), and it is moving to the
+        // current time anyway
+        private void RunTo(ulong target)
         {
             if (!Monitor.TryEnter(executionLock))
             {
@@ -273,36 +297,82 @@ namespace Antmicro.Renode.Peripherals.CPU
             }
             try
             {
-                if (executing)
+                ulong cycle = SimulatedCycle;
+                if (!executing && target > cycle)
                 {
-                    return;
-                }
-                executing = true;
-                try
-                {
-                    ulong cycle = PioCycle(pioId);
-                    ulong target;
-                    lock (scheduleLock)
-                    {
-                        if (HasAnyHaltingCondition)
-                        {
-                            scheduledCycle = cycle;
-                        }
-                        target = Math.Min(limit, scheduledCycle);
-                    }
-                    if (target > cycle)
-                    {
-                        Execute((uint)Math.Min(target - cycle, uint.MaxValue));
-                    }
-                }
-                finally
-                {
-                    executing = false;
+                    ExecuteGuarded((uint)Math.Min(target - cycle, uint.MaxValue), false);
                 }
             }
             finally
             {
                 Monitor.Exit(executionLock);
+            }
+        }
+
+        private void ExecuteGuarded(uint steps, bool singleTurn)
+        {
+            executing = true;
+            try
+            {
+                Execute(steps, singleTurn);
+            }
+            finally
+            {
+                executing = false;
+            }
+        }
+
+        public bool BeginTurns()
+        {
+            if (!Monitor.TryEnter(executionLock))
+            {
+                return false;
+            }
+            if (executing || inTurns)
+            {
+                Monitor.Exit(executionLock);
+                return false;
+            }
+            inTurns = true;
+            PioStopOnPins(pioId, 1);
+            return true;
+        }
+
+        public void EndTurns()
+        {
+            PioStopOnPins(pioId, 0);
+            inTurns = false;
+            Monitor.Exit(executionLock);
+        }
+
+        public void RunTurn(ulong limit)
+        {
+            ulong cycle = SimulatedCycle;
+            ulong target = Math.Min(limit, ScheduledCycle);
+            if (target > cycle)
+            {
+                ExecuteGuarded((uint)Math.Min(target - cycle, uint.MaxValue), true);
+            }
+        }
+
+        public ulong NextEvent
+        {
+            get
+            {
+                // A word from the DMA may wake up a state machine
+                uint requested = Signals() >> 8;
+                for (int line = 0; line < 8; ++line)
+                {
+                    var request = requests[line];
+                    if ((requested >> line & 1) != 0 && request.Dma != null && (request.Dma.AwaitedRequests >> request.Number & 1) != 0)
+                    {
+                        return SimulatedCycle;
+                    }
+                }
+                lock (this)
+                {
+                    return PioNextEvent(pioId);
+                }
             }
         }
 
@@ -328,31 +398,81 @@ namespace Antmicro.Renode.Peripherals.CPU
             lock (this)
             {
                 PioWriteMemory(pioId, (uint)offset, value);
-                CheckInstruction(offset, value);
+                FindReadPins(offset, value);
             }
             UpdateInterrupts();
         }
 
-        public bool ReadsPins { get; private set; }
+        public ulong ReadPins { get; private set; }
 
-        private void CheckInstruction(long offset, uint value)
+        // Follows writes that decide which pins are read
+        private void FindReadPins(long offset, uint value)
         {
-            if (offset < InstructionMemory || offset >= InstructionMemory + 4 * pinReaders.Length)
+            if (offset == 0)
+            {
+                enabledMachines |= PioReadMemory(pioId, 0) & 0xf;
+            }
+            else if (offset >= InstructionMemory && offset < InstructionMemory + 4 * program.Length)
+            {
+                program[(offset - InstructionMemory) / 4] = (ushort)value;
+            }
+            else if (offset >= MachineRegisters && offset < MachineRegisters + 4 * MachineStride)
+            {
+                long machine = (offset - MachineRegisters) / MachineStride;
+                switch ((offset - MachineRegisters) % MachineStride)
+                {
+                    case 0x04: // EXECCTRL
+                        jumpPins[machine] = (int)(PioReadMemory(pioId, (uint)offset) >> 24 & 0x1f);
+                        break;
+                    case 0x10: // INSTR
+                        forcedInstructions[machine] = (ushort)value;
+                        break;
+                    case 0x14: // PINCTRL
+                        inputBases[machine] = (int)(PioReadMemory(pioId, (uint)offset) >> 15 & 0x1f);
+                        break;
+                    default:
+                        return;
+                }
+            }
+            else
             {
                 return;
             }
-            uint source = value & 7;
-            bool reads = (value >> 13 & 7) switch
+
+            uint pinsRead = 0;
+            for (int machine = 0; machine < 4; ++machine)
             {
-                0 => (value >> 5 & 7) == 6,             // JMP PIN
-                1 => (value >> 5 & 3) != 2,             // WAIT GPIO, WAIT PIN
-                2 => (value >> 5 & 7) == 0,             // IN PINS
-                3 => (value >> 5 & 7) == 7,             // OUT EXEC may be anything
-                5 => source == 0 || (value >> 5 & 7) == 4, // MOV from PINS, MOV EXEC
-                _ => false,
-            };
-            pinReaders[(offset - InstructionMemory) / 4] = reads;
-            ReadsPins = Array.IndexOf(pinReaders, true) >= 0;
+                pinsRead |= PinsReadBy(forcedInstructions[machine], machine);
+                if ((enabledMachines >> machine & 1) != 0)
+                {
+                    foreach (ushort instruction in program)
+                    {
+                        pinsRead |= PinsReadBy(instruction, machine);
+                    }
+                }
+            }
+            ReadPins = pinsRead;
+        }
+
+        private uint PinsReadBy(ushort instruction, int machine)
+        {
+            int argument = instruction >> 5 & 7;
+            int index = instruction & 0x1f;
+            switch (instruction >> 13)
+            {
+                case 0: // JMP PIN
+                    return argument == 6 ? 1u << jumpPins[machine] : 0;
+                case 1: // WAIT GPIO, WAIT PIN
+                    return (argument & 3) == 0 ? 1u << index : (argument & 3) == 1 ? 1u << (inputBases[machine] + index & 0x1f) : 0;
+                case 2: // IN PINS
+                    return argument == 0 ? BitOperations.RotateLeft(index == 0 ? uint.MaxValue : (1u << index) - 1, inputBases[machine]) : 0;
+                case 3: // OUT EXEC may be anything
+                    return argument == 7 ? uint.MaxValue : 0;
+                case 5: // MOV from PINS, MOV EXEC
+                    return (instruction & 7) == 0 || argument == 4 ? uint.MaxValue : 0;
+                default:
+                    return 0;
+            }
         }
 
         // Byte and halfword writes are replicated on all lanes of the 32-bit bus (datasheet 2.1.4)
@@ -366,11 +486,15 @@ namespace Antmicro.Renode.Peripherals.CPU
         {
             if (used)
             {
-                if (ReadsPins)
+                if ((ReadPins & mask) != 0)
                 {
                     if (cycle.HasValue)
                     {
-                        RunTo(cycle.Value);
+                        // The other block is already in this cycle, also when the time of this one is not scheduled yet
+                        if (!HasAnyHaltingCondition)
+                        {
+                            RunTo(cycle.Value + 1);
+                        }
                     }
                     else
                     {
@@ -392,9 +516,7 @@ namespace Antmicro.Renode.Peripherals.CPU
             {
                 if (!executing)
                 {
-                    executing = true;
-                    Execute(steps);
-                    executing = false;
+                    ExecuteGuarded(steps, false);
                 }
             }
             finally
@@ -426,7 +548,7 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         // The library stops when a FIFO level or an interrupt flag changes. The DMA runs then without the lock of this PIO,
         // because its transfers come back through the system bus
-        private void Execute(uint steps)
+        private void Execute(uint steps, bool singleTurn)
         {
             if (used)
             {
@@ -448,6 +570,10 @@ namespace Antmicro.Renode.Peripherals.CPU
                 }
                 FinishStreams(streamed);
                 UpdateInterrupts();
+                if (singleTurn)
+                {
+                    return;
+                }
             }
         }
 
@@ -522,6 +648,19 @@ namespace Antmicro.Renode.Peripherals.CPU
             {
                 var endpoints = Connections[line].Endpoints;
                 requests[line] = endpoints.Count == 1 && endpoints[0].Receiver is IDmaWithStreams dma ? (dma, endpoints[0].Number) : (null, 0);
+                if (requests[line].Dma != null)
+                {
+                    requests[line].Dma.Accessing -= OnDmaAccess;
+                    requests[line].Dma.Accessing += OnDmaAccess;
+                }
+            }
+        }
+
+        private void OnDmaAccess()
+        {
+            if (used && !executing)
+            {
+                Synchronize();
             }
         }
 
@@ -669,7 +808,8 @@ namespace Antmicro.Renode.Peripherals.CPU
         private volatile bool used; // Written since the reset?
         private TimeSourceBase timeSource;
         private readonly object executionLock = new object();
-        private bool executing;
+        private volatile bool executing;
+        private bool inTurns;
         private readonly object scheduleLock = new object();
         private TimeInterval scheduledTime;
         private ulong scheduledCycle;
@@ -687,7 +827,13 @@ namespace Antmicro.Renode.Peripherals.CPU
         private readonly (IDmaWithStreams Dma, int Number)[] requests = new (IDmaWithStreams, int)[8];
         private readonly ulong address;
         private const long InstructionMemory = 0x48;
-        private readonly bool[] pinReaders = new bool[32];
+        private const long MachineRegisters = 0xc8;
+        private const long MachineStride = 0x18;
+        private readonly ushort[] program = new ushort[32];
+        private readonly ushort[] forcedInstructions = new ushort[4];
+        private readonly int[] inputBases = new int[4];
+        private readonly int[] jumpPins = new int[4];
+        private uint enabledMachines;
 
         public override ulong ExecutedInstructions => Cycle;
 
@@ -730,6 +876,12 @@ namespace Antmicro.Renode.Peripherals.CPU
 
         [Import]
         private FuncUInt64Int32 PioCycle;
+
+        [Import]
+        private FuncUInt64Int32 PioNextEvent;
+
+        [Import]
+        private ActionInt32UInt32 PioStopOnPins;
 
         [Import]
         private ActionInt32UInt32 PioReportAllWrites;

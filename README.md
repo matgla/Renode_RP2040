@@ -68,6 +68,14 @@ The last word of a transfer always goes through the DMA model, so interrupts and
 PIO blocks don't have threads of their own. A block is executed up to the current time before every access to its registers (with the exact time of the core),
 before a change of a pin that its program reads and at the end of every quantum. A core sees the right state of the PIO also in the middle of a quantum, but changes
 that nobody asked about (pins, interrupts, DMA requests) are delivered at the end of the quantum at the latest.
+The PIO is also executed before every access to the registers of the DMA and before a start of its channels, so words are neither moved before the start of a channel
+nor missing when a core checks the progress.
+
+A block that reads pins of another block gets their changes in the right cycle, whatever the quantum is. Two blocks that read pins of each other are simulated in turns,
+each of them up to the cycle in which the other may change something, so such programs are slower the more often they do anything.
+
+Known limitations: a core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block, and a device that measures
+the virtual time instead of using `IPioPins.Driven` sees many changes at the same time.
 
 > [!IMPORTANT]
 > For Windows piosim.dll must be compiled inside msys environment:

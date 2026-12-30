@@ -113,8 +113,11 @@ namespace Antmicro.Renode.Peripherals.DMA
       channels[channelNumber].TriggerTransfer();
     }
 
+    public event Action Accessing;
+
     public override uint ReadDoubleWord(long offset)
     {
+      Accessing?.Invoke();
       if (offset < 0x400)
       {
         long id = offset / Channel.Size;
@@ -126,6 +129,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 
     public override void WriteDoubleWord(long offset, uint value)
     {
+      Accessing?.Invoke();
       if (offset < 0x400)
       {
         long id = offset / Channel.Size;
@@ -440,6 +444,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 
       public void TriggerTransfer()
       {
+        parent.Accessing?.Invoke();
         if (!Enabled)
         {
           this.Log(LogLevel.Debug, "Transfer rejected, channel: {0} not enabled!", channelNumber);

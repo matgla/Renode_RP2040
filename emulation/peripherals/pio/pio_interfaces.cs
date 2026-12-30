@@ -12,6 +12,8 @@
 //
 using System;
 
+using Antmicro.Renode.Time;
+
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // What the pin side needs from a PIO model
@@ -24,8 +26,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Runs a fixed number of clocks past the current time
         void RunAhead(uint steps);
 
-        // Is there an instruction in the program that depends on the pins? Then the block has to see every edge
-        bool ReadsPins { get; }
+        // Pins that the program of this block may read. The block has to see every edge of them
+        ulong ReadPins { get; }
+
+        // Cycles of the system clock that are already simulated
+        ulong SimulatedCycle { get; }
+
+        // Is it being simulated right now, maybe by the caller?
+        bool Executing { get; }
+
+        // Sets the cycle to be reached by Run
+        void Schedule(TimeInterval now);
+
+        // Simulates the scheduled cycles, but not past the limit
+        void Run(ulong limit);
+
+        // Simulation of connected blocks in turns. Between BeginTurns, which fails when the block is executed by somebody else, and
+        // EndTurns every turn ends before the limit when pins or FIFO levels change
+        bool BeginTurns();
+        void EndTurns();
+        ulong ScheduledCycle { get; }
+        void RunTurn(ulong limit);
+
+        // First cycle in which the block may change anything when nothing changes outside of it
+        ulong NextEvent { get; }
 
         // System clock in Hz
         long Frequency { get; set; }
@@ -52,6 +76,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // Called when the emulation starts. Returns true if Drive has to be called also for writes that do not change any level
         bool Start();
+
+        // Simulates the block up to the given time, together with the blocks whose pins it reads
+        void Run(IPioBlock block, TimeInterval now);
 
         // Current input levels
         ulong Inputs { get; }
