@@ -47,6 +47,10 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.CPU.PioSimPathExtension"
 emulation CreateSegmentDisplayTester "piosim_path"
 piosim_path path $ORIGIN/../piosim
 
+include $ORIGIN/../emulation/peripherals/pio/rp2040_native_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040NativePIO"
+include $ORIGIN/../emulation/peripherals/pio/rp2040_native_pio_pins.cs
+
 
 include $ORIGIN/../emulation/peripherals/spi/rp2040_spi.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.PL022"
