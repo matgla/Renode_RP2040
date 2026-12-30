@@ -9,9 +9,7 @@ sysbus LoadELF $ORIGIN/../../../../bootroms/rp2040/b2.elf
 include $ORIGIN/../../../testers/load_testers.resc
 
 log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+include $ORIGIN/../../../../cores/load_firmware.py
+loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

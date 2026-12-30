@@ -21,9 +21,7 @@ sysbus.i2c0.mcp9808 SetLowerTemperature 10.0
 sysbus.i2c0.mcp9808 SetCriticalTemperature 30.0
 
 log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+include $ORIGIN/../../../../cores/load_firmware.py
+loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

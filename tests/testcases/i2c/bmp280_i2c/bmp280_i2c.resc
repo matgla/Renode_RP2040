@@ -14,9 +14,7 @@ sysbus.i2c0.bmp280 SetTemperatureCelsius 25.0
 sysbus.i2c0.bmp280 SetPressureHpa 1013.25
 
 log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+include $ORIGIN/../../../../cores/load_firmware.py
+loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

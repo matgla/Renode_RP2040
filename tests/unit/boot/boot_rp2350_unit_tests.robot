@@ -130,6 +130,14 @@ Watchdog Reboot With Unnamed Peripheral
     Register Should Be    ${WATCHDOG_BASE}    0x08    2
     Register Should Be    ${WATCHDOG_BASE}    0x0c    0x11111111
 
+LoadFirmware Matches Bin
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+    Flash Should Match Bin
+    ${offset}=        Evaluate    hex(len(open($HELLO_SERIAL + ".bin", "rb").read()) + 4096)
+    Register Should Be    0x10000000    ${offset}    0xffffffff
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT3 Machine Reset Clears Scratch
@@ -179,10 +187,10 @@ BT8 Bootram Aliases
     ${value}=          Execute Command    sysbus ReadDoubleWord 0x400e035c
     Should Be Equal As Integers    ${value.strip()}    1
 
-BT9 Loadelf Keeps Flash End
-    [Tags]    BT9    robot:skip-on-failure
+BT9 LoadFirmware Keeps Flash End
     Prepare Boot
-    Execute Command    sysbus LoadELF @${HELLO_SERIAL}.elf
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
     # .flash_end, the last IMAGE_DEF, is the last 20 bytes of the .bin file. The .bss
     # segment has the same physical address and file size 0
     ${image}=          Evaluate    open($HELLO_SERIAL + ".bin", "rb").read()

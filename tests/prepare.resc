@@ -12,11 +12,10 @@ emulation SetGlobalQuantum "0.0001"
 
 include $ORIGIN/testers/load_testers.resc
 
-log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
+include $ORIGIN/../cores/load_firmware.py
 
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+log "Loading firmware file"
+loadFirmware $global.TEST_FILE
 
 # machine StartGdbServer 3333 true sysbus.cpu0
 # machine StartGdbServer 3333 true sysbus.cpu1

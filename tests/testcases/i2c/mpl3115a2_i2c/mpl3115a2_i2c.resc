@@ -15,9 +15,7 @@ log "Configuring MPL3115A2 sensor values"
 sysbus.i2c0.mpl3115a2 SetData 0.0 25.0
 
 log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+include $ORIGIN/../../../../cores/load_firmware.py
+loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

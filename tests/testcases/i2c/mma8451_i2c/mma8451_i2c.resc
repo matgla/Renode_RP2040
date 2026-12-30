@@ -15,9 +15,7 @@ log "Configuring MMA8451 accelerometer values"
 sysbus.i2c0.mma8451 SetAcceleration 0.0 0.0 1.0
 
 log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+include $ORIGIN/../../../../cores/load_firmware.py
+loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

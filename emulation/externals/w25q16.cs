@@ -68,7 +68,13 @@ namespace Antmicro.Renode.Peripherals.SPI
                 this.Log(LogLevel.Error, "Can't erase chip with locked sectors");
                 return;
             }
-            underlyingMemory.ZeroAll();
+            // Erased flash reads 0xff, not 0
+            var erased = new byte[underlyingMemory.Size];
+            for (ulong i = 0; i < (ulong)erased.Length; ++i)
+            {
+                erased[i] = EmptyByte;
+            }
+            underlyingMemory.WriteBytes(0, erased);
         }
 
         public void EraseSector(int sectorSize)

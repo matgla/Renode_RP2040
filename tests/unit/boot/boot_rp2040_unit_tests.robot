@@ -142,6 +142,14 @@ Psm Reset Values
     Register Should Be    ${PSM_BASE}    0x04    0
     Register Should Be    ${PSM_BASE}    0x08    0
 
+LoadFirmware Matches Bin
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+    Flash Should Match Bin
+    ${offset}=        Evaluate    hex(len(open($HELLO_SERIAL + ".bin", "rb").read()) + 4096)
+    Register Should Be    0x10000000    ${offset}    0xffffffff
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT1 Watchdog Vector Boot To Sram
@@ -170,7 +178,6 @@ BT3 Machine Reset After Watchdog Reboot Clears Reason And Scratch
     Register Should Be    ${WATCHDOG_BASE}    0x18    0
 
 BT4 Chip Erase Gives Erased Flash
-    [Tags]    BT4    robot:skip-on-failure
     Prepare Boot
     Write Register     0x10000000    0x00000    0x12345678
     Write Register     0x10000000    0x01000    0x12345678

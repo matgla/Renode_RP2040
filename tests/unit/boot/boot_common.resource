@@ -75,6 +75,10 @@ Core 0 Should Have Received Zero
     ${value}=          Get Number    sysbus ReadDoubleWord 0xd0000058 sysbus.cpu0
     Should Be Equal As Integers    ${value}    0
 
+Flash Should Match Bin
+    # The flash image after loadFirmware must be byte-for-byte the .bin file
+    Execute Command    python "bin = [ord(c) for c in open('${HELLO_SERIAL}.bin', 'rb').read()]; flash = list(monitor.Machine['sysbus'].ReadBytes(0x10000000, len(bin))); assert flash == bin, 'flash differs from .bin'"
+
 Set Core 1 Loop In Sram
     # vector table at 0x20010000: SP, then the loop at 0x20010010 (b .)
     Execute Command    sysbus WriteDoubleWord 0x20010000 0x20042000
