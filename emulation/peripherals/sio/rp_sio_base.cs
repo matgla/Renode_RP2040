@@ -163,35 +163,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             var isOe = register == GpioRegister.OeLo || register == GpioRegister.OeHi;
             var bank = isHi ? 1 : 0;
             var values = isOe ? gpioOe : gpioOut;
-            var old = values[bank];
-            var newValue = Apply(old, operation, value);
-            values[bank] = newValue;
 
-            // Put rewrites the whole register, but pins that already have the level are left alone
-            var touched = operation == GpioOperation.Put ? validBitsByRegister[(int)register] & (newValue ^ old) : value;
-            var setMask = newValue & touched;
-            var clearMask = ~newValue & touched;
-
-            if (!isHi)
+            // The GPIO coprocessor does not go through the bus, so both cores can be here at once
+            lock (sync)
             {
-                if (isOe)
+                var newValue = Apply(values[bank], operation, value);
+                values[bank] = newValue;
+
+                // Put drives every pin again, the pin may differ from the previously stored value
+                var touched = operation == GpioOperation.Put ? validBitsByRegister[(int)register] : value;
+                var setMask = newValue & touched;
+                var clearMask = ~newValue & touched;
+
+                if (!isHi)
                 {
-                    gpio.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
-                    gpio.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
+                    if (isOe)
+                    {
+                        gpio.SetOutputEnableBitset(setMask, RpGpioFunction.SIO);
+                        gpio.ClearOutputEnableBitset(clearMask, RpGpioFunction.SIO);
+                    }
+                    else
+                    {
+                        // SetGpioBitset signals OperationDone, so it has to be the last one
+                        gpio.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
+                        gpio.SetGpioBitset(setMask, RpGpioFunction.SIO);
+                    }
+                }
+                else if (isOe)
+                {
+                    DriveGpioHiOe(setMask, clearMask);
                 }
                 else
                 {
-                    gpio.SetGpioBitset(setMask, RpGpioFunction.SIO);
-                    gpio.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
+                    DriveGpioHiOut(setMask, clearMask);
                 }
-            }
-            else if (isOe)
-            {
-                DriveGpioHiOe(setMask, clearMask);
-            }
-            else
-            {
-                DriveGpioHiOut(setMask, clearMask);
             }
         }
 

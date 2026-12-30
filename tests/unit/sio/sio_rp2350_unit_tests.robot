@@ -331,3 +331,49 @@ GPIO Coprocessor Accesses High Bank
             Gpio Coprocessor Bits Should Be    ${CP_HI_IN}    0xffffffff    0
         END
     END
+
+GPIO_OUT Repeated Put Drives Pin Again
+    Prepare SIO
+    Repeated Out Put Drives Pin Again
+
+GPIO_OE Repeated Put Enables Output Again
+    Prepare SIO
+    Repeated Oe Put Enables Output Again
+
+GPIO_OUT Put Signals OperationDone After All Pins Change
+    Prepare SIO
+    Operation Done Comes After All Pins Change
+
+GPIO Coprocessor Keeps Writes Of Both Cores
+    # Each core sets, reads, clears and reads its own pin in a loop. The coprocessor does
+    # not go through the bus, so nothing but SIO orders the writes. R5 counts iterations,
+    # R6 counts wrong reads.
+    Prepare SIO
+    # mcr p0,#2,r1,c0,c0; mrc p0,#0,r2,c0,c0; tst r2,r1; bne +2; adds r6,#1
+    # mcr p0,#3,r1,c0,c0; mrc p0,#0,r2,c0,c0; tst r2,r1; beq +2; adds r6,#1
+    # adds r5,#1; b to the first instruction
+    @{program}=    Create List
+    ...    0xee40    0x1010    0xee10    0x2010    0x420a    0xd100    0x3601
+    ...    0xee60    0x1010    0xee10    0x2010    0x420a    0xd000    0x3601
+    ...    0x3501    0xe7ef
+    FOR    ${core}    IN    0    1
+        ${address}=    Evaluate    0x20001000 + 0x1000 * ${core}
+        ${pin_mask}=    Evaluate    0x20 << ${core}
+        FOR    ${halfword}    IN    @{program}
+            Execute Command    sysbus WriteWord ${address} ${halfword}
+            ${address}=    Evaluate    ${address} + 2
+        END
+        Execute Command    cpu${core} SetRegister 1 ${pin_mask}
+        Execute Command    cpu${core} SetRegister 5 0
+        Execute Command    cpu${core} SetRegister 6 0
+        ${pc}=    Evaluate    0x20001000 + 0x1000 * ${core}
+        Execute Command    cpu${core} PC ${pc}
+        Execute Command    cpu${core} IsHalted false
+    END
+    Execute Command    emulation RunFor "0.005"
+    FOR    ${core}    IN    0    1
+        ${iterations}=    Execute Command    cpu${core} GetRegister 5
+        Should Be True    int("${iterations.strip()}", 0) > 10000
+        ${lost}=    Execute Command    cpu${core} GetRegister 6
+        Should Be Equal As Integers    ${lost.strip()}    0
+    END

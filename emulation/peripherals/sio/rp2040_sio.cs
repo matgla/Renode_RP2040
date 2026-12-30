@@ -53,8 +53,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override void DriveGpioHiOut(uint setMask, uint clearMask)
         {
-            gpioQspi.SetGpioBitset(setMask, RpGpioFunction.SIO);
+            // SetGpioBitset signals OperationDone, so it has to be the last one
             gpioQspi.ClearGpioBitset(clearMask, RpGpioFunction.SIO);
+            gpioQspi.SetGpioBitset(setMask, RpGpioFunction.SIO);
         }
 
         protected override void DriveGpioHiOe(uint setMask, uint clearMask)

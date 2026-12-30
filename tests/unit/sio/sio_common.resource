@@ -597,3 +597,39 @@ Doorbell Write Releases Spinlock Below
     Spinlock Should Be    0    0    0x1
     SIO Register Should Be    0    0x180    0
     SIO Register Should Be    0    ${SPINLOCK_ST}    0x1
+
+Repeated Out Put Drives Pin Again
+    # the first write is lost, output of pin 5 is disabled
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE_CLR}    0x20
+    Write SIO As Core    0    ${OUT}    0x20
+    Write SIO As Core    0    ${OE_SET}    0x20
+    Write SIO As Core    0    ${OUT}    0x20
+    Gpio In Bits Should Be    0x20    0x20
+    # the level is changed from outside
+    Execute Command    sysbus.gpio OnGPIO 5 false
+    Gpio In Bits Should Be    0x20    0
+    Write SIO As Core    0    ${OUT}    0x20
+    Gpio In Bits Should Be    0x20    0x20
+
+Repeated Oe Put Enables Output Again
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Write SIO As Core    0    ${OE}    0x20
+    ${enabled}=    Execute Command    sysbus.gpio GetOutputEnableBitmap
+    Should Be Equal As Integers    ${enabled.strip()}    0x20
+
+Operation Done Comes After All Pins Change
+    # ResistorDAC samples the pins on this signal
+    Select Pin Function    ${GPIO_CTRL_5}    5
+    Select Pin Function    ${GPIO_CTRL_6}    5
+    Write SIO As Core    0    ${OE}    0x60
+    Execute Command    python "gpio = monitor.Machine['sysbus.gpio']; seen = []; gpio.OperationDone.AddStateChangedHook(lambda state: seen.append(int(gpio.GetGpioStateBitmap()) & 0x60))"
+    FOR    ${value}    IN    0x60    0x00    0x20    0x40
+        Execute Command    python "del seen[:]"
+        Write SIO As Core    0    ${OUT}    ${value}
+        ${seen}=    Execute Command    python "print(seen)"
+        ${expected}=    Evaluate    str([${value}])
+        Should Be Equal    ${seen.strip()}    ${expected}
+    END

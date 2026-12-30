@@ -245,3 +245,15 @@ B24 Narrow Writes Release Spinlock
     [Tags]    B24
     Prepare SIO
     Narrow Writes Release Spinlock
+
+GPIO_OUT Repeated Put Drives Pin Again
+    Prepare SIO
+    Repeated Out Put Drives Pin Again
+
+GPIO_OE Repeated Put Enables Output Again
+    Prepare SIO
+    Repeated Oe Put Enables Output Again
+
+GPIO_OUT Put Signals OperationDone After All Pins Change
+    Prepare SIO
+    Operation Done Comes After All Pins Change
