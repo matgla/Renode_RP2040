@@ -1,0 +1,399 @@
+I2C REVIEW
+==========
+
+File:       emulation/peripherals/i2c/rp2040_i2c.cs, commit d541917 (all line numbers)
+Also read:  cores/rp2040.repl, the DMA model, emulation/externals, I2C tests and docs
+Reference:  RP2040 datasheet 4.3 (local copy in datasheets/), pico-sdk 2.1.1 (i2c.c, i2c.h)
+Status:     findings and repair plan, nothing is fixed yet
+
+[RUN]   reproduced in Renode 1.17.1
+[CODE]  found by reading the code, not reproduced
+
+Summary
+-------
+7-bit master transfers driven by polling work: all 14 I2C integration suites pass. The
+problems are in what those tests do not use: DMA, interrupt-driven transfers, the
+SET/CLR/XOR aliases, 8- and 16-bit accesses, aborts and disabling. The README and AGENTS.md
+claim of full support with DMA is not correct today.
+
+  HIGH     H1  SET/CLR/XOR aliases are not registered
+           H2  DMA does not work
+           H3  TX_EMPTY is latched instead of following the TX FIFO
+  MEDIUM   M1  8- and 16-bit accesses do nothing
+           M2  Reading IC_DATA_CMD returns old command bits
+           M3  Error interrupts are not cleared by disabling the controller
+           M4  IC_ENABLE.ABORT does not end the transfer
+           M5  FIFOs are not flushed and held after TX_ABRT
+           M6  RESTART handling and RESTART_DET
+           M7  10-bit addresses are truncated to 8 bits
+           M8  FinishTransmission is called inconsistently on a repeated START
+           M9  An open transfer is not visible in the status registers
+           M10 About 460 lines are dead code, SDA and SCL are never driven
+  LOW      L1-L9
+
+
+HIGH
+====
+
+H1  SET/CLR/XOR aliases are not registered                                          [RUN]
+------------------------------------------------------------------------------------------
+Where:   constructor (26-55), alias methods (207-241), cores/rp2040.repl:214-231
+Problem: The class has the [ConnectionRegion] methods, but nothing registers the regions.
+         All other peripherals do it in the constructor with BusMultiRegistration, this one
+         does not even take its address.
+Seen:    A write to 0x40046000 (IC_CON + SET) changes nothing, a read returns 0, and no
+         peripheral is found at that address.
+Impact:  hw_set_bits, hw_clear_bits, hw_xor_bits and hw_write_masked are lost without an
+         error in the firmware. In the SDK this breaks i2c_set_slave_mode() and the SDA hold
+         setting in i2c_set_baudrate().
+Fix:     Take the address in the constructor and register the three regions, as RP2040Uart
+         does. Add the address in the .repl. This changes the constructor, so .repl files
+         outside this repository that create RP2040I2C need the new parameter.
+Tests:   write and read IC_CON or IC_INTR_MASK through each alias.
+
+H2  DMA does not work                                                               [RUN]
+------------------------------------------------------------------------------------------
+Where:   cores/rp2040.repl:220-231, UpdateDreqSignals (936-945), IC_DMA_* (1304-1317),
+         IC_DATA_CMD read (1006-1019)
+Problem: a) DmaTransmitRequest and DmaReceiveRequest are not connected in the .repl. They
+            should go to dma@32, 33 (I2C0 TX, RX) and dma@34, 35 (I2C1 TX, RX).
+         b) Writing IC_DMA_CR, IC_DMA_TDLR or IC_DMA_RDLR does not update the requests. After
+            enabling both, they stay low until the next transfer.
+         c) Reading IC_DATA_CMD does not update them. The RX request stays high with an
+            empty RX FIFO.
+         d) The requests are levels, but the DMA model moves one item on every OnGPIO call,
+            for both edges, and ignores the level. Connecting them is therefore not enough:
+            a transfer would stop after one or two items.
+Seen:    A DMA channel paced by DREQ 33 with 4 bytes in the RX FIFO moves nothing.
+Impact:  Any I2C transfer paced by DMA never ends. The SDK enables both requests by default.
+Fix:     Connect the signals, update them in b) and c), and send one request per item the
+         FIFO can take or give. Take care of recursion: the DMA model writes IC_DATA_CMD
+         from inside the request, so inside the write callback. RP2040Uart avoids this by
+         sending requests from a managed thread.
+Tests:   RX and TX of more than 16 bytes with DMA, on both controllers. Also requests after
+         enabling IC_DMA_CR with data already in the RX FIFO.
+
+H3  TX_EMPTY is latched instead of following the TX FIFO                            [RUN]
+------------------------------------------------------------------------------------------
+Where:   681, 753, 791 (set), 1097 (cleared), GetRawInterruptStatus (918-923),
+         IC_TX_TL (1087)
+Problem: By datasheet table 472 TX_EMPTY is set and cleared only by hardware. It is 1 while
+         the enabled controller has at most IC_TX_TL entries in the TX FIFO. The model sets it
+         after a transfer, and IC_CLR_INTR clears it.
+Seen:    After enabling, IC_RAW_INTR_STAT is 0, expected 0x10. With TX_EMPTY unmasked the IRQ
+         stays low. After a transfer, reading IC_CLR_INTR clears the bit.
+Impact:  Drivers that start a transfer by unmasking TX_EMPTY and fill the FIFO in the
+         interrupt never start.
+Fix:     Compute it like RX_FULL: enabled and TX FIFO level <= IC_TX_TL. The TX FIFO is always
+         empty in this model, so it equals the enable bit. Update the IRQ when IC_TX_TL and
+         IC_ENABLE are written.
+Note:    TX_EMPTY is unmasked after reset, so the IRQ line will rise as soon as the
+         controller is enabled. This is what hardware does.
+Tests:   after enabling, after IC_CLR_INTR, after disabling, IRQ after unmasking.
+
+
+MEDIUM
+======
+
+M1  8- and 16-bit accesses do nothing                                               [RUN]
+Where:   class declaration (23-24), no [AllowedTranslations]
+Seen:    With data in the RX FIFO, ReadByte and ReadWord of IC_DATA_CMD return 0 and leave the
+         data in the FIFO. WriteWord is ignored.
+Impact:  DMA into a byte buffer uses byte reads of IC_DATA_CMD, so it matters with H2.
+Fix:     Implement byte and word access in the class. Do not use [AllowedTranslations]: a
+         translated write may read the register first, and reading IC_DATA_CMD removes data
+         from the RX FIFO. On RP2040 a narrow write is replicated over the whole word
+         (datasheet 2.1.4).
+
+M2  Reading IC_DATA_CMD returns old command bits                                    [RUN]
+Where:   1021-1023
+Problem: CMD, STOP and RESTART are write-only, but they read back the last written value. The
+         value also survives Reset().
+Seen:    Reading the last byte of a transfer returns 0x3FF instead of 0x0FF.
+Impact:  Firmware or DMA reading more than 8 bits gets wrong data. The SDK casts to uint8_t.
+Fix:     Make the three fields FieldMode.Write. FIRST_DATA_BYTE (bit 11) is always 0, model it
+         or note it as missing.
+
+M3  Error interrupts are not cleared by disabling the controller                    [RUN]
+Where:   IC_ENABLE callback (1235-1243)
+Problem: When the controller is disabled and idle, RX_UNDER, RX_OVER, TX_OVER, ACTIVITY and
+         GEN_CALL should be cleared. The model clears none of them. Reproduced for RX_UNDER,
+         the other bits by reading the code.
+Impact:  RX_UNDER, RX_OVER and TX_OVER are unmasked after reset, so the IRQ stays high with the
+         controller disabled. Recovery by disabling and enabling does not help.
+Origin:  The clear was missing before. RX_UNDER is set only since 20dea0b (PR #34), which made
+         this visible.
+Fix:     Clear these bits when disabling, before UpdateInterrupts(). With an open transfer
+         (see M9) the controller is not idle and keeps them. Do not clear TX_ABRT, STOP_DET
+         or START_DET.
+
+M4  IC_ENABLE.ABORT does not end the transfer                                       [RUN]
+Where:   1245-1256
+Seen:    After a write without STOP and then ABORT: IC_TX_ABRT_SOURCE is 0, expected bit 16
+         (ABRT_USER_ABRT). ABORT still reads 1, it should clear itself. STOP_DET is not set.
+Problem: The device is not released and the bytes in writeBuffer stay. The next transfer to
+         the same address continues the aborted one and sends the old bytes first [CODE].
+         ABORT is also accepted while the controller is disabled.
+Fix:     Finish the transfer as STOP does, then set TX_ABRT, bit 16 and STOP_DET, and clear
+         ABORT. Decide whether bytes accepted before the abort are delivered to the device:
+         on hardware the ones already sent are.
+
+M5  FIFOs are not flushed and held after TX_ABRT                                    [RUN]
+Where:   747-758
+Problem: By the datasheet TX_ABRT flushes both FIFOs and keeps the TX FIFO flushed until
+         IC_CLR_TX_ABRT is read.
+Seen:    Data from an earlier read stays in the RX FIFO after an address NACK. A command
+         written before IC_CLR_TX_ABRT is read is executed.
+Impact:  A driver that queues a whole message and then checks for errors starts a new
+         transfer with every remaining byte.
+Fix:     Clear the RX FIFO on abort. Ignore commands while TX_ABRT is pending and count them
+         in TX_FLUSH_CNT (bits 31:23). Check IC_CLR_INTR, it should release the FIFO as well.
+
+M6  RESTART handling and RESTART_DET                                                [RUN]
+Where:   714-745, 1406
+Problem: a) IC_CLR_RESTART_DET (0xA8) has an enum entry but no register, so a read of it
+            does not clear the bit. Only IC_CLR_INTR does.
+         b) RESTART_DET is set in master mode. By the datasheet it is only for an addressed
+            slave. A master sees START_DET.
+         c) A change of direction without the RESTART bit should issue a RESTART by itself.
+            The model changes the direction silently and sets no START_DET [CODE].
+         d) IC_CON.IC_RESTART_EN is ignored. When it is 0, a STOP and a START should be
+            issued instead [CODE].
+Fix:     One function that decides whether START, RESTART or STOP + START is needed, used for
+         all cases. Add register 0xA8.
+
+M7  10-bit addresses are truncated to 8 bits                                        [RUN]
+Where:   712
+Seen:    With IC_10BITADDR_MASTER set and target 0x150, the device at 0x50 answers.
+Fix:     Use 10 bits when IC_10BITADDR_MASTER is set, 7 bits otherwise, and report
+         ABRT_10ADDR1_NOACK. If it is not going to be supported, log a warning and abort.
+
+M8  FinishTransmission is called inconsistently on a repeated START                 [RUN]
+Where:   714-719, compare 760-764
+Problem: Write, then read with the RESTART bit, calls FinishTransmission() on the device in
+         between. The same transfer without the RESTART bit does not, although the bus would
+         look the same. Devices use this call as the end of a transfer.
+Seen:    HT16K33 returns different data for the same register pointer: 0x01 with RESTART,
+         0x11 without. Its FinishTransmission() resets the pointer. The SDK sets RESTART
+         after every nostop=true write, so this is the usual register read.
+Fix:     Define when devices get this call and apply it to both cases. Then check all devices
+         in emulation/externals. Most reset only an "is first write" flag there, HT16K33,
+         PA1010D and GenericI2CDevice reset the read position.
+
+M9  An open transfer is not visible in the status registers                         [RUN]
+Where:   1261, 1266, 1298
+Problem: After a command without STOP the master holds the bus. IC_STATUS.ACTIVITY and
+         MST_ACTIVITY should be 1. Disabling in this state should leave
+         IC_ENABLE_STATUS.IC_EN at 1 until the transfer ends (datasheet 4.3.10.3).
+Seen:    IC_STATUS is 0x06 and IC_ENABLE_STATUS is 0 in this state. currentState never leaves
+         Idle in the code that is really used.
+Good:    Keeping the transfer open over disable and enable is right. The SDK depends on it
+         for nostop=true.
+Fix:     Derive the three bits from "currentDevice != null".
+
+M10 About 460 lines are dead code, SDA and SCL are never driven                    [CODE]
+Where:   299-691 (state machine), most of 827-898 (pin helpers)
+Problem: i2cThread is never started and nothing is ever added to txFifo, so I2CStep() and all
+         Handle*State() functions never run. All transfers happen at once in
+         TryProcessDataCommandSynchronously().
+Impact:  - TXFLR is always 0 and TX_OVER cannot happen.
+         - Transfers take no simulated time, the SCL counters have no effect.
+         - Pins do not change, so nothing is seen by the visualization, PIO or GPIO tests.
+         - The dead code has different behaviour, for example for RESTART, and misleads.
+Fix:     Remove it together with the fields it uses. Say in the class comment and in the docs
+         that the model works on whole bytes, without timing and pin activity.
+
+
+LOW
+===
+
+L1  Register values [RUN]:
+      IC_COMP_PARAM_1   reads 0x206, SDK reset value 0. The model defines 0x30206 in a 16-bit
+                        field, so it is also cut.
+      IC_COMP_VERSION   reads 0, expected 0x3230312A
+      IC_FS_SPKLEN      reads 0 and ignores writes, expected reset 0x07. The SDK writes it.
+      IC_SDA_SETUP      not defined, expected reset 0x64
+      IC_ACK_GENERAL_CALL  not defined, expected reset 0x01. The enum name is misspelled
+                        (IC_ACK_GENERAL_ACK).
+      IC_SLV_DATA_NACK_ONLY  not defined
+      IC_INTR_MASK      has 14 bits, should have 13
+      IC_DMA_TDLR/RDLR  have 5 bits, should have 4
+      IC_ENABLE         TX_CMD_BLOCK (bit 2) is missing
+L2  IC_CON and IC_TAR can be written while the controller is enabled, hardware ignores both
+    writes. For IC_TAR the datasheet also has a note about changing it while enabled, read it
+    before fixing. [RUN]
+L3  Reset() sets fields by hand and misses some (see M2, also pendingStop, pendingRestart).
+    Call registers.Reset() and give the registers their reset values. [CODE]
+L4  UpdateClockFrequency() uses clk_peri. I2C is clocked by clk_sys (datasheet 4.3). It has
+    no effect now because of M10, matters if timing is added. [CODE]
+L5  A pin is removed from sdaPins/sclPins only when its function becomes NONE. After a change
+    to SIO or SPI it stays, and Reset() switches off its output. [CODE]
+L6  RX_FIFO_FULL_HLD_CTRL is ignored, bytes are lost with RX_OVER instead of holding the
+    bus. [CODE]
+L7  All bytes returned by device.Read(1) go to the RX FIFO, also if there are more than one.
+    If there are none, the SDK waits forever. Take one byte, use 0xFF if there is none.
+    [CODE]
+L8  No lock around the FIFOs and transfer state. Both cores and DMA can use the controller,
+    PL022 (SPI) has transferLock for that. [CODE]
+L9  Slave mode, general call and START byte (IC_TAR.SPECIAL) are not modelled. Commands in
+    slave mode are dropped with a Noisy log only. Use a warning. [CODE]
+
+
+TESTS
+=====
+Missing: everything in H1-H3 and M1-M9 except where a finding says the behaviour is right.
+Existing tests to correct:
+  - I2COperation_SDAReleased_AfterStop and I2COperation_SCLReleased_AfterStop always pass,
+    the pins are never driven (M10).
+  - The tests of TX_EMPTY check it only after a transfer. None checks it after enabling.
+  - The 10 tests in I2CRegisterTests.cs test only the mocks, not the controller.
+  - TX_OVER is skipped, it cannot happen in this model.
+  - slave_mem_i2c uses the I2CEEPROM model as the slave, so it does not test slave mode. The
+    README marks the example as working without saying this.
+
+
+DOCUMENTATION
+=============
+  - README.md and AGENTS.md: "Full" and "DMA support" are wrong until H2 is fixed.
+  - docs/i2c_support.md is the old implementation plan. It says the file is a minimal stub,
+    and has wrong facts: IC_CON reset 0x7D (is 0x65), clear registers "write-to-clear" (they
+    clear on read), RX_FULL at ">= threshold" (is above IC_RX_TL). Replace it with a short
+    description of what the model does and does not do.
+
+
+SHARING WITH RP2350
+===================
+The register header i2c.h in pico-sdk 2.1.1 is identical for both chips, so one class is
+enough. No separate RP2350 implementation and no abstract base are needed.
+
+Needed changes:
+  - Constructor: take RpGpioBase instead of RP2040GPIO. IRPClocks is already used.
+  - Keep the class name RP2040I2C, as for RP2040Uart and RP2040PLL.
+  - cores/rp2350a.repl:
+
+                      RP2040        RP2350
+      I2C0 address    0x40044000    0x40090000
+      I2C1 address    0x40048000    0x40098000
+      I2C0 / I2C1 IRQ 23 / 24       36 / 37
+      I2C0 TX / RX    DREQ 32 / 33  DREQ 44 / 45
+      I2C1 TX / RX    DREQ 34 / 35  DREQ 46 / 47
+
+  - The RP2350 has no DMA model yet, leave the requests unconnected there.
+  - Tests: run the I2C unit suite on both boards, add bus_scan and one sensor example to
+    tests/tests_rp2350.yaml. The I2C examples are already built for pico2.
+
+
+REPAIR PLAN
+===========
+Branch: a new one from rp2350, separate from the SIO work. Each step is one commit, and all
+tests pass after it. A bug fix is committed together with its tests, and the tests are first
+run on the old code to see that they fail.
+
+Unit tests go to emulation/tests/peripherals/i2c (C#). Tests that need the bus or the DMA
+controller (aliases, narrow accesses, DMA) go to tests/unit/i2c (Robot). CI runs both.
+
+Step 1. Remove the dead code                                                      [M10, L4]
+  [ ] Remove I2CStep, all Handle*State functions, the pin helpers, i2cThread, txFifo and the
+      fields only they use. Remove UpdateClockFrequency, which only set the thread frequency.
+  [ ] Keep IC_TXFLR = 0, TFE = 1 and TFNF = 1.
+  [ ] Remove sdaPins, sclPins and the GPIO function callback if nothing else needs them. This
+      closes L5. Keep the gpio parameter, .repl files pass it.
+  [ ] Remove the two *_AfterStop tests that always pass and the TX_OVER test.
+  [ ] Class comment: whole bytes, no timing, no pin activity.
+  No change of behaviour. Check: all existing I2C tests.
+
+Step 2. Constructor and register access                                     [H1, M1, M2, L3]
+  [ ] Add the address parameter and register the XOR, SET and CLEAR regions.
+  [ ] Change RP2040GPIO to RpGpioBase in the same commit, so that the constructor changes
+      only once.
+  [ ] Update cores/rp2040.repl and I2CTestBase.cs, the only users in this repository.
+  [ ] Narrow accesses: implement byte and word access in the class and do not use
+      [AllowedTranslations]. A translated write would first read IC_DATA_CMD and remove data
+      from the RX FIFO. Reads return the selected byte lanes, writes replicate the value over
+      the word. The existing ReadByte and WriteByte methods are unused and can be replaced.
+  [ ] The same problem exists for the aliases: they read the register first. Do not touch the
+      RX FIFO when an alias of IC_DATA_CMD is written.
+  [ ] CMD, STOP and RESTART become write-only.
+  [ ] Reset() calls registers.Reset(), reset values move to the register definitions.
+  Tests: every alias, byte and word reads and writes of IC_DATA_CMD, upper bits of
+      IC_DATA_CMD read as 0, all registers have their reset value after changes and Reset().
+
+Step 3. Register set                                                                [L1, L2]
+  [ ] Correct or add the registers listed in L1.
+  [ ] Ignore writes of IC_CON while enabled. Do the same for IC_TAR after reading the note
+      in the datasheet.
+  Tests: reset values from i2c.h of the SDK, field widths, ignored writes.
+  Risk: firmware that changes IC_TAR without disabling stops working in the model. This is
+      correct only if the datasheet note is understood right.
+
+Step 4. Interrupts                                                              [H3, M3, M6a]
+  [ ] TX_EMPTY follows the enable bit and the TX FIFO, IC_CLR_INTR does not clear it.
+  [ ] Disabling clears RX_UNDER, RX_OVER, TX_OVER, ACTIVITY and GEN_CALL when no transfer is
+      open.
+  [ ] Add IC_CLR_RESTART_DET.
+  Tests: as listed in H3 and M3, IC_CLR_RESTART_DET clears only its bit.
+  Risk: the IRQ line rises as soon as the controller is enabled with the reset mask. Existing
+      tests that expect a low IRQ must unmask only the bit they test (UnmaskOnly).
+
+Step 5. Transfer state                                                [M4, M5, M6b-d, M8, M9]
+  [ ] Put the open transfer in one place: device, address, direction, pending bytes. Two
+      functions change it: one starts a message (START or RESTART), one ends the transfer
+      (STOP). All cases go through them.
+  [ ] Start a new message for the RESTART bit and for a change of direction. With
+      IC_RESTART_EN = 0 do a STOP and a START.
+  [ ] Set START_DET for each START or RESTART. Do not set RESTART_DET in master mode.
+  [ ] Call FinishTransmission() at the end of every message, so also on every repeated START.
+      HT16K33 must then keep its register pointer. Check PA1010D and GenericI2CDevice, their
+      read position is also reset there. All other devices only prepare for a new write.
+  [ ] ABORT: end the transfer, set TX_ABRT, bit 16 and STOP_DET, clear the ABORT bit. Bytes
+      already accepted are delivered to the device, the model has no unsent bytes. Ignore
+      ABORT while disabled.
+  [ ] TX_ABRT: clear the RX FIFO, ignore commands and count them in TX_FLUSH_CNT until
+      IC_CLR_TX_ABRT is read. For IC_CLR_INTR the datasheet does not say if it releases the
+      FIFO. Assume that it does and note it in the code.
+  [ ] IC_STATUS and IC_ENABLE_STATUS show an open transfer.
+  Tests: write and read with and without RESTART give the same device calls and data, both
+      values of IC_RESTART_EN, abort in an open transfer and a new transfer after it, a
+      message to a missing device is reported once, disabling with an open transfer.
+  Risk: the biggest change. Run all 14 I2C integration suites.
+
+Step 6. RP2350                                                                    [SHARING]
+  [ ] Add i2c0 and i2c1 to cores/rp2350a.repl.
+  [ ] Run the Robot unit suite on both boards with shared keywords.
+  [ ] Add bus_scan and bmp280_i2c for RP2350 to tests/testcases/rp2350 and
+      tests/tests_rp2350.yaml.
+
+Step 7. DMA                                                                             [H2]
+  [ ] First decide how requests are paced. Proposal: a managed thread, as in RP2040Uart, that
+      sends one request per run while the FIFO can take or give an item. It avoids recursion
+      from the IC_DATA_CMD callback. The rate can follow the SCL counters, using clk_sys.
+  [ ] Note for the DMA model: OnGPIO ignores the level, so Set() and Unset() both move an
+      item. Use one edge per item, or change the DMA model and check UART, ADC and SSI.
+  [ ] Stop the requests when IC_DMA_CR disables them, on TX_ABRT and when disabled.
+  [ ] Connect dma@32-35 in cores/rp2040.repl.
+  Tests: 32 bytes written and 32 bytes read with DMA on both controllers, byte and halfword
+      transfer size, no items moved with the requests disabled. pico-examples has no I2C
+      example with DMA, so these are Robot unit tests.
+  Risk: depends on step 2, DMA uses narrow reads.
+
+Step 8. The rest                                                            [M7, L6-L9, docs]
+  [ ] 10-bit addresses with ABRT_10ADDR1_NOACK.
+  [ ] RX_FIFO_FULL_HLD_CTRL: keep read commands waiting while the RX FIFO is full.
+  [ ] Take exactly one byte per read command from a device, 0xFF if there is none.
+  [ ] A lock around register access and transfer state, as in PL022.
+  [ ] Warning when slave mode, general call or START byte is used.
+  [ ] README.md, AGENTS.md: correct the I2C status for both chips, and the note for
+      slave_mem_i2c. Until step 7 is done, do not claim DMA support.
+  [ ] Replace docs/i2c_support.md with a short description of the model.
+
+Dependencies: 1 before everything. 2 before 6 and 7. 4 before 5. Steps 3 and 8 can move.
+Steps 1-6 make a good first pull request, 7 and 8 a second one.
+
+Done when:
+  [ ] H1-H3 and M1-M10 are fixed and have tests, L items are fixed or listed as limitations
+  [ ] python run_unit_tests.py passes
+  [ ] all integration tests of both boards pass
+  [ ] both boards load with cores/initialize_peripherals_source.resc
+  [ ] CI passes on Linux, macOS and Windows
+
+Not planned: slave mode, bit level timing and activity on the SDA and SCL pins, arbitration.
