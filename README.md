@@ -8,96 +8,97 @@ GitHub runners differ, compare the CPU before blaming a commit. The benchmark of
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 0.060
-    line [0.043, 0.033, 0.034, 0.042, 0.034, 0.044, 0.055, 0.043]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 0.065
+    line [0.043, 0.033, 0.034, 0.042, 0.034, 0.044, 0.055, 0.043, 0.059]
 ```
 
 ## pio_uart_tx
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 0.108
-    line [0.084, 0.062, 0.063, 0.081, 0.066, 0.084, 0.099, 0.085]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 0.125
+    line [0.084, 0.062, 0.063, 0.081, 0.066, 0.084, 0.099, 0.085, 0.114]
 ```
 
 ## pio_blink
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 0.063
-    line [0.043, 0.033, 0.032, 0.041, 0.033, 0.046, 0.057, 0.046]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 0.065
+    line [0.043, 0.033, 0.032, 0.041, 0.033, 0.046, 0.057, 0.046, 0.060]
 ```
 
 ## pio_squarewave
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 1.582
-    line [1.422, 0.808, 0.904, 1.105, 0.930, 1.331, 1.201, 1.438]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 2.037
+    line [1.422, 0.808, 0.904, 1.105, 0.930, 1.331, 1.201, 1.438, 1.852]
 ```
 
 ## clock_1mhz_q1us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 1.701
-    line [1.507, 1.100, 1.115, 1.415, 1.140, 1.480, 1.546, 1.464]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 2.125
+    line [1.507, 1.100, 1.115, 1.415, 1.140, 1.480, 1.546, 1.464, 1.932]
 ```
 
 ## clock_1mhz_q100us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 0.093
-    line [0.084, 0.053, 0.051, 0.067, 0.056, 0.083, 0.072, 0.084]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 0.115
+    line [0.084, 0.053, 0.051, 0.067, 0.056, 0.083, 0.072, 0.084, 0.105]
 ```
 
 ## clock_30mhz_q1us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 3.894
-    line [3.499, 2.425, 2.436, 2.971, 2.471, 3.530, 3.282, 3.540]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 4.969
+    line [3.499, 2.425, 2.436, 2.971, 2.471, 3.530, 3.282, 3.540, 4.517]
 ```
 
 ## clock_30mhz_q100us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 2.341
-    line [2.128, 1.362, 1.301, 1.697, 1.377, 2.114, 1.745, 2.112]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 3.014
+    line [2.128, 1.362, 1.301, 1.697, 1.377, 2.114, 1.745, 2.112, 2.740]
 ```
 
 ## bus_30mhz_dma_q1us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 5.749
-    line [5.155, 3.660, 3.674, 4.598, 3.854, 5.185, 4.916, 5.226]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 6.768
+    line [5.155, 3.660, 3.674, 4.598, 3.854, 5.185, 4.916, 5.226, 6.153]
 ```
 
 ## bus_30mhz_dma_q100us
 
 ```mermaid
 xychart-beta
-    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c"]
-    y-axis "x real time" 0 --> 2.768
-    line [2.516, 1.606, 1.676, 2.039, 1.673, 2.503, 2.078, 2.508]
+    x-axis ["a3ff805", "786bcb1", "b4ff79d", "850d292", "6340c77", "92fbc45", "6d56e9d", "c96936c", "0e2ce51"]
+    y-axis "x real time" 0 --> 3.566
+    line [2.516, 1.606, 1.676, 2.039, 1.673, 2.503, 2.078, 2.508, 3.242]
 ```
 
 ## Commits
 
 | Date | Commit | CPU |
 |---|---|---|
+| 2026-12-31 | 0e2ce51 | AMD EPYC 7763 64-Core Processor |
 | 2026-12-31 | c96936c | AMD EPYC 9V74 80-Core Processor |
 | 2026-12-31 | 6d56e9d | INTEL(R) XEON(R) PLATINUM 8573C |
 | 2026-12-31 | 92fbc45 | AMD EPYC 9V74 80-Core Processor |
