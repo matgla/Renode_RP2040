@@ -8,19 +8,23 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
     const child = useRef({});
     const cellsRefs = useRef([]);
     const colonRef = useRef(null);
-    var [color, setColor] = useState("#ff2020");
+    const [color, setColor] = useState("#ff2020");
     const [offColor] = useState("#404040");
 
     const mapping = ["A", "B", "C", "D", "E", "F", "G", "DP"];
-    var previousCells = Array(cells.length == 0 ? 1 : cells.length).fill(true);
-    const timeouts = Array(cells.length == 0 ? 1 : cells.length).fill(null);
-    var previousSegments = segments.slice();
+    // Refs, because they must survive a render
+    const previousCells = useRef(Array(cells.length == 0 ? 1 : cells.length).fill(true));
+    const timeouts = useRef(Array(cells.length == 0 ? 1 : cells.length).fill(null));
+    // Segments visible in each cell, null if the cell is off
+    const shownSegments = useRef([]);
 
     useEffect(() => {
-        return () => {
-
-        };
-    }, [colonRef, cellsRefs, child]);
+        shownSegments.current.forEach((shown, i) => {
+            if (shown) {
+                changeSegments(cellsRefs.current[i], shown);
+            }
+        });
+    }, [color]);
 
     useImperativeHandle(ref, () => ({
         serialize() {
@@ -35,8 +39,7 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
         deserialize(data) {
             child.current.deserialize(data);
             if (data.color) {
-                color = data.color;
-                setColor(color);
+                setColor(data.color);
             }
 
         },
@@ -50,23 +53,25 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
 
     const changeCells = (cells, segments) => {
         for (var i = 0; i < cells.length; ++i) {
-            if (timeouts[i]) {
-                if (previousCells[i] !== cells[i]) {
-                    clearTimeout(timeouts[i]);
-                    timeouts[i] = null;
+            if (timeouts.current[i]) {
+                if (previousCells.current[i] !== cells[i]) {
+                    clearTimeout(timeouts.current[i]);
+                    timeouts.current[i] = null;
                 }
             }
 
             if (!cells[i]) {
+                shownSegments.current[i] = segments;
                 changeSegments(cellsRefs.current[i], segments);
-            } else if (timeouts[i] === null) {
+            } else if (timeouts.current[i] === null) {
                 const cellId = i;
-                timeouts[i] = setTimeout(() => {
+                timeouts.current[i] = setTimeout(() => {
+                    shownSegments.current[cellId] = null;
                     setCellColor(cellsRefs.current[cellId], offColor);
                 }, 200);
             }
         }
-        previousCells = cells.slice();
+        previousCells.current = cells.slice();
     }
 
     const changeSegments = (cell, segments) => {
@@ -96,7 +101,6 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
     }
 
     const colorChange = (newColor) => {
-        color = newColor;
         setColor(newColor);
     }
 
@@ -120,7 +124,8 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
 
 
     const registerCell = (element, index) => {
-        if (!element) {
+        // Called after every render, only a new element has to be initialized
+        if (!element || cellsRefs.current[index] === element) {
             return;
         }
         cellsRefs.current[index] = element;
@@ -128,7 +133,7 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
     }
 
     const registerColon = (element) => {
-        if (!element) {
+        if (!element || colonRef.current === element) {
             return;
         }
 
@@ -151,6 +156,7 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
                 {
                     ((!cells || cells.length == 0) && <SegmentDisplayImage
                         className="widget-item"
+                        style={{ aspectRatio: "100 / 130" }}
                         id={0}
                         ref={(el) => registerCell(el, 0)}
                     />)
@@ -159,18 +165,20 @@ const SegmentDisplay = forwardRef(({ cells, segments, colon, editWidget, name },
                     cells.slice(0, colon).map((_, index) => (
                         <SegmentDisplayImage
                             className="widget-item"
+                            style={{ aspectRatio: "100 / 130" }}
                             id={index}
                             ref={(el) => registerCell(el, index)}
                         />
                     ))
                 }
                 {
-                    (colon > 0 && <SegmentColonImage className="widget-item" ref={(el) => registerColon(el)} />)
+                    (colon > 0 && <SegmentColonImage className="widget-item" style={{ aspectRatio: "30 / 130" }} ref={(el) => registerColon(el)} />)
                 }
                 {
                     cells.slice(colon).map((_, index) => (
                         <SegmentDisplayImage
                             className="widget-item"
+                            style={{ aspectRatio: "100 / 130" }}
                             id={index + colon}
                             ref={(el) => registerCell(el, colon + index)}
                         />

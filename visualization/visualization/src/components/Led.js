@@ -6,7 +6,7 @@ const Led = forwardRef(({ editWidget, name }, ref) => {
     const child = useRef({});
     const image = useRef({});
     const [state, setState] = useState(false);
-    var [color, setColor] = useState("#ff0000");
+    const [color, setColor] = useState("#ff0000");
 
     useImperativeHandle(ref, () => ({
         serialize() {
@@ -21,7 +21,6 @@ const Led = forwardRef(({ editWidget, name }, ref) => {
 
         deserialize(data) {
             if (data.color) {
-                color = data.color;
                 setColor(data.color);
             }
             child.current.deserialize(data);
@@ -68,7 +67,6 @@ const Led = forwardRef(({ editWidget, name }, ref) => {
     }
 
     const colorChange = (newColor) => {
-        color = newColor;
         setColor(newColor);
     }
 

@@ -22,6 +22,8 @@ start
 
 Open http://localhost:8080. The devices are found by their type, nothing has to be registered.
 
+A 7-segment display is drawn as one with a common cathode: a segment is lit by the high level. Set `commonAnode: true` in its description if the low level lights it, as in [raspberry_7segment.repl](../tests/testcases/gpio/hello_7segment/raspberry_7segment.repl).
+
 | Command | Use |
 | :--- | :--- |
 | `startVisualization <port>` | starts the server |
@@ -29,6 +31,4 @@ Open http://localhost:8080. The devices are found by their type, nothing has to 
 | `visualizationLoadLayout @file` | loads the positions of the devices from a JSON file |
 | `visualizationSetBoardElement <name>` | marks a device as a part of the board. It is not drawn yet |
 
-A layout is saved with the `save` button in the `layout` section of the page, and it can be loaded there, too.
-
-If a 7-segment display is drawn wrong, zoom or refresh the page.
+A layout (positions and colors of the devices) is saved with the `save` button in the `layout` section of the page, and it can be loaded there, too. Chromium based browsers ask for the directory and the name of the file. Others, e.g. Firefox, ask only for the name and save the file according to their download settings.

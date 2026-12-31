@@ -15,9 +15,13 @@ const Breadboard = forwardRef(({ editWidget }, ref) => {
     const layoutCache = useRef();
 
     const registerLayoutElement = (name, element) => {
-        console.log("Register: ", name)
-        if (!Object.hasOwn(layoutMap.current, name)) {
-            layoutMap.current[name] = element;
+        if (!element) {
+            return;
+        }
+        // Every render creates a new handle, the previous one returns the old state
+        const isNew = !Object.hasOwn(layoutMap.current, name);
+        layoutMap.current[name] = element;
+        if (isNew) {
             // if there is layout re render it 
             if (layoutCache.current) {
                 loadLayoutFromObject(layoutCache.current);
@@ -27,8 +31,7 @@ const Breadboard = forwardRef(({ editWidget }, ref) => {
     const ws = useRef(null);
 
     useImperativeHandle(ref, () => ({
-        saveLayout() {
-            console.log("Save layout");
+        getLayout() {
             var layout = {};
             layout.boards = [];
 
@@ -52,21 +55,7 @@ const Breadboard = forwardRef(({ editWidget }, ref) => {
             });
 
             layout.boards.push(board)
-            // create file in browser
-            const json = JSON.stringify(layout, null, 2);
-            const blob = new Blob([json], { type: "application/json" });
-            const href = URL.createObjectURL(blob);
-
-            // create "a" HTLM element with href to file
-            const link = document.createElement("a");
-            link.href = href;
-            link.download = "layout.json";
-            document.body.appendChild(link);
-            link.click();
-
-            // clean up "a" element & remove ObjectURL
-            document.body.removeChild(link);
-            URL.revokeObjectURL(href);
+            return layout;
         },
         loadLayout(layout) {
             loadLayoutFromObject(layout);

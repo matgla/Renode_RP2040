@@ -5,7 +5,8 @@ segment_display: Miscellaneous.SegmentDisplay @ gpio 1 {
     cells: 0;
     segments: 7;
     colon: 0;
-    filteringTime: 0.001
+    filteringTime: 0.001;
+    commonAnode: true
 }
 
 gpio: 

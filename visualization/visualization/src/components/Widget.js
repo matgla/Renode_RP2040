@@ -18,7 +18,7 @@ const Widget = forwardRef(({ children, width = 1, height = 1, onClick = null, on
             const gridSize = getGridSize();
             setGridSize([gridSize, gridSize]);
             setGridPosition(data.position);
-            moveAccordingToGrid();
+            moveAccordingToGrid(data.position);
         }
     }))
 
@@ -47,9 +47,11 @@ const Widget = forwardRef(({ children, width = 1, height = 1, onClick = null, on
         setPosition({ x: snappedX, y: snappedY })
     }
 
-    const moveAccordingToGrid = () => {
+    const moveAccordingToGrid = (target = gridPosition) => {
+        // The state still has the old size if it was changed in this render
+        const size = getGridSize();
         const newPosition = {
-            x: (gridPosition.column - 1) * gridSize[0], y: (gridPosition.row - 1) * gridSize[0]
+            x: (target.column - 1) * size, y: (target.row - 1) * size
         };
 
         setPosition(newPosition);
@@ -90,18 +92,20 @@ const Widget = forwardRef(({ children, width = 1, height = 1, onClick = null, on
     }
 
     useEffect(() => {
-        const handleResize = (e) => {
+        const handleResize = () => {
             const gridSize = getGridSize();
             setGridSize([gridSize, gridSize]);
             moveAccordingToGrid();
         };
 
-        window.addEventListener('resize', handleResize);
+        // The grid changes also without a resize of the window, e.g. when a scrollbar appears
+        const observer = new ResizeObserver(handleResize);
+        observer.observe(document.querySelector('.grid'));
 
         return () => {
-            window.removeEventListener('resize', handleResize);
+            observer.disconnect();
         };
-    }, [position]);
+    }, [gridPosition]);
 
     return (
         <div
