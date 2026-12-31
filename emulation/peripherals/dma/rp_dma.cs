@@ -17,7 +17,8 @@
 // - Transfers without a request (TREQ 0x3f) are done up to BatchCycles clocks ahead. Addresses and the count seem to be ahead of the
 //   chip for that time. The end (BUSY, interrupt, CHAIN_TO) comes at the time of the last word, or at once if it is at most
 //   ImmediateCycles clocks away.
-// - Transfers paced by a peripheral (DREQ) are done when the request comes.
+// - Transfers paced by a peripheral (DREQ) are done when the request comes. If they don't lower the level of the FIFO, for example when
+//   the channel doesn't access the peripheral that requests, BatchCycles of them are done and the next ones wait for that time.
 // - Transfers paced by a timer of the DMA are grouped in steps of at least PacedInterval clocks (BatchCycles between memories). Slower
 //   ones are done one by one at the right time. An access to the registers brings them up to date.
 // - Channels that can run at the same time take turns after every word. HIGH_PRIORITY is only stored.
@@ -442,8 +443,9 @@ namespace Antmicro.Renode.Peripherals.DMA
         private void WriteControl(Channel channel, uint value)
         {
             RefreshCredit(channel);
-            channel.ReadError &= (value & ReadError) == 0;
-            channel.WriteError &= (value & WriteError) == 0;
+            // Writing 1 to AHB_ERROR clears both, measured on RP2350 (tests/hardware/dma_questions)
+            channel.ReadError &= (value & (AhbError | ReadError)) == 0;
+            channel.WriteError &= (value & (AhbError | WriteError)) == 0;
             channel.Control = value & layout.Writable;
 
             var request = layout.Request.Get(value);
@@ -469,19 +471,10 @@ namespace Antmicro.Renode.Peripherals.DMA
             CatchUp();
             lock(sync)
             {
-                // Flags cleared by writing 1 and registers that act on a write take only the written bits.
-                // The datasheet doesn't define it, this way other flags are never cleared by accident
-                var plain = offset >= DebugOffset || offset == (long)Registers.INTR || offset >= (long)Registers.INTS0 && offset < layout.TimerOffset && offset % 0x10 == 0xC
-                    || offset == layout.CommonOffset + MultiTrigger || offset == layout.CommonOffset + ChannelAbort;
-                if(!plain)
-                {
-                    var current = Read(offset);
-                    if(TryGetChannel(offset, 0, out _) && aliases[offset % 0x40 / 4] == ChannelField.Control)
-                    {
-                        current &= ~(ReadError | WriteError);
-                    }
-                    value = operation(current, value);
-                }
+                // An alias reads the register and writes the result back, also for flags cleared by writing 1: SET clears every flag of
+                // INTR that is set, CLEAR of a flag keeps it and clears the others. Measured on RP2350 (tests/hardware/dma_questions).
+                // XOSC, ROSC and PLL are different, see RP2040PeripheralBase
+                value = operation(Read(offset), value);
                 Write(offset, value);
             }
             Kick();
@@ -518,6 +511,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             channel.Busy = true;
             channel.Moved = false;
             channel.WarnedUnaligned = false;
+            channel.Unanswered = 0;
             channel.Sequence++;
             channel.Version++;
             channel.Source = channel.Destination = default(Region);
@@ -662,6 +656,9 @@ namespace Antmicro.Renode.Peripherals.DMA
                     Synchronize();
                     continue;
                 }
+                var request = job.Channel.Request;
+                var fromSource = request < FirstTimerRequest && sources[request] != null;
+                var level = fromSource ? GetLevel(request) : 0;
                 var result = Execute(ref job);
                 lock(sync)
                 {
@@ -669,6 +666,10 @@ namespace Antmicro.Renode.Peripherals.DMA
                     if(channel.Sequence != job.Sequence)
                     {
                         continue; // Aborted or reset by its own write
+                    }
+                    if(fromSource)
+                    {
+                        LimitUnanswered(channel, GetLevel(request) >= level);
                     }
                     if(result != Result.Done)
                     {
@@ -685,6 +686,17 @@ namespace Antmicro.Renode.Peripherals.DMA
                         Drain(channel);
                     }
                 }
+            }
+        }
+
+        // The request stays active when the transfers don't touch the FIFO behind it. Without a limit Pump would never return
+        private void LimitUnanswered(Channel channel, bool unanswered)
+        {
+            channel.Unanswered = unanswered ? channel.Unanswered + 1 : 0;
+            if(channel.Unanswered >= BatchCycles)
+            {
+                channel.Unanswered = 0;
+                channel.HeldUntil = busFreeAt;
             }
         }
 
@@ -751,7 +763,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 
         private bool IsReady(Channel channel)
         {
-            if(channel.Draining || !channel.Enabled)
+            if(channel.Draining || !channel.Enabled || now < channel.HeldUntil)
             {
                 return false;
             }
@@ -1157,6 +1169,10 @@ namespace Antmicro.Renode.Peripherals.DMA
                 {
                     next = Math.Min(next, busFreeAt);
                 }
+                else if(channel.Enabled && now < channel.HeldUntil)
+                {
+                    next = Math.Min(next, channel.HeldUntil);
+                }
                 else if(channel.Enabled && channel.Request >= FirstTimerRequest)
                 {
                     var timer = timers[channel.Request - FirstTimerRequest];
@@ -1291,6 +1307,7 @@ namespace Antmicro.Renode.Peripherals.DMA
                 ReadAddress = WriteAddress = Live = Reload = Control = Request = 0;
                 Busy = Draining = ReadError = WriteError = false;
                 Credit = 0;
+                Unanswered = HeldUntil = 0;
                 Security = 3;
                 Sequence++;
                 Version++;
@@ -1313,6 +1330,8 @@ namespace Antmicro.Renode.Peripherals.DMA
             public bool WriteError;
             public bool WarnedUnaligned;
             public ulong DoneAt;
+            public ulong Unanswered; // Transfers in a row that didn't lower the level of the requesting FIFO
+            public ulong HeldUntil; // No transfer before this time, see LimitUnanswered
             public long Credit;
             public ulong SeenTotal;
             public uint Security;

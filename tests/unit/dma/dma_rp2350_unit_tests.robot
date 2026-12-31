@@ -37,6 +37,17 @@ Send DREQ
     [Arguments]    ${count}
     Repeat Keyword    ${count} times    Execute Command    sysbus.dma OnGPIO ${DREQ} true
 
+Flag After Write
+    [Documentation]    Sets the flag by a transfer from ${read} to ${write}, then writes value to the register or to its alias
+    [Arguments]    ${register}    ${flag}    ${alias}    ${value}    ${expected}    ${read}=${SOURCE}    ${write}=${DESTINATION}
+    Write DMA      ${INTE0}       1
+    Write DMA      ${AL1_CTRL}    0x80000000
+    Write DMA      ${INTR}        0xFFFF
+    Copy           1    ${COPY}    read=${read}    write=${write}
+    DMA Should Be  ${register}    ${flag}    ${flag}
+    Write DMA      ${alias} + ${register}    ${value}
+    DMA Should Be  ${register}    ${expected}    ${flag}
+
 *** Test Cases ***
 
 Channel 15 And Four Interrupts Work
@@ -96,6 +107,31 @@ Endless Channel Doesn't Count
     Write DMA                  ${CHAN_ABORT}     1
     DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
 
+Request That Stays Active Doesn't Stop The Emulation
+    [Documentation]            The channel waits for UART0 RX, but doesn't read UARTDR. One word in a clock is moved, until the abort
+    Fill Memory                1
+    Execute Command            sysbus WriteDoubleWord 0x40070030 0x301
+    Execute Command            sysbus WriteDoubleWord 0x40070048 1
+    Execute Command            sysbus.uart0 WriteChar 65
+    # ENDLESS, 32-bit, fixed addresses, TREQ_SEL = 29
+    Set Channel                0    ${SOURCE}    ${DESTINATION}    0xF0000001    0x3A0009
+    Write DMA                  ${CTRL_TRIG}      0x3A0009
+    Execute Command            emulation RunFor "0.0001"
+    DMA Should Be              ${AL1_CTRL}       ${BUSY}    ${BUSY}
+    Destination Should Be      1    ${UNTOUCHED}
+    Execute Command            sysbus WriteDoubleWord ${DESTINATION} 0
+    Execute Command            emulation RunFor "0.0001"
+    Destination Should Be      1
+    Write DMA                  ${CHAN_ABORT}     1
+    DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
+    # A normal count ends, 15000 clocks are enough for 10000 words
+    Set Channel                0    ${SOURCE}    ${DESTINATION}    10000    0x3A0009
+    Write DMA                  ${CTRL_TRIG}      0x3A0009
+    DMA Should Be              ${AL1_CTRL}       ${BUSY}    ${BUSY}
+    Execute Command            emulation RunFor "0.0001"
+    DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
+    DMA Should Be              ${INTR}           1
+
 Abort Doesn't Raise The Interrupt
     [Documentation]            Measured on a Pico 2 H, RP2040 raises it. The chained channel is started after at least one transfer
     Fill Memory                1    2    3
@@ -116,6 +152,35 @@ Abort Doesn't Raise The Interrupt
     # Only channel 1
     DMA Should Be              ${INTR}          2
     Destination Should Be      1    ${UNTOUCHED}    ${UNTOUCHED}    ${UNTOUCHED}    1
+
+Aliases Read The Register And Write It Back
+    [Documentation]            Flags cleared by writing 1, measured on two Pico Plus 2 with tests/hardware/dma_questions
+    [Template]                 Flag After Write
+    # XOR, SET and CLEAR of the flag, then of another bit
+    ${INTR}        1             0x1000    1             1
+    ${INTR}        1             0x2000    1             0
+    ${INTR}        1             0x3000    1             1
+    ${INTR}        1             0x1000    0x20          0
+    ${INTR}        1             0x2000    0x20          0
+    ${INTR}        1             0x3000    0x20          0
+    ${INTS0}       1             0x1000    1             1
+    ${INTS0}       1             0x2000    1             0
+    ${INTS0}       1             0x3000    1             1
+    ${INTS0}       1             0x1000    0x20          0
+    ${INTS0}       1             0x2000    0x20          0
+    ${INTS0}       1             0x3000    0x20          0
+    # AHB_ERROR is written back as 1 and clears READ_ERROR and WRITE_ERROR
+    ${AL1_CTRL}    0x40000000    0x1000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x2000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x3000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x2000    ${SNIFF_EN}   0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x3000    ${SNIFF_EN}   0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0         0x80000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0         ${COPY}       0x40000000    read=0x30000000
+    ${AL1_CTRL}    0x20000000    0x2000    0x20000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0x3000    0x20000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0         0x80000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0         ${COPY}       0x20000000    write=0x30000000
 
 Checksums Are Correct
     [Documentation]            Known check values, also measured on a Pico 2 H
