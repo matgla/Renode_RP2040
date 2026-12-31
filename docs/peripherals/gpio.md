@@ -29,7 +29,7 @@ gpio:
     0 -> led1@0
 ```
 
-`SegmentDisplay` (7-segment display) and `ResistorDAC` (resistor ladder connected to the [ADC](adc.md)) are in `emulation/externals/`. The level of a pin can be set and read in the console:
+`SegmentDisplay` (7-segment display) and `ResistorDAC` (resistor ladder connected to the [ADC](adc.md)) are in `emulation/externals/`. Set `commonAnode: true` for a display whose segments are lit by the low level. The level of a pin can be set and read in the console:
 
 ```
 sysbus.gpio OnGPIO 2 True

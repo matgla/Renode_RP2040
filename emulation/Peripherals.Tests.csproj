@@ -31,6 +31,7 @@
     <Compile Include="tests\peripherals\i2c\I2CInterruptTests.cs" />
     <Compile Include="tests\peripherals\i2c\I2CProtocolTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
+    <Compile Include="tests\peripherals\i2c\ExternalsTests.cs" />
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />
     <Compile Include="tests\peripherals\spi\SPIRegisterTests.cs" />

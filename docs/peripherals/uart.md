@@ -7,18 +7,8 @@
 | | RP2040 | RP2350 |
 | :--- | :--- | :--- |
 | `sysbus.uart0` | `0x40034000`, interrupt 20 | `0x40070000`, interrupt 33 |
-| `sysbus.uart1` | ❌ | `0x40078000`, interrupt 34 |
-| DMA requests | 20 and 21 | ❌, there is no DMA |
-
-UART1 of RP2040 can be added in the `.repl` file of your board:
-
-```
-uart1: UART.RP2040Uart @ sysbus 0x40038000
-    address: 0x40038000
-    IRQ -> nvic0@21
-    DMATransmitRequest -> dma@22
-    DMAReceiveRequest -> dma@23
-```
+| `sysbus.uart1` | `0x40038000`, interrupt 21 | `0x40078000`, interrupt 34 |
+| DMA requests | 20 and 21, UART1 22 and 23 | ❌, there is no DMA |
 
 ## Using it
 
@@ -54,5 +44,6 @@ sysbus.uart0 WriteChar 0x41
 
 ## Tests
 
+- `tests/unit/uart`: receiving, DMA requests, reset, UART1
 - `tests/testcases/hello_world/serial`, `tests/testcases/rp2350/hello_world/serial`
 - Most of the other tests read the output of the UART

@@ -19,23 +19,21 @@ namespace Antmicro.Renode.Peripherals.I2C
     /// Default I2C address is 0x27 (configurable via A0-A2 pins: 0x20-0x27).
     /// 
     /// The PCF8574 I/O expander connects to the LCD:
-    /// - P0-P3: Data bits D4-D7 (upper nibble for HD44780)
-    /// - P4: RS (Register Select) - 0=Command, 1=Data
-    /// - P5: RW (Read/Write) - typically grounded for write-only
-    /// - P6: E (Enable) - toggled to latch data
-    /// - P7: Backlight control - 0=off, 1=on
+    /// - P0: RS (Register Select) - 0=Command, 1=Data
+    /// - P1: RW (Read/Write) - typically 0 for write-only
+    /// - P2: E (Enable) - data is latched on its falling edge
+    /// - P3: Backlight control - 0=off, 1=on
+    /// - P4-P7: Data bits D4-D7
+    /// The controller starts with an 8-bit interface, with D0-D3 not connected, and
+    /// takes two halves of each byte after the first "Function set" with DL = 0.
     /// </summary>
     public class LCD1602_I2C : II2CPeripheral
     {
         // PCF8574 pin mapping to LCD
-        private const byte PIN_D4 = 0x01;  // P0 - Data bit 4
-        private const byte PIN_D5 = 0x02;  // P1 - Data bit 5
-        private const byte PIN_D6 = 0x04;  // P2 - Data bit 6
-        private const byte PIN_D7 = 0x08;  // P3 - Data bit 7
-        private const byte PIN_RS = 0x10;  // P4 - Register Select
-        private const byte PIN_RW = 0x20;  // P5 - Read/Write (usually 0)
-        private const byte PIN_E  = 0x40;  // P6 - Enable
-        private const byte PIN_BL = 0x80;  // P7 - Backlight
+        private const byte PIN_RS = 0x01;  // P0 - Register Select
+        private const byte PIN_E  = 0x04;  // P2 - Enable
+        private const byte PIN_BL = 0x08;  // P3 - Backlight
+        private const byte PINS_DATA = 0xF0;  // P4-P7 - Data bits 4-7
 
         // HD44780 commands
         private const byte CMD_CLEAR_DISPLAY = 0x01;
@@ -46,6 +44,8 @@ namespace Antmicro.Renode.Peripherals.I2C
         private const byte CMD_FUNCTION_SET = 0x20;
         private const byte CMD_SET_CGRAM_ADDR = 0x40;
         private const byte CMD_SET_DDRAM_ADDR = 0x80;
+
+        private const int LINE_LENGTH = 40;
 
         // Display control flags
         private const byte DISPLAY_ON = 0x04;
@@ -85,6 +85,10 @@ namespace Antmicro.Renode.Peripherals.I2C
             currentRow = 0;
             currentCol = 0;
             lastEnableState = false;
+            eightBitInterface = true;
+            addressIsCgram = false;
+            customAddress = 0;
+            Array.Clear(customCharacters, 0, customCharacters.Length);
             highNibble = 0;
             awaitingLowNibble = false;
             
@@ -120,26 +124,25 @@ namespace Antmicro.Renode.Peripherals.I2C
                 this.Log(LogLevel.Noisy, "LCD1602_I2C: Backlight {0}", backlightOn ? "ON" : "OFF");
             }
 
-            // Check for E (Enable) rising edge
             bool enable = (data & PIN_E) != 0;
-            if (enable && !lastEnableState)
+            if (!enable && lastEnableState)
             {
-                // Rising edge - capture the nibble
-                byte nibble = (byte)(data & 0x0F);
+                byte nibble = (byte)((data & PINS_DATA) >> 4);
                 bool rs = (data & PIN_RS) != 0;
 
-                if (!awaitingLowNibble)
+                if (eightBitInterface)
                 {
-                    // This is the high nibble
+                    ProcessLCDByte((byte)(nibble << 4), rs);
+                }
+                else if (!awaitingLowNibble)
+                {
                     highNibble = nibble;
                     awaitingLowNibble = true;
                 }
                 else
                 {
-                    // This is the low nibble - combine to form the byte
-                    byte fullByte = (byte)((highNibble << 4) | nibble);
                     awaitingLowNibble = false;
-                    ProcessLCDByte(fullByte, rs);
+                    ProcessLCDByte((byte)((highNibble << 4) | nibble), rs);
                 }
             }
             lastEnableState = enable;
@@ -154,14 +157,26 @@ namespace Antmicro.Renode.Peripherals.I2C
                 this.Log(LogLevel.Noisy, "LCD1602_I2C: Write char '{0}' (0x{1:X2}) at ({2}, {3})", 
                     c, data, currentRow, currentCol);
 
-                if (currentRow < 2 && currentCol < 16)
+                if (addressIsCgram)
+                {
+                    // One row of a user-defined character
+                    customCharacters[customAddress] = (byte)(data & 0x1F);
+                    customAddress = (customAddress + 1) % customCharacters.Length;
+                    return;
+                }
+                if (currentCol < 16)
                 {
                     displayBuffer[currentRow, currentCol] = c;
                     currentLine.Append(c);
-                    currentCol++;
-                    
+
                     // Trigger event
-                    CharacterWritten?.Invoke(c, currentRow, currentCol - 1);
+                    CharacterWritten?.Invoke(c, currentRow, currentCol);
+                }
+                // A line has 40 characters, the ones after the 16th are not visible
+                if (++currentCol == LINE_LENGTH)
+                {
+                    currentCol = 0;
+                    currentRow ^= 1;
                 }
             }
             else
@@ -175,8 +190,74 @@ namespace Antmicro.Renode.Peripherals.I2C
         {
             this.Log(LogLevel.Noisy, "LCD1602_I2C: Command 0x{0:X2}", cmd);
 
-            if ((cmd & CMD_CLEAR_DISPLAY) == CMD_CLEAR_DISPLAY && cmd != 0)
+            // The highest bit that is set selects the command
+            if ((cmd & CMD_SET_DDRAM_ADDR) != 0)
             {
+                addressIsCgram = false;
+                byte addr = (byte)(cmd & 0x7F);
+                // Map DDRAM address to row/col
+                if (addr < 0x40)
+                {
+                    currentRow = 0;
+                    currentCol = addr;
+                }
+                else
+                {
+                    currentRow = 1;
+                    currentCol = (byte)(addr - 0x40);
+                }
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Set DDRAM Address 0x{0:X2} -> ({1}, {2})", 
+                    addr, currentRow, currentCol);
+            }
+            else if ((cmd & CMD_SET_CGRAM_ADDR) != 0)
+            {
+                addressIsCgram = true;
+                byte addr = (byte)(cmd & 0x3F);
+                customAddress = addr;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Set CGRAM Address 0x{0:X2}", addr);
+            }
+            else if ((cmd & CMD_FUNCTION_SET) != 0)
+            {
+                bool eightBit = (cmd & 0x10) != 0;
+                bool twoLines = (cmd & 0x08) != 0;
+                bool fiveByTen = (cmd & 0x04) != 0;
+                eightBitInterface = eightBit;
+                awaitingLowNibble = false;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Function Set - 8-bit: {0}, 2 Lines: {1}, 5x10: {2}",
+                    eightBit, twoLines, fiveByTen);
+            }
+            else if ((cmd & CMD_CURSOR_SHIFT) != 0)
+            {
+                bool right = (cmd & 0x04) != 0;
+                bool displayShift = (cmd & 0x08) != 0;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Cursor Shift - Right: {0}, Display: {1}",
+                    right, displayShift);
+            }
+            else if ((cmd & CMD_DISPLAY_CONTROL) != 0)
+            {
+                displayEnabled = (cmd & DISPLAY_ON) != 0;
+                cursorEnabled = (cmd & CURSOR_ON) != 0;
+                blinkEnabled = (cmd & BLINK_ON) != 0;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Display Control - Display: {0}, Cursor: {1}, Blink: {2}",
+                    displayEnabled, cursorEnabled, blinkEnabled);
+            }
+            else if ((cmd & CMD_ENTRY_MODE_SET) != 0)
+            {
+                bool increment = (cmd & 0x02) != 0;
+                bool shift = (cmd & 0x01) != 0;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Entry Mode Set - Increment: {0}, Shift: {1}", 
+                    increment, shift);
+            }
+            else if ((cmd & CMD_RETURN_HOME) != 0)
+            {
+                addressIsCgram = false;
+                currentRow = 0;
+                currentCol = 0;
+                this.Log(LogLevel.Debug, "LCD1602_I2C: Return Home");
+            }
+            else if ((cmd & CMD_CLEAR_DISPLAY) != 0)
+            {
+                addressIsCgram = false;
                 // Clear display
                 for (int row = 0; row < 2; row++)
                 {
@@ -201,64 +282,6 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 
                 this.Log(LogLevel.Debug, "LCD1602_I2C: Clear Display");
-            }
-            else if ((cmd & CMD_RETURN_HOME) == CMD_RETURN_HOME)
-            {
-                currentRow = 0;
-                currentCol = 0;
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Return Home");
-            }
-            else if ((cmd & CMD_ENTRY_MODE_SET) == CMD_ENTRY_MODE_SET)
-            {
-                bool increment = (cmd & 0x02) != 0;
-                bool shift = (cmd & 0x01) != 0;
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Entry Mode Set - Increment: {0}, Shift: {1}", 
-                    increment, shift);
-            }
-            else if ((cmd & CMD_DISPLAY_CONTROL) == CMD_DISPLAY_CONTROL)
-            {
-                displayEnabled = (cmd & DISPLAY_ON) != 0;
-                cursorEnabled = (cmd & CURSOR_ON) != 0;
-                blinkEnabled = (cmd & BLINK_ON) != 0;
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Display Control - Display: {0}, Cursor: {1}, Blink: {2}",
-                    displayEnabled, cursorEnabled, blinkEnabled);
-            }
-            else if ((cmd & CMD_CURSOR_SHIFT) == CMD_CURSOR_SHIFT)
-            {
-                bool right = (cmd & 0x04) != 0;
-                bool displayShift = (cmd & 0x08) != 0;
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Cursor Shift - Right: {0}, Display: {1}",
-                    right, displayShift);
-            }
-            else if ((cmd & CMD_FUNCTION_SET) == CMD_FUNCTION_SET)
-            {
-                bool eightBit = (cmd & 0x10) != 0;
-                bool twoLines = (cmd & 0x08) != 0;
-                bool fiveByTen = (cmd & 0x04) != 0;
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Function Set - 8-bit: {0}, 2 Lines: {1}, 5x10: {2}",
-                    eightBit, twoLines, fiveByTen);
-            }
-            else if ((cmd & CMD_SET_CGRAM_ADDR) == CMD_SET_CGRAM_ADDR)
-            {
-                byte addr = (byte)(cmd & 0x3F);
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Set CGRAM Address 0x{0:X2}", addr);
-            }
-            else if ((cmd & CMD_SET_DDRAM_ADDR) == CMD_SET_DDRAM_ADDR)
-            {
-                byte addr = (byte)(cmd & 0x7F);
-                // Map DDRAM address to row/col
-                if (addr < 0x40)
-                {
-                    currentRow = 0;
-                    currentCol = addr;
-                }
-                else
-                {
-                    currentRow = 1;
-                    currentCol = (byte)(addr - 0x40);
-                }
-                this.Log(LogLevel.Debug, "LCD1602_I2C: Set DDRAM Address 0x{0:X2} -> ({1}, {2})", 
-                    addr, currentRow, currentCol);
             }
         }
 
@@ -298,6 +321,14 @@ namespace Antmicro.Renode.Peripherals.I2C
                 lines[row] = sb.ToString();
             }
             return lines;
+        }
+
+        /// <summary>
+        /// Shapes of the user-defined characters with codes 0-7: 8 rows each, bit 4 is the left column.
+        /// </summary>
+        public byte[] GetCustomCharacters()
+        {
+            return (byte[])customCharacters.Clone();
         }
 
         /// <summary>
@@ -377,5 +408,9 @@ namespace Antmicro.Renode.Peripherals.I2C
         private bool lastEnableState;
         private byte highNibble;
         private bool awaitingLowNibble;
+        private bool eightBitInterface;
+        private bool addressIsCgram;
+        private int customAddress;
+        private readonly byte[] customCharacters = new byte[64];
     }
 }

@@ -9,7 +9,6 @@ Set them before `include @run_firmware.resc`:
 | `$global.FIRMWARE` | none, required | ELF file to run |
 | `$platform_file` | `boards/raspberry_pico.repl` | description of the board |
 | `$machine_name` | `rasbperry_pico` | name of the machine in the console |
-| `$visualization_file` | `visualization` | working directory of the [visualization](visualization.md) |
 
 `run_firmware.resc` is for RP2040 boards only.
 
@@ -25,6 +24,8 @@ led1: Miscellaneous.LED @ gpio 0
 gpio:
     0 -> led1@0
 ```
+
+The [board editor](board_editor.md) can write this file for you.
 
 Then set the file before the script is included:
 

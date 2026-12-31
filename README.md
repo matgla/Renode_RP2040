@@ -5,14 +5,14 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 > [!CAUTION]
 > **Work in progress**, it may contain bugs. RP2350 has only basic support.
 
-![gui](./images/gui_example.png)
+![Pico bench](./images/bench.png)
 
 # What it can do
 
 - Run unmodified firmware on both cores. RP2040 starts from its real bootrom
 - Simulate PIO programs, also together with DMA, SPI and connected devices
 - Connect LEDs, buttons, 7-segment displays, and I2C sensors and displays to the pins
-- Show the board [in a web browser](docs/visualization.md)
+- Draw a board in the [editor](docs/board_editor.md), run firmware on it and use its displays, buttons and serial terminal in a web browser
 - Test firmware automatically with Robot Framework. Over 50 [pico-examples](docs/tests.md) are tested this way
 
 | | RP2040 | RP2350 |
@@ -66,7 +66,7 @@ python3 scripts/run_unit_tests.py             # unit tests
 
 - [Configuration](docs/configuration.md): boards, Pico 2, accuracy, building
 - [Peripherals](docs/peripherals/README.md), their limitations, and [what is missing](docs/todo.md)
-- [Visualization](docs/visualization.md)
+- [Board editor](docs/board_editor.md)
 - [Tested examples](docs/tests.md), [I2C unit tests](docs/i2c_unit_testing.md), [profiling of tests](docs/profiling.md)
 
 # License

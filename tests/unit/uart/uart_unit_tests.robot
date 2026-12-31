@@ -25,6 +25,12 @@ ${CTRL_UART_RX}     0x000A8821
 ${BUSY}             0x01000000
 
 ${DESTINATION}      0x20011000
+${BUFFER}           0x20012000
+
+${UART0}            0x40034000
+${UART1}            0x40038000
+${NVIC_ISPR}        0xE000E200
+${DMA}              0x50000000
 
 *** Keywords ***
 
@@ -94,6 +100,16 @@ Write To Data Should Keep Received Characters
     Data Should Be    0x31
     Data Should Be    0x32
     Receive FIFO Should Be Empty
+
+Enable Receive Interrupt
+    # UARTCR: UARTEN, TXE, RXE, UARTIMSC: RXIM
+    Execute Command    sysbus WriteDoubleWord ${${UART0} + 0x30} 0x301
+    Execute Command    sysbus WriteDoubleWord ${${UART0} + 0x38} 0x10
+
+Receive Interrupt Should Be
+    [Arguments]    ${expected}
+    ${masked}=    Execute Command    sysbus ReadDoubleWord ${${UART0} + 0x40}
+    Should Be Equal As Integers    ${masked.strip()}    ${expected}
 
 *** Test Cases ***
 
@@ -187,3 +203,71 @@ Receive DMA Leaves Characters After The Last Transfer
     Channel Should Be Busy    ${False}
     Data Should Be    0x33
     Receive FIFO Should Be Empty
+
+Receive Interrupt Works Again After Reset
+    Prepare UART
+    Enable Receive Interrupt
+    Execute Command    sysbus.uart0 WriteChar 0x61
+    Receive Interrupt Should Be    0x10
+
+    Execute Command    machine Reset
+    ${mask}=    Execute Command    sysbus ReadDoubleWord ${${UART0} + 0x38}
+    Should Be Equal As Integers    ${mask.strip()}    0
+    # The firmware writes the same values as before the reset
+    Enable Receive Interrupt
+    Receive Interrupt Should Be    0
+    Execute Command    sysbus.uart0 WriteChar 0x62
+    Receive Interrupt Should Be    0x10
+
+Registers Have Datasheet Values After Reset
+    Prepare UART
+    # UARTLCR_H, UARTCR, UARTIFLS, UARTIMSC, UARTDMACR
+    FOR    ${offset}    ${reset}    IN    0x2c  0    0x30  0x300    0x34  0x12    0x38  0    0x48  0
+        ${address}=    Evaluate    ${UART0} + ${offset}
+        Execute Command    sysbus WriteDoubleWord ${address} 0x1
+        Execute Command    machine Reset
+        ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
+        Should Be Equal As Integers    ${value.strip()}    ${reset}
+    END
+
+Uart1 Has Its Own Interrupt
+    Prepare UART
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x30} 0x301
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x38} 0x10
+    ${line}=    Execute Command    sysbus.uart1 IRQ
+    Should Contain    ${line}    GPIO: unset
+    Execute Command    sysbus.uart1 WriteChar 0x61
+    ${line}=    Execute Command    sysbus.uart1 IRQ
+    Should Contain    ${line}    GPIO: set
+    # UART1_IRQ is 21, UART0_IRQ is 20
+    ${pending}=    Execute Command    sysbus ReadDoubleWord ${NVIC_ISPR} cpu0
+    Should Be Equal As Integers    ${pending.strip()}    0x200000
+    ${line}=    Execute Command    sysbus.uart0 IRQ
+    Should Contain    ${line}    GPIO: unset
+
+Uart1 Requests Dma
+    Prepare UART
+    Create Terminal Tester    sysbus.uart1    timeout=1    defaultPauseEmulation=true
+    # 115200 baud from 125 MHz, UARTLCR_H: 8 bits and FIFOs, UARTDMACR: both directions
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x24} 67
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x28} 52
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x2c} 0x70
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x30} 0x301
+    Execute Command    sysbus WriteDoubleWord ${${UART1} + 0x48} 0x3
+    # Channel 0: "DMA\n" to the UART, INCR_READ, TREQ_SEL 22, CHAIN_TO itself, EN
+    Execute Command    sysbus WriteDoubleWord ${BUFFER} 0x0a414d44
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x00} ${BUFFER}
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x04} ${UART1}
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x08} 4
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x0c} ${{(22 << 15) + 0x11}}
+    Wait For Line On Uart    DMA
+    # Channel 1: 2 characters from the UART, INCR_WRITE, TREQ_SEL 23, CHAIN_TO itself, EN
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x40} ${UART1}
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x44} ${${BUFFER} + 0x100}
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x48} 2
+    Execute Command    sysbus WriteDoubleWord ${${DMA} + 0x4c} ${{(23 << 15) + (1 << 11) + 0x21}}
+    Execute Command    sysbus.uart1 WriteChar 0x68
+    Execute Command    sysbus.uart1 WriteChar 0x69
+    Execute Command    emulation RunFor "0.001"
+    ${value}=    Execute Command    sysbus ReadDoubleWord ${${BUFFER} + 0x100}
+    Should Be Equal As Integers    ${value.strip()}    0x6968
