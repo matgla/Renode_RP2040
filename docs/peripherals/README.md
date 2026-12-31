@@ -10,7 +10,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: ADC. Timers, UART, SPI and I2C reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
-| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from SPI, I2C and PWM. RP2350: no effect of the security registers |
+| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from SPI and I2C. RP2350: no effect of the security registers |
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No `OUT_STICKY` |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No pause and setting of the time, `ARMED` and the interrupt registers are simplified |
@@ -23,7 +23,8 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Voltages are set by commands. The FIFO interrupt stops Renode |
 | **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
-| **USB, PWM** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | `INOVER` has no effect. RP2350: no pins of slices 8-11 |
+| **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo, SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only the Cortex-M33 cores are simulated |

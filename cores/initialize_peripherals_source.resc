@@ -55,6 +55,13 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040Pads"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_qspi_pads.cs
 
 
+include $ORIGIN/../emulation/peripherals/pwm/rp_pwm_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPwmBase"
+include $ORIGIN/../emulation/peripherals/pwm/rp2040_pwm.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040PWM"
+include $ORIGIN/../emulation/peripherals/pwm/rp2350_pwm.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350PWM"
+
 include $ORIGIN/../emulation/peripherals/dma/dma_stream.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.IDmaStream"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.IDmaWithStreams"

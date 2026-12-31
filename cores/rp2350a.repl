@@ -158,6 +158,16 @@ timer1:
     IRQ2 -> nvic0@6
     IRQ3 -> nvic0@7
 
+pwm: Miscellaneous.RP2350PWM @ sysbus 0x400a8000 {
+    address: 0x400a8000;
+    gpio: gpio;
+    clocks: clocks
+}
+pwm:
+    IRQ0 -> nvic0@8 | nvic1@8
+    IRQ1 -> nvic0@9 | nvic1@9
+    [0-11] -> dma@[32-43]
+
 uart0: UART.RP2040Uart @ sysbus 0x40070000
     address: 0x40070000
 

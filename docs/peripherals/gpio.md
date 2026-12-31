@@ -50,7 +50,7 @@ sysbus.gpio GetGpioState 2
 
 - Input override (`INOVER`), interrupt override (`IRQOVER`), wake from dormant
 - Input enable (`IE`): the level can always be read
-- `UART` and `I2C` do not drive their pins, there is no PWM. Only SIO, PIO, SPI and the clock outputs do
+- `UART` and `I2C` do not drive their pins. Only SIO, PIO, SPI, PWM and the clock outputs do
 
 **Differ from the hardware**
 

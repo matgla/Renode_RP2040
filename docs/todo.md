@@ -6,7 +6,7 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 
 | Missing on | Peripherals |
 | :--- | :--- |
-| Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
+| Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
 | RP2040 | RTC, interrupts of the [ADC](peripherals/adc.md), reset of peripherals one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
 | RP2350 | PIO, SPI, I2C, ADC, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
@@ -33,7 +33,6 @@ The list follows the `master` branch of pico-examples from September 2026. The t
 | Missing | Examples |
 | :--- | :--- |
 | USB | [hello_world/usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb), [usb/device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device), [usb/dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual), [usb/host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) |
-| PWM | [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm), [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade), [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) |
 | RTC | [rtc/hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc), [rtc/rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm), [rtc/rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) |
 | DMA requests of SPI | [spi/spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) |
 | Interpolators | [interp/hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) |

@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Subject: [PATCH] measure_duty_cycle: print whole percents, float constant
+
+---
+ pwm/measure_duty_cycle/measure_duty_cycle.c | 7 ++++---
+ 1 file changed, 4 insertions(+), 3 deletions(-)
+
+diff --git a/pwm/measure_duty_cycle/measure_duty_cycle.c b/pwm/measure_duty_cycle/measure_duty_cycle.c
+index cd2957c..99242de 100644
+--- a/pwm/measure_duty_cycle/measure_duty_cycle.c
++++ b/pwm/measure_duty_cycle/measure_duty_cycle.c
+@@ -32,7 +32,7 @@ float measure_duty_cycle(uint gpio) {
+     sleep_ms(10);
+     pwm_set_enabled(slice_num, false);
+     float counting_rate = clock_get_hz(clk_sys) / 100;
+-    float max_possible_count = counting_rate * 0.01;
++    float max_possible_count = counting_rate * 0.01f; // 0.01f, not 0.01: a double constant goes through the DCP
+     return pwm_get_counter(slice_num) / max_possible_count;
+ }
+ 
+@@ -66,7 +66,8 @@ int main() {
+         float output_duty_cycle = test_duty_cycles[i];
+         pwm_set_gpio_level(OUTPUT_PIN, (uint16_t) (output_duty_cycle * (count_top + 1)));
+         float measured_duty_cycle = measure_duty_cycle(MEASURE_PIN);
+-        printf("Output duty cycle = %.1f%%, measured input duty cycle = %.1f%%\n",
+-               output_duty_cycle * 100.f, measured_duty_cycle * 100.f);
++        // Whole percents: %f printing is broken on RP2350 (double via DCP)
++        printf("Output duty cycle = %d%%, measured input duty cycle = %d%%\n",
++               (uint)(output_duty_cycle * 100.f), (uint)(measured_duty_cycle * 100.f));
+     }
+ }
