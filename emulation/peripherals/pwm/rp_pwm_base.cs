@@ -35,12 +35,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // GPIO interrupts.
     // What the datasheets leave open follows measurements on RP2350, see
     // tests/hardware/pwm_questions.
-    // DIVMODE 1-3 (the B pin as an input) comes later; until then such a
-    // slice does not advance and its B pin is not driven.
+    // DIVMODE 1-3 makes the B pin an input: level mode advances through the
+    // divider only while the OR of its pins is high, rise and fall advance
+    // one count per edge. The B input is followed through the events of
+    // RpGpioBase: LevelsChanging advances with the old level, LevelChanged
+    // stores the new one and advances the segment that just ended.
     public abstract class RpPwmBase : RP2040PeripheralBase
     {
         protected RpPwmBase(Machine machine, ulong address, int sliceCount, RpGpioBase gpio, IRPClocks clocks,
-            long enOffset, long intrOffset, int interruptGroups) : base(machine, address)
+            long enOffset, long intrOffset, int interruptGroups, bool hasDreq) : base(machine, address)
         {
             this.sliceCount = sliceCount;
             this.gpio = gpio;
@@ -61,6 +64,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             driven = new bool[sliceCount, 2];
             frozenLevel = new bool[sliceCount, 2];
             retard = new bool[sliceCount];
+            bHigh = new bool[sliceCount];
+            bSince = new ulong[sliceCount];
+            dreq = hasDreq ? new GPIO[sliceCount] : null;
+            if (dreq != null)
+            {
+                for (var i = 0; i < sliceCount; ++i)
+                {
+                    dreq[i] = new GPIO();
+                }
+            }
             inte = new uint[interruptGroups];
             intf = new uint[interruptGroups];
             irqLines = new GPIO[interruptGroups];
@@ -82,6 +95,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 wrapTimers[k].LimitReached += () => OnWrapTimerFired(id);
             }
             gpio.SubscribeOnFunctionChange(OnFunctionChange);
+            gpio.LevelsChanging += OnLevelsChanging;
+            gpio.LevelChanged += OnLevelChanged;
             machine.StateChanged += OnMachineStateChanged;
             DefineSliceRegisters();
             DefineEnAndIntr();
@@ -105,6 +120,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 driven[i, 0] = driven[i, 1] = false;
                 frozenLevel[i, 0] = frozenLevel[i, 1] = false;
                 retard[i] = false;
+                bHigh[i] = false;
+                bSince[i] = 0;
                 wrapTimers[i].Enabled = false;
                 wrapTimers[i].Limit = 0;
                 wrapTimers[i].Value = 0;
@@ -177,6 +194,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for (var k = 0; k < sliceCount; ++k)
             {
                 DriveOutputs(k, cycle);
+            }
+            // A write may have changed DIVMODE or the pins of a B input: take
+            // the level that is there now, the interval starts at this cycle
+            // (Refresh has already advanced with the old level)
+            for (var k = 0; k < sliceCount; ++k)
+            {
+                bHigh[k] = BInputLevel(k);
+                bSince[k] = cycle;
             }
             UpdateWrapTimers();
         }
@@ -434,21 +459,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void RefreshSlice(int k, ulong cycles)
         {
-            if (!GetBit(csr, k, 1) || DivMode(k) != 0)
+            if (!GetBit(csr, k, 1))
             {
-                // Disabled, or waiting for a B input: the counter stays and
-                // the outputs keep their level, A is driven if it was not yet
+                // Disabled: the counter stays and the outputs keep their level,
+                // A is driven if it was not yet
                 DriveOutputs(k, cycle);
                 return;
             }
-            Advance(k, cycles);
+            if (DivMode(k) == 1)
+            {
+                // Level mode: advance through the divider only while the B
+                // input is high, over the interval since the last edge
+                if (bHigh[k] && cycle > bSince[k])
+                {
+                    Advance(k, cycle - bSince[k], bSince[k]);
+                }
+                bSince[k] = cycle;
+                DriveOutputs(k, cycle);
+                return;
+            }
+            if (DivMode(k) != 0)
+            {
+                // Rise and fall advance on edges, in OnLevelChanged
+                DriveOutputs(k, cycle);
+                return;
+            }
+            Advance(k, cycles, cycle - cycles);
         }
 
-        private void Advance(int k, ulong cycles)
+        // Advances by the given number of system-clock cycles, starting at
+        // the given cycle, so that edges are reported with their own cycle
+        private void Advance(int k, ulong cycles, ulong start)
         {
             var divisor = Divisor16(k);
             var phase = dividerAccumulator[k];
-            var start = cycle - cycles;
             var total = phase + cycles * 16;
             var counts = total / divisor;
             dividerAccumulator[k] = total % divisor;
@@ -473,7 +517,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     && latchedTop[k] == top[k] && latchedCc[k] == cc[k])
                 {
                     // Whole periods, all of them are the same
-                    done += (counts - done) / period * period;
+                    var wraps = (counts - done) / period;
+                    done += wraps * period;
                     for (var channel = 0; channel < 2; ++channel)
                     {
                         var compare = Compare(k, channel == 1);
@@ -481,7 +526,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         rose[channel] |= toggles;
                         fell[channel] |= toggles;
                     }
-                    SetIntr(k);
+                    Wrap(k, wraps);
                     continue;
                 }
 
@@ -559,7 +604,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     direction[k] = true;
                     Latch(k);
-                    SetIntr(k);
+                    Wrap(k);
                 }
             }
             else if (ctr[k] != latchedTop[k])
@@ -575,8 +620,35 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 ctr[k] = 0;
                 Latch(k);
-                SetIntr(k);
+                Wrap(k);
             }
+        }
+
+        // A wrap: INTR is set and, on RP2040, one DREQ pulse per wrap, in
+        // order, because a transfer may write the next period's CC or TOP.
+        // RPDMA.OnGPIO ignores the level, so Toggle() once per wrap.
+        private void Wrap(int k, ulong count = 1)
+        {
+            SetIntr(k);
+            if (dreq != null)
+            {
+                for (var i = 0UL; i < count; ++i)
+                {
+                    dreq[k].Toggle();
+                }
+            }
+        }
+
+        // One count from a B edge in rise or fall mode, bypassing the divider
+        private void AdvanceOne(int k, ulong eventCycle)
+        {
+            if (retard[k])
+            {
+                retard[k] = false;
+                return;
+            }
+            StepCounter(k);
+            DriveOutputs(k, eventCycle);
         }
 
         // PH_ADV, it works also while the slice is disabled. The outputs take
@@ -722,29 +794,53 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             driven[k, channel] = true;
             drivenLevel[k, channel] = level;
-            for (var pins = FunctionBitmask(k, isB); pins != 0; pins &= pins - 1)
+            // The cycle of this drive, so that a B input that reads this pin
+            // advances the segment that ends at this edge, not at the end
+            // of the quantum. Saved and restored for nested drives.
+            var savedCycle = pendingCycle;
+            var savedHasCycle = hasPendingCycle;
+            pendingCycle = cycle;
+            hasPendingCycle = true;
+            try
             {
-                var pin = System.Numerics.BitOperations.TrailingZeroCount(pins);
-                if (pin < gpio.NumberOfPins)
+                for (var pins = FunctionBitmask(k, isB); pins != 0; pins &= pins - 1)
                 {
-                    gpio.DrivePin(pin, level, true, ChannelFunction(k, isB));
-                    Driven?.Invoke(pin, level, cycle);
+                    var pin = System.Numerics.BitOperations.TrailingZeroCount(pins);
+                    if (pin < gpio.NumberOfPins)
+                    {
+                        gpio.DrivePin(pin, level, true, ChannelFunction(k, isB));
+                        Driven?.Invoke(pin, level, cycle);
+                    }
                 }
+            }
+            finally
+            {
+                pendingCycle = savedCycle;
+                hasPendingCycle = savedHasCycle;
             }
         }
 
         private void OnFunctionChange(int pin, RpGpioFunction function)
         {
             var index = (int)function - (int)RpGpioFunction.PWM0_A;
+            Refresh(Now());
             if (index < 0 || index >= 2 * sliceCount)
             {
+                // The pin left a PWM channel: take the B inputs as they are
+                for (var i = 0; i < sliceCount; ++i)
+                {
+                    bHigh[i] = BInputLevel(i);
+                    bSince[i] = cycle;
+                }
                 return;
             }
             var k = index / 2;
             var isB = (index & 1) != 0;
-            Refresh(Now());
             if (isB && DivMode(k) != 0)
             {
+                // A B pin of an input slice is not driven; take its level
+                bHigh[k] = BInputLevel(k);
+                bSince[k] = cycle;
                 return;
             }
             var level = ChannelLevel(k, isB);
@@ -753,6 +849,61 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             drivenLevel[k, channel] = level;
             gpio.DrivePin(pin, level, true, function);
             Driven?.Invoke(pin, level, cycle);
+        }
+
+        // The OR of the pins selected for the B channel of a slice
+        private bool BInputLevel(int k)
+        {
+            return ((ulong)gpio.GetGpioStateBitmap() & FunctionBitmask(k, true)) != 0;
+        }
+
+        // Levels are about to change: advance every slice with the old B
+        // level, before any pin moves
+        private void OnLevelsChanging()
+        {
+            Refresh(Now());
+        }
+
+        // A pin moved: if the OR of a B input changed, advance the segment
+        // that just ended. Level mode advances through the divider while the
+        // old level was high, rise and fall advance one count per edge
+        private void OnLevelChanged(int pin, bool level)
+        {
+            if (pin >= gpio.NumberOfPins)
+            {
+                return;
+            }
+            var eventCycle = hasPendingCycle ? pendingCycle : cycle;
+            for (var k = 0; k < sliceCount; ++k)
+            {
+                if ((FunctionBitmask(k, true) >> pin & 1UL) == 0)
+                {
+                    continue;
+                }
+                var newLevel = BInputLevel(k);
+                if (newLevel == bHigh[k] || !GetBit(csr, k, 1))
+                {
+                    continue;
+                }
+                var oldLevel = bHigh[k];
+                if (DivMode(k) == 1)
+                {
+                    if (oldLevel && eventCycle > bSince[k])
+                    {
+                        Advance(k, eventCycle - bSince[k], bSince[k]);
+                    }
+                }
+                else if (DivMode(k) == 2 && newLevel)
+                {
+                    AdvanceOne(k, eventCycle);
+                }
+                else if (DivMode(k) == 3 && !newLevel)
+                {
+                    AdvanceOne(k, eventCycle);
+                }
+                bHigh[k] = newLevel;
+                bSince[k] = eventCycle;
+            }
         }
 
         private int DivMode(int k) => (int)((csr[k] >> 4) & 3);
@@ -782,6 +933,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected readonly int sliceCount;
         protected readonly uint sliceMask;
         protected readonly GPIO[] irqLines;
+        protected readonly GPIO[] dreq;
         private readonly RpGpioBase gpio;
         private readonly IRPClocks clocks;
         private readonly long enOffset;
@@ -799,6 +951,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly bool[,] driven;
         private readonly bool[,] frozenLevel;
         private readonly bool[] retard;
+        private readonly bool[] bHigh;
+        private readonly ulong[] bSince;
+        private ulong pendingCycle;
+        private bool hasPendingCycle;
         private uint intr;
         private readonly uint[] inte;
         private readonly uint[] intf;

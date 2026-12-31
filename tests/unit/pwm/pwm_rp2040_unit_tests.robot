@@ -26,7 +26,7 @@ ${INTS}             0xb0
 
 *** Test Cases ***
 
-# Px are the gaps of the plan. The B input (P5) and the DMA requests (P4) are not modelled yet.
+# Px are the gaps of the plan.
 
 Registers Keep Written Values And Reset
     [Tags]    P1
@@ -168,31 +168,31 @@ Every Wrap Raises The Interrupt
     Every Wrap Should Raise The Interrupt    IRQ    ${INTE}
 
 Level Mode Counts While B Is High
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     Level Mode Should Count While B Is High
 
 Rise Mode Counts Rising Edges
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     Edge Mode Should Count Edges Of B    0x21    1
 
 Fall Mode Counts Falling Edges
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     Edge Mode Should Count Edges Of B    0x31    0
 
 B Input Is The Or Of Its Pins
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     B Input Should Be The Or Of Its Pins
 
 Slice Measures Duty Cycle Of Another Slice
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     Slice Should Measure Another Slice    0x11    3000    0.0001
 
 Slice Measures Frequency Of Another Slice
-    [Tags]    P5    robot:skip-on-failure
+    [Tags]    P5
     Slice Should Measure Another Slice    0x21    120    0.0001
 
 DREQ Paces The DMA Once Per Wrap
-    [Tags]    P4    robot:skip-on-failure
+    [Tags]    P4
     # 10 periods in a quantum. EN, 32 bits, INCR_WRITE, TREQ_SEL = 24 (PWM_WRAP0), 40 words
     Set Quantum    0.0001
     Execute Command    sysbus WriteDoubleWord 0x20010000 0xa5

@@ -18,7 +18,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     public class RP2350PWM : RpPwmBase
     {
         public RP2350PWM(Machine machine, ulong address, RpGpioBase gpio, IRPClocks clocks)
-            : base(machine, address, sliceCount: 12, gpio: gpio, clocks: clocks, enOffset: 0xf0, intrOffset: 0xf4, interruptGroups: 2)
+            : base(machine, address, sliceCount: 12, gpio: gpio, clocks: clocks, enOffset: 0xf0, intrOffset: 0xf4, interruptGroups: 2, hasDreq: false)
         {
             DefineInterruptGroup(0, inteOffset: 0xf8, intfOffset: 0xfc, intsOffset: 0x100);
             DefineInterruptGroup(1, inteOffset: 0x104, intfOffset: 0x108, intsOffset: 0x10c);
