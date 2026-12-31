@@ -69,6 +69,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             rowIntMode = false;
             
             currentRegister = 0;
+            expectsCommand = true;
         }
 
         public void Write(byte[] data)
@@ -92,10 +93,10 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         private void ProcessByte(byte data)
         {
-            // Check if this is a command byte (MSB is set)
-            if ((data & 0x80) != 0 || (data & 0xE0) == 0x20 || (data & 0xF0) == 0xA0)
+            // Only the first byte after START is a command, the next ones are data and may have any value
+            if (expectsCommand)
             {
-                // This is a command byte
+                expectsCommand = false;
                 ProcessCommand(data);
             }
             else if (currentRegister <= REG_DISPLAY_RAM_END)
@@ -221,8 +222,8 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public void FinishTransmission()
         {
-            // Reset state for next transaction
-            currentRegister = 0;
+            // The address pointer stays, a read may follow in its own transaction
+            expectsCommand = true;
         }
 
         /// <summary>
@@ -297,6 +298,7 @@ namespace Antmicro.Renode.Peripherals.I2C
         private byte[] intFlag;
         private List<byte[]> capturedWrites;
         private byte currentRegister;
+        private bool expectsCommand;
         
         // Settings
         private bool oscillatorEnabled;

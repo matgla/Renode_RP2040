@@ -192,8 +192,12 @@ namespace Antmicro.Renode.Peripherals.I2C
             // Handle special registers
             if (currentRegister == REG_RESET && value == 0xB6)
             {
-                // Reset command
+                // Reset command, it does not change what the sensor measures
+                var temperature = configuredTemperatureCelsius;
+                var pressure = configuredPressureHpa;
                 Reset();
+                SetTemperatureCelsius(temperature ?? 25.0);
+                SetPressureHpa(pressure ?? 1013.25);
                 return;
             }
 
@@ -455,7 +459,8 @@ namespace Antmicro.Renode.Peripherals.I2C
                 return 0;
             }
 
-            ulong converted = (ulong)((1048576 - rawPressure) - (var2 >> 12));
+            // Negative only for raw values out of the range of the sensor, the search below also tries these
+            ulong converted = (ulong)Math.Max(0, (1048576 - rawPressure) - (var2 >> 12));
             converted *= 3125;
 
             if (converted < 0x80000000)

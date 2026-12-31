@@ -157,7 +157,10 @@ namespace Antmicro.Renode.Peripherals.I2C
                 // Check for software reset
                 if ((value & CTRL_REG1_RST) != 0)
                 {
+                    // Registers are cleared, but the sensor still measures the same
+                    var (altitude, temperature) = (altitudeM, temperatureC);
                     Reset();
+                    SetData(altitude, temperature);
                     return;
                 }
                 registers[REG_CTRL_REG1] = value;

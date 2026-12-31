@@ -420,6 +420,11 @@ namespace Antmicro.Renode.Peripherals.I2C
         /// </summary>
         public bool IsDisplayOn => displayOn;
 
+        /// <summary>
+        /// Check if the display shows cleared pixels as lit.
+        /// </summary>
+        public bool IsInverted => inverted;
+
         private byte[] framebuffer;
         private bool displayOn;
         private bool inverted;

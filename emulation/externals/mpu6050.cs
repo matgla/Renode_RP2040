@@ -125,7 +125,14 @@ namespace Antmicro.Renode.Peripherals.I2C
                 // Check for device reset (bit 7 = 1)
                 if ((value & 0x80) != 0)
                 {
+                    // Registers are cleared, but the sensor still measures the same
+                    var (ax, ay, az) = (accelX, accelY, accelZ);
+                    var (gx, gy, gz) = (gyroX, gyroY, gyroZ);
+                    var temperature = temperatureC;
                     Reset();
+                    SetAcceleration(ax, ay, az);
+                    SetGyro(gx, gy, gz);
+                    SetTemperature(temperature);
                     return;
                 }
                 registers[REG_PWR_MGMT_1] = value;
