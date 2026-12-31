@@ -48,8 +48,24 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
         }
 
+        // Code that the startup of a program copies from flash (source) to RAM (target). Its instructions are hooked at the target
+        // before they get there, a hook at anything else does nothing. Used by loadFirmware
+        public void AddCopiedCode(ulong source, ulong target, ulong size)
+        {
+            copiedCode.Add(new[] { source, target, size });
+        }
+
+        public void ClearCopiedCode()
+        {
+            copiedCode.Clear();
+        }
+
         public void ScanMemories()
         {
+            foreach (var code in copiedCode)
+            {
+                Scan(code[0], code[2], code[1]);
+            }
             foreach (var region in CodeRegions)
             {
                 Scan(region.Key, region.Value);
@@ -106,6 +122,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void Scan(ulong start, ulong size)
         {
+            Scan(start, size, start);
+        }
+
+        private void Scan(ulong start, ulong size, ulong target)
+        {
             var memory = machine.SystemBus.ReadBytes(start, (int)size, context: cpus[0]);
             var found = 0;
             for (var offset = 0; offset + 3 < memory.Length;)
@@ -117,13 +138,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     continue;
                 }
                 var secondHalfword = (uint)(memory[offset + 2] | (memory[offset + 3] << 8));
-                if (IsEmulated(firstHalfword, secondHalfword) && Hook(start + (ulong)offset))
+                if (IsEmulated(firstHalfword, secondHalfword) && Hook(target + (ulong)offset))
                 {
                     found++;
                 }
                 offset += 4;
             }
-            this.Log(LogLevel.Debug, "Hooked {0} coprocessor instructions in 0x{1:X}-0x{2:X}", found, start, start + size - 1);
+            this.Log(LogLevel.Debug, "Hooked {0} coprocessor instructions in 0x{1:X}-0x{2:X}", found, target, target + size - 1);
         }
 
         private static bool IsEmulated(uint firstHalfword, uint secondHalfword)
@@ -369,6 +390,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         [Transient]
         private bool preOpcodeHooked;
+        private readonly List<ulong[]> copiedCode = new List<ulong[]>();
         private readonly HashSet<ulong> hooked = new HashSet<ulong>();
         private readonly HashSet<ulong> reportedUnhandled = new HashSet<ulong>();
         private readonly HashSet<ulong> reportedPanics = new HashSet<ulong>();

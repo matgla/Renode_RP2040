@@ -17,6 +17,8 @@
 #       address is shared with a following one (the .bss segment of an
 #       RP2350 image sits on the last IMAGE_DEF), so the rewrite restores
 #       the flash image. See BT9 in plans/generalization/PLAN_boot.txt.
+#       RP2350: segments that the startup code copies to RAM are reported to
+#       sysbus.coprocessors, which has to know their coprocessor instructions.
 # .bin: LoadBinary to the flash base.
 #
 # The whole flash is filled with 0xff (erased state) before the image is loaded,
@@ -68,16 +70,27 @@ def _check_elf(path, data):
         raise Exception("Only 32-bit ELF files are supported: %s" % path)
 
 
+def _coprocessors():
+    # Only RP2350 has them
+    try:
+        return monitor.Machine["sysbus.coprocessors"]
+    except Exception:
+        return None
+
+
 def _rewrite_load_segments(data):
+    coprocessors = _coprocessors()
     phoff = struct.unpack("<I", data[28:32])[0]
     phentsize, phnum = struct.unpack("<HH", data[42:46])
     for i in range(phnum):
         offset = phoff + i * phentsize
-        p_type, p_offset, _vaddr, p_paddr, p_filesz, _memsz, _flags, _align = struct.unpack(
+        p_type, p_offset, vaddr, p_paddr, p_filesz, _memsz, _flags, _align = struct.unpack(
             "<IIIIIIII", data[offset:offset + 32]
         )
         if p_type == PT_LOAD and p_filesz > 0:
             # Binary files are read as str in IronPython, so convert each byte
+            if vaddr != p_paddr and coprocessors is not None:
+                coprocessors.AddCopiedCode(p_paddr, vaddr, p_filesz)
             segment = Array[Byte]([ord(c) for c in data[p_offset:p_offset + p_filesz]])
             monitor.Machine["sysbus"].WriteBytes(segment, p_paddr)
 
@@ -108,6 +121,8 @@ def mc_loadFirmware(path):
     if not is_bin:
         _check_elf(path, data)
     _fill_flash()
+    if _coprocessors() is not None:
+        _coprocessors().ClearCopiedCode()
     if is_bin:
         _parse("sysbus LoadBinary @%s 0x%x" % (path, FLASH_BASE))
     else:
