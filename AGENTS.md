@@ -47,7 +47,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 - **Primary Language**: C# (for Renode peripherals)
 - **Testing**: Robot Framework + Python + xUnit (C#)
 - **Build System**: .NET SDK (for C#)
-- **Visualization**: Python (websockets, aiohttp)
+- **Board editor**: Python (aiohttp) and plain JavaScript, no build step
 
 ## Project Structure
 
@@ -95,9 +95,8 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── tests.yaml            # RP2040 test list
 │   ├── tests_rp2350.yaml     # RP2350 test list
 │   └── requirements.txt      # Python dependencies
-├── visualization/             # Web-based board visualization
-│   ├── visualization.py      # Renode integration script
-│   ├── visualization_server.py
+├── visualization/             # Board editor (Pico bench), nothing outside of this folder depends on it
+│   ├── bench/                # Board editor that runs firmware in Renode: server.py, bridge.py (inside Renode), index.html, models.js (parts library), examples.js (boards of pico-examples), import.js (reads .repl and .resc)
 │   └── requirements.txt
 ├── images/                    # Documentation images
 ├── logs/                      # Log output directory
@@ -122,7 +121,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 
 - **Renode Version**: 1.17.1 (highly coupled, use exactly this version)
 - **.NET SDK**: 10.0, for building C# peripherals (Renode 1.17 runs on .NET 10)
-- **Python 3**: For tests and visualization
+- **Python 3**: For tests and the board editor
 
 ### Setup
 
@@ -343,6 +342,15 @@ public class RP2040XXX : RP2040PeripheralBase, IRP2040Peripheral
 - Still not modelled: RP2350 interpolators, TMDS, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` (GPIO32-47, USB, QSPI: `GPIO_HI_IN` reads 0, HI writes are stored only). Divider calculation is immediate, not the datasheet's 8-cycle timing.
 - `RpGpioBase` keeps the last level written by the selected function (`peripheralLevel`), also while the output is off, and applies OUTOVER, OEOVER and pad OD to it. A peripheral must not read its own output back from the pin, OUTOVER may change it. All pin state is guarded by `lock (State)`; function change callbacks run without it, because SIO takes its own lock first.
 
+### Board Editor
+
+The editor depends on the models, never the other way round. `emulation/`, `cores/`, `boards/`, `run_firmware.resc` and the tests have to work without the folder `visualization/`; `test_server.py` checks that they do not mention it.
+
+- A model shows its state with events and read-only members that describe the device (`StateChanged`, `GetFramebuffer()`), not a picture of it. What is specific to the page (names of messages, polling, how long a segment must be driven to look lit) belongs to `bridge.py`.
+- A model never uses the time of the host, for example to skip changes that are too fast to be seen. It would lose events and make results depend on the speed of the computer.
+- A new device in the editor is one entry in `visualization/bench/models.js`, and one in `FACES` of `bridge.py` if it has a display.
+- Tests: `python3 -m unittest discover -s visualization/bench`, `node --test visualization/bench/test_import.js`
+
 ### Emulation Accuracy
 
 Renode uses optimizations that execute large numbers of instructions at once per core. This can cause accuracy issues for timing-sensitive scenarios. To improve accuracy:
@@ -353,9 +361,8 @@ emulation SetGlobalQuantum "0.000001"
 
 ## Security Considerations
 
-1. **PIO Simulator**: Downloads binary libraries from GitHub releases. Verify checksums if security is critical.
-2. **ELF Loading**: Simulation loads untrusted ELF files - ensure source is trusted
-3. **Network**: Visualization server opens a local web server - bind to localhost only
+1. **ELF Loading**: Simulation loads untrusted ELF files - ensure source is trusted
+2. **Network**: `visualization/bench/server.py` is a local web server. It listens on the loopback interface only and checks Host and Origin, keep it so: it can run Renode scripts
 
 ### RP2350
 
@@ -370,7 +377,6 @@ emulation SetGlobalQuantum "0.000001"
 
 1. **IronPython errors with .NET version**: Use Renode 1.17.1 `linux-portable.tar.gz` on Linux
 2. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
-3. **7-segment display rendering**: Sometimes requires refresh/zoom in visualization
 
 ## Development Workflow
 

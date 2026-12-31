@@ -1,0 +1,904 @@
+<!DOCTYPE html>
+<!--
+  index.html
+
+  Copyright (c) 2026 Mateusz Stadnik <matgla@live.com>
+
+  Distributed under the terms of the MIT License.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pico bench editor</title>
+<meta name="claude:search" content="An interactive prototype of a board editor for a Raspberry Pi Pico simulator. A person builds circuit boards and front panels from LEDs, buttons, 7-segment displays and text, wires them to Pico pins by dragging, then switches to Use mode to press the buttons and watch the display. It also writes a Renode platform file. Colours come from Solarized, Catppuccin, Everforest or Gruvbox, light or dark. Looks like green circuit boards on a desk mat; a breadboard or PCB simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=B612+Mono:wght@400;700&display=swap">
+<link rel="stylesheet" href="vendor/xterm.css">
+<script src="models.js"></script>
+<script src="import.js"></script>
+<script src="examples.js"></script>
+<script defer src="vendor/xterm.js"></script>
+<script defer src="vendor/addon-fit.js"></script>
+<style>
+:root{color-scheme:light dark;
+--mat:light-dark(#eee8d5,#073642);--dot:light-dark(#cfcab8,#25505b);--matink:light-dark(#586e75,#93a1a1);--panel:light-dark(#fdf6e3,#002b36);--ink:light-dark(#073642,#eee8d5);--soft:light-dark(#586e75,#93a1a1);--line:light-dark(#ddd6c1,#1f4b57);--well:light-dark(#eee8d5,#0d4351);--mark:light-dark(#268bd2,#2aa198);--onmark:light-dark(#002b36,#002b36);--bad:light-dark(#b3221f,#ff8078);--wire:#93a1a1;--hot:#e0b020;--pico:#2b9468;--picoedge:#80bfa4;
+--shadow:0 0 0 1px light-dark(#0000000f,#ffffff12),0 4px 14px #00000024;--ui:Barlow,"Segoe UI",sans-serif;--mono:"B612 Mono",ui-monospace,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+body[data-look=light]{color-scheme:light!important}body[data-look=dark]{color-scheme:dark!important}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--mat);color:var(--ink);font:500 15px/1.4 var(--ui)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none;border-radius:8px}
+:focus-visible{outline:3px solid var(--mark);outline-offset:2px}
+#scene{position:fixed;inset:0;width:100%;height:100%;touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#scene.pan{cursor:grabbing}
+#scene :focus{outline:none}
+#scene :focus-visible>.focus{stroke:var(--mark);stroke-width:4}
+.focus{fill:none;stroke:none;pointer-events:none}
+.sel>.focus{stroke:var(--mark);stroke-width:3}
+.edit .clash>.focus{stroke:#ff5a4d;stroke-width:3;stroke-dasharray:8 5}
+.edit [data-t=part],.edit [data-t=board]{cursor:move}
+.edit [data-t=term]{cursor:crosshair}
+.use [data-kind=button]{cursor:pointer}
+.use [data-t=handle],.use .term{display:none}
+[data-t=handle]{cursor:nwse-resize}
+.silk{font:600 13px var(--mono);paint-order:stroke;stroke-width:5px;stroke-linejoin:round}
+.pin{font:400 7.5px var(--mono);fill:#fff;opacity:.9}
+.wire{fill:none;stroke:var(--wire);stroke-width:3;stroke-linecap:round}
+.wireback{fill:none;stroke:#0003;stroke-width:5;stroke-linecap:round}
+.wg{pointer-events:none}.use .wg{opacity:.8}.plug{fill:var(--wire);stroke:#0005;stroke-width:1.5}.wg.hot .plug{fill:var(--hot)}.edit.focused .wg{opacity:.4}.edit.focused .wg.hot{opacity:1}.wg.hot .wire{stroke:var(--hot);stroke-width:3.5}
+.nowires .wg{display:none}.edit.nowires .wg.hot{display:inline}
+.term circle.dot{fill:#fff;stroke:#3a3e44;stroke-width:2}.term.on circle.dot{fill:#c9b27c}
+.free{fill:var(--mark);opacity:0}.wiring .free{opacity:.45}.wiring .free.near{opacity:1}.wiring .free.no{opacity:0}
+.uname{font:600 13px var(--mono);fill:#fff}
+#blocks{position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:0}
+.scr{position:absolute;overflow:hidden;background:var(--panel);border-radius:4px;color:var(--soft)}.scr>div:not(.say){position:absolute;inset:3px 4px}.scr .say{position:absolute;inset:0;padding:.6em;overflow:auto;white-space:pre-wrap}
+.big{position:absolute;height:auto;line-height:1;color:#fff;background:#fff2;border-radius:4px;font-weight:600;padding:.35em .6em}.big:hover{background:#fff4}
+.use~#blocks .scr,.use~#blocks .big{pointer-events:auto}
+.lit{opacity:0}.on>.lit{opacity:1}
+.cap{transition:transform .06s}.down .cap{transform:translateY(3px)}
+@media(prefers-reduced-motion:reduce){.cap{transition:none}}
+
+.bar{user-select:none;-webkit-user-select:none;position:fixed;z-index:1;display:flex;align-items:center;gap:4px;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:5px}
+.bar button{height:40px;min-width:40px;padding:0 12px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.bar button:hover{background:var(--well)}
+.bar button:disabled{opacity:.35;cursor:default;background:none}
+.bar button[aria-pressed=true]{background:var(--well)}
+.bar svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#file{top:12px;left:12px}
+#name{width:140px;height:40px;border:0;background:none;padding:0 10px;font-weight:700;font-size:17px;border-radius:8px}
+#name:hover{background:var(--well)}
+#mode{top:12px;left:50%;transform:translateX(-50%)}
+#mode button[aria-pressed=true]{background:var(--mark);color:var(--onmark)}
+#tools{top:12px;right:12px}
+#dock{bottom:14px;left:50%;transform:translateX(-50%);gap:2px;max-width:calc(100vw - 24px)}
+#dock button{height:74px;width:82px;flex-direction:column;gap:3px;padding:4px;font-size:13px;touch-action:none;cursor:grab}
+#dock svg{width:52px;height:40px;stroke:none;fill:initial}
+#dock i{align-self:center;width:1px;height:48px;background:var(--line);margin:0 4px}#dock .more svg{width:26px;height:40px;stroke:currentColor;fill:none}
+.side{position:fixed;z-index:3;left:12px;top:72px;bottom:104px;width:316px;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;padding:12px 6px 6px 12px;gap:8px}
+.side header{display:flex;gap:6px;padding-right:6px}.side input{flex:1;min-width:0;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 12px;font-size:15px}.side header button{width:40px;height:40px;background:var(--well);font-weight:600}
+.tree{flex:1;overflow:auto;overscroll-behavior:contain;padding-right:6px}.tree summary{cursor:pointer;padding:7px 4px;font-weight:700;font-size:14px;border-radius:6px;position:sticky;top:0;background:var(--panel);z-index:1}.tree summary:hover{background:var(--well)}.tree summary span{float:right;font-weight:400;color:var(--soft);font-variant-numeric:tabular-nums}
+.tree details details{margin-left:14px}.tree details details summary{font-weight:600;position:static}
+.tree button{display:grid;grid-template-columns:46px 1fr;gap:1px 10px;align-items:center;width:100%;padding:6px 8px;text-align:left;cursor:grab;touch-action:pan-y;border-radius:8px}.tree button:hover{background:var(--well)}
+.tree svg{grid-row:1/3;width:46px;height:38px}.tree b{font-size:14px;align-self:end}.tree small{font-size:13px;color:var(--soft);align-self:start;line-height:1.25}.tree p{margin:14px 4px;color:var(--soft);font-size:14px}
+.side select{height:40px;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 8px;font-size:14px}#new{height:40px;flex:1;background:var(--well);font-weight:600;font-size:14px;width:auto}
+#ptree button{cursor:pointer}#ptree .own{display:flex;align-items:center;border-radius:8px}#ptree .own button:first-child{min-width:0}#ptree .own b,#ptree .own small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#ptree .own .x{display:block;width:34px;height:34px;padding:0;text-align:center;flex:none;color:var(--soft)}#ptree .own .x:hover{color:var(--bad)}#ptree [aria-current]{background:var(--well);box-shadow:inset 3px 0 var(--mark)}#ptree .no b{color:var(--soft)}#ptree code{font:400 12.500px var(--mono);display:block;margin-top:4px;user-select:all;overflow-wrap:anywhere}
+#card label.ctl{grid-template-columns:1fr auto;gap:0 8px}.ctl input{grid-column:1/3;width:100%;margin:0;height:26px;accent-color:var(--mark)}.ctl output{font:400 13px var(--mono)}
+.mod text{font-family:'B612 Mono',monospace}.mod image{image-rendering:pixelated}
+#zoom{bottom:14px;right:12px}
+#zoom output{width:46px;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+#note{position:fixed;left:14px;bottom:14px;max-width:250px;font-size:13px;color:var(--matink);pointer-events:none}
+[hidden]{display:none!important}
+
+#card{position:fixed;z-index:2;width:264px;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:grid;gap:12px;max-height:calc(100% - 90px);overflow:auto}
+#card header{display:flex;gap:6px;align-items:center}
+#card input[type=text]{flex:1;height:38px;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 10px;font:700 14px var(--mono)}
+#card select{height:36px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 4px;font:400 13px var(--mono)}
+#card label{display:grid;grid-template-columns:80px 1fr;align-items:center;gap:8px;font-size:14px}
+#card label.chk{grid-template-columns:20px 1fr}#card input[type=checkbox]{width:18px;height:18px;margin:0;accent-color:var(--mark)}
+#card .pins{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+#card .pins label{grid-template-columns:32px 1fr;gap:4px;font:700 13px var(--mono)}
+#card input[type=number]{width:100%;height:36px;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 8px;font:400 14px var(--mono)}
+.hint{margin:0;font-size:14px;color:var(--soft)}
+.sw{display:flex;gap:5px;flex-wrap:wrap}
+.sw button{width:32px;height:32px;border-radius:50%;border:2px solid var(--panel);box-shadow:0 0 0 1px var(--line)}
+.sw button[aria-pressed=true]{box-shadow:0 0 0 3px var(--ink)}
+.row{display:flex;gap:6px}.row button,dialog button{flex:1;height:38px;background:var(--well);font-weight:600;padding:0 6px}
+.row button:hover,dialog button:hover{background:var(--line)}
+.del{color:var(--bad)}
+.warn{margin:0;color:var(--bad);font-size:14px}
+
+#mat i{width:22px;height:22px;border-radius:50%;background:var(--mat);box-shadow:0 0 0 2px var(--panel),0 0 0 3.5px var(--soft)}
+#mats{position:fixed;top:72px;right:12px;width:500px;grid-template-columns:1fr 1fr;align-items:start;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:grid;gap:12px;z-index:5}
+#mats>div{display:grid;gap:12px}#mats{max-height:calc(100% - 90px);overflow:auto}#mats label{display:grid;grid-template-columns:76px 1fr;align-items:center;font-size:14px}
+#mats input[type=text]{height:36px;width:100%;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:0 10px;font:400 14px var(--mono)}#mats input[type=range]{width:100%;margin:0;height:28px;accent-color:var(--mark)}
+#pals{display:grid;grid-template-columns:1fr 1fr;gap:6px}#pals button{display:grid;gap:5px;padding:7px;background:var(--well);font-size:13px;font-weight:600;text-align:left}#pals button[aria-pressed=true]{box-shadow:0 0 0 2.500px var(--mark)}#pals span{display:flex;height:16px;border-radius:4px;overflow:hidden}#pals i{flex:1}
+#wheel{position:relative;width:168px;height:168px;justify-self:center;border-radius:50%;touch-action:none;cursor:crosshair;background:radial-gradient(closest-side,#fff,#fff0),conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+#wheel::after{content:"";position:absolute;inset:0;border-radius:50%;background:#000;opacity:var(--shade,0);pointer-events:none}
+#wheel b{position:absolute;z-index:1;width:20px;height:20px;margin:-10px;border-radius:50%;background:var(--mat);border:3px solid #fff;box-shadow:0 0 0 1.500px #0009;pointer-events:none}
+#runs{top:12px;left:272px}#fwname{max-width:104px;overflow:hidden;text-overflow:ellipsis}#run.go{background:var(--mark);color:var(--onmark)}
+#huge{position:fixed;inset:0;background:#0007;display:grid;place-items:center;z-index:7}#huge section{width:min(1000px,calc(100vw - 24px));height:min(720px,calc(100vh - 24px));background:var(--panel);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;padding:10px 12px 12px;gap:8px}
+#huge header{display:flex;gap:6px;align-items:center;font:700 15px var(--mono)}#huge strong{margin-right:auto}#huge button{height:36px;padding:0 12px;font-size:14px;font-weight:600;background:var(--well)}#huge-scr{flex:1;position:relative;overflow:hidden}#huge-scr>div{position:absolute;inset:0}
+body{--foot:0px}#dock,#note,#zoom{margin-bottom:var(--foot)}.side{margin-bottom:var(--foot)}
+#log{position:fixed;left:12px;right:12px;bottom:12px;height:calc(var(--foot) - 12px);z-index:3;background:var(--panel);border-radius:12px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+#log header{display:flex;gap:8px;align-items:center;padding:7px 8px 7px 12px;cursor:ns-resize;touch-action:none;font-size:14px}#log strong{margin-right:auto;user-select:none;white-space:nowrap}#log input,#log select{height:32px;border:1px solid var(--line);border-radius:7px;background:var(--well);padding:0 9px;font-size:14px}#log input{width:200px;min-width:0}#log button{height:32px;padding:0 11px;background:var(--well);font-weight:600;font-size:14px}#log button:hover{background:var(--line)}
+#lines{flex:1;overflow:auto;padding:0 12px 10px;font:400 12.500px/1.5 var(--mono);overscroll-behavior:contain}#lines div{white-space:pre-wrap;overflow-wrap:anywhere}#lines .w{border-left:3px solid var(--hot);padding-left:7px}#lines .e{border-left:3px solid var(--bad);padding-left:7px;color:var(--bad);font-weight:700}#lines .d{color:var(--soft)}#lines:empty::after{content:attr(data-empty);color:var(--soft);font-family:var(--sans,inherit)}
+#log-n{min-width:20px;height:20px;border-radius:10px;padding:0 6px;font-size:12px;line-height:20px;background:var(--bad);color:var(--panel)}
+.link{stroke-dasharray:7 5}#toast.ok{border-color:var(--mark);top:auto;bottom:calc(16px + var(--foot))}body[data-mode=edit] #toast.ok{bottom:calc(112px + var(--foot))}
+.seglit{opacity:var(--dim,1)}.blinks .seglit{animation:blink var(--blink) step-end infinite}@keyframes blink{50%{opacity:0}}
+.scr:focus-within{outline:2px solid var(--mark);outline-offset:1px}
+#toast{position:fixed;top:72px;left:50%;transform:translateX(-50%);width:min(560px,calc(100vw - 24px));background:var(--panel);border:2px solid var(--bad);border-radius:12px;box-shadow:var(--shadow);padding:12px;display:flex;gap:12px;align-items:start;z-index:6}
+#toast p{margin:0;flex:1;white-space:pre-wrap;overflow-wrap:anywhere;max-height:40vh;overflow:auto}#toast button{height:36px;padding:0 12px;background:var(--well);font-weight:600}
+dialog pre{margin:0;padding:12px;border-radius:8px;background:var(--well);font:400 14px var(--mono)}
+.drop #scene{outline:4px dashed var(--mark);outline-offset:-10px}
+dialog{border:0;border-radius:14px;background:var(--panel);color:var(--ink);width:min(660px,calc(100vw - 24px));padding:18px;box-shadow:var(--shadow)}
+dialog[open]{display:grid;gap:12px}dialog::backdrop{background:#0b1a2099}
+dialog h2{margin:0;font-size:22px;line-height:1.1}dialog p{margin:0;color:var(--soft)}
+dialog textarea{width:100%;height:min(46vh,400px);resize:vertical;border:1px solid var(--line);border-radius:8px;background:var(--well);padding:12px;font:400 13px/1.5 var(--mono);white-space:pre}
+dialog .row{flex-wrap:wrap}dialog .row button{flex:1 0 auto;white-space:nowrap;padding:0 14px}dialog .row button.main{background:var(--mark);color:var(--onmark)}
+dialog .row button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+#msg{min-height:1.4em}
+@media(max-width:1420px){#name{width:110px}#runs{left:242px}.txt{display:none}}
+@media(max-width:1000px){.side{top:128px}#runs{top:70px;left:12px}.bar button{padding:0 10px}#note{bottom:112px}#zoom{bottom:112px}}
+@media(max-width:620px){
+#mats{top:130px;left:12px;width:auto;grid-template-columns:1fr}#file{right:12px}#name{flex:1}#runs{top:128px}#toast{top:190px}#mode{top:70px;left:12px;transform:none}#tools{top:70px}
+#card{left:12px!important;right:12px;top:auto!important;bottom:112px;width:auto;max-height:44vh}
+#card input,#card select{font-size:16px!important}
+#dock{justify-content:space-between;width:calc(100vw - 24px)}#dock button{width:auto;flex:1;min-width:0}#dock .recent,#dock i{display:none}.side{top:186px;right:12px;width:auto}#log header{flex-wrap:wrap}#log input{flex:1}
+#note{max-width:170px}}
+</style>
+</head>
+<body>
+<svg id="scene" aria-label="Workbench with boards and parts">
+<defs>
+<pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="0" cy="0" r="1.3" fill="var(--dot)"/><circle cx="20" cy="0" r="1.3" fill="var(--dot)"/><circle cx="0" cy="20" r="1.3" fill="var(--dot)"/><circle cx="20" cy="20" r="1.3" fill="var(--dot)"/></pattern>
+<pattern id="lcddots" width="4.2" height="5.2" patternUnits="userSpaceOnUse"><rect width="3.7" height="4.7" fill="#0d1a12" opacity=".09"/></pattern>
+<linearGradient id="metal" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#e9edef"/><stop offset="1" stop-color="#a9b3b8"/></linearGradient>
+</defs>
+<g id="world"></g>
+</svg>
+
+<div id="blocks"></div><div id="parked" hidden></div>
+<div id="huge" hidden><section aria-label="Enlarged terminal"><header><strong id="huge-t"></strong><button id="huge-c">Clear</button><button id="huge-x">Shrink</button></header><div id="huge-scr"></div></section></div>
+<div class="bar" id="file"><button id="projects" title="Projects and examples (P)" aria-label="Projects and examples" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 6h6l2 2h10v11H3z"/></svg></button><input id="name" aria-label="Project name" maxlength="40" autocomplete="off">
+<button id="files" title="Project files" aria-label="Project files"><svg viewBox="0 0 24 24"><path d="M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6"/></svg></button></div>
+<div class="bar" id="runs"><button id="fw" title="Choose firmware (.elf, .uf2, .bin) or drop it on the bench"><svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.500"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><span class="txt" id="fwname">Firmware</span></button><input type="file" id="fwfile" accept=".elf,.uf2,.bin" hidden aria-label="Firmware file">
+<button id="run"><svg viewBox="0 0 24 24"><path id="run-i" d="M7 4v16l13-8z"/></svg><span class="txt" id="run-t">Run</span></button>
+<button id="reset" title="Reset the board" aria-label="Reset the board"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-5M19 3v5h-5"/></svg></button>
+
+<button id="logs" title="Renode log" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 10h11M4 14h14M4 18h8"/></svg><span class="txt">Log</span><span id="log-n" hidden></span></button></div>
+<div class="bar" id="mode" role="group" aria-label="Mode">
+<button id="m-use" title="Press buttons, watch outputs (E toggles)">Use</button><button id="m-edit" title="Move and wire parts (E toggles)">Edit</button></div>
+<div class="bar" id="tools">
+<button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a6 6 0 0 1 0 12h-3"/></svg></button>
+<button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg viewBox="0 0 24 24"><path d="m15 5 5 5-5 5M20 10H10a6 6 0 0 0 0 12h3"/></svg></button>
+<button id="wires" title="Show wires (W)" aria-label="Show wires"><svg viewBox="0 0 24 24"><circle cx="5" cy="18" r="2.5"/><circle cx="19" cy="6" r="2.5"/><path d="M7.5 18C16 18 8 6 16.500 6"/></svg><span class="txt">Wires</span></button>
+<button id="mat" title="Colours" aria-label="Colours" aria-expanded="false"><i></i></button>
+<button id="look"><svg viewBox="0 0 24 24"><path id="look-i" d=""/></svg></button></div>
+<section id="mats" hidden aria-label="Colours"><div><strong>Theme</strong><div id="pals" role="group" aria-label="Theme"></div></div>
+<div><strong>Mat colour</strong><div class="sw" id="matsw" role="group" aria-label="Mat colour"></div>
+<div id="wheel" tabindex="0" role="group" aria-label="Colour wheel. Left and right change hue, up and down change saturation."><b></b></div>
+<label for="matv">Brightness<input type="range" id="matv" min="0" max="100"></label>
+<label for="matc">Hex<input type="text" id="matc" maxlength="7" spellcheck="false" autocomplete="off"></label>
+<div class="row"><button id="matd">Theme default</button></div></div></section>
+<div class="bar" id="dock" role="group" aria-label="Add to the bench"></div>
+<div class="bar" id="zoom"><button id="zo" aria-label="Zoom out">−</button><output id="zv"></output><button id="zi" aria-label="Zoom in">+</button><button id="fit" title="Fit everything (F)">Fit</button></div>
+<div id="note"></div>
+<section id="log" hidden aria-label="Renode log"><header><strong>Renode log</strong><input id="log-q" type="search" placeholder="Filter" aria-label="Filter the log" autocomplete="off" spellcheck="false"><select id="log-l" aria-label="Lowest level"><option value="0">Everything</option><option value="2">Warnings and errors</option><option value="3">Errors</option></select><button id="log-c">Clear</button><button id="log-y">Copy</button><button id="log-x" aria-label="Close the log">✕</button></header><div id="lines" tabindex="0"></div></section>
+<section id="proj" class="side" hidden aria-label="Projects"><header><input id="pfind" type="search" placeholder="Search projects and examples" aria-label="Search projects and examples" autocomplete="off" spellcheck="false"><button id="proj-x" aria-label="Close the projects">✕</button></header><header><button id="new">New project</button><select id="pchip" aria-label="Examples for"><option value="rp2040">Pico</option><option value="rp2350">Pico 2</option></select></header><div id="ptree" class="tree"></div></section>
+<section id="lib" class="side" hidden aria-label="Parts library"><header><input id="find" type="search" placeholder="Search parts" aria-label="Search parts" autocomplete="off" spellcheck="false"><button id="lib-x" aria-label="Close the parts library">✕</button></header><div id="tree" class="tree"></div></section>
+<section id="card" hidden aria-label="Selected item"></section>
+
+</section>
+<div id="toast" role="alert" hidden><p id="toast-t"></p><button id="toast-x">Close</button></div>
+<dialog id="how" aria-labelledby="ht"><h2 id="ht">Running firmware needs Renode</h2><p>This page only simulates signals. To run real firmware on your boards, start the local server from the repository folder and open the address it prints:</p>
+<pre>python3 visualization/bench/server.py</pre><p>There you choose an .elf, .uf2 or .bin file, press Run and type into the serial terminal.</p><div class="row"><button id="how-x" class="main">Close</button></div></dialog>
+<dialog id="dlg" aria-labelledby="dt"><h2 id="dt">Project files</h2>
+<div class="row"><button id="f-repl">Platform (.repl)</button><button id="f-resc">Script (.resc)</button><button id="f-json">Layout (.json)</button></div>
+<p id="fd"></p><textarea id="ft" spellcheck="false" aria-label="File content"></textarea><p id="msg" role="status"></p>
+<div class="row"><button id="copy" class="main">Copy</button><button id="save" hidden>Download</button><button id="load">Load this text</button><button id="pick">Open file…</button><input type="file" id="anyfile" multiple accept=".repl,.resc,.json,.elf,.uf2,.bin" hidden aria-label="Board or firmware file"><button id="demo">Counter example</button><button id="shut">Close</button></div></dialog>
+
+<script>
+{
+const P=20,$=i=>document.getElementById(i),svg=$('scene'),world=$('world'),card=$('card');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const hexmix=(a,b,k)=>'#'+[1,3,5].map(i=>Math.round(parseInt(a.slice(i,i+2),16)*(1-k)+parseInt(b.slice(i,i+2),16)*k).toString(16).padStart(2,'0')).join('');
+const UI=['mat','dot','matink','panel','ink','soft','line','well','mark','onmark','bad'];
+// published palettes for the interface. light/dark follow UI. Boards and lamps are tuned so that green stays green and red reads as lit; lamp and cap: red, yellow or orange, green, blue; pcb: board and Pico greens
+const PALS={
+ Solarized:{light:'eee8d5 cfcab8 586e75 fdf6e3 073642 586e75 ddd6c1 eee8d5 268bd2 002b36 b3221f',dark:'073642 25505b 93a1a1 002b36 eee8d5 93a1a1 1f4b57 0d4351 2aa198 002b36 ff8078',lamp:'ff5f56 f0b000 62d470 4aa8ea',cap:'dc322f b58900 859900 268bd2',pcb:'1c7350 2b9468',violet:'6c71c4',wire:'93a1a1',hot:'e0b020'},
+ Catppuccin:{light:'dce0e8 bcc0cc 4c4f69 eff1f5 4c4f69 6c6f85 ccd0da e6e9ef 1e66f5 eff1f5 d20f39',dark:'1e1e2e 45475a cdd6f4 181825 cdd6f4 a6adc8 45475a 313244 89b4fa 11111b f38ba8',lamp:'ff5d6c ffab70 7ddc84 74a8ff',cap:'d20f39 df8e1d 40a02b 1e66f5',pcb:'1c7548 2b9863',violet:'8839ef',wire:'9399b2',hot:'89b4fa'},
+ Everforest:{light:'e6e2cc bdc3af 5c6a72 fdf6e3 4f5b62 6f7b75 e0dcc7 f4f0d9 35708f fdf6e3 c23b38',dark:'2d353b 475258 d3c6aa 232a2e d3c6aa 9da9a0 475258 343f44 a7c080 232a2e e67e80',lamp:'f85552 f0b43c 86d47c 6cc0d8',cap:'e0504d dfa000 8da101 3a94c5',pcb:'2b7455 3a9470',violet:'a3558f',wire:'9da9a0',hot:'dbbc7f'},
+ Gruvbox:{light:'d5c4a1 bdae93 3c3836 fbf1c7 3c3836 665c54 d5c4a1 f2e5bc 076678 fbf1c7 9d0006',dark:'32302f 504945 ebdbb2 1d2021 ebdbb2 a89984 504945 3c3836 fabd2f 1d2021 fb4934',lamp:'fb4934 fe9a19 8ed05a 7ab8c8',cap:'cc241d d79921 98971a 458588',pcb:'356a48 4c8c62',violet:'8f3f71',wire:'a89984',hot:'fabd2f'},
+ Nord:{light:'e5e9f0 c3ccda 2e3440 f4f6f9 2e3440 4c566a d3dae5 e5e9f0 4a6d97 ffffff a3434d',dark:'2e3440 434c5e d8dee9 242933 eceff4 a9b4c6 434c5e 3b4252 88c0d0 2e3440 e08790',lamp:'ff6b6b ffc65c 8fdc84 81c1f1',cap:'bf616a dba83e 6f9e63 5e81ac',pcb:'2a6b54 3c8f70',violet:'8f6a9c',wire:'a9b4c6',hot:'ebcb8b'},
+ 'Tokyo Night':{light:'d0d5e3 b4bbd1 343b58 eceef4 343b58 565f89 c4c8da dcdfe9 2959aa ffffff b8274c',dark:'1a1b26 3b4261 c0caf5 16161e c0caf5 9aa5ce 3b4261 292e42 7aa2f7 16161e f7768e',lamp:'ff6078 ff9e64 9ede6a 7dcfff',cap:'d9506a e0a040 6f9e45 4f7fe0',pcb:'1b6e5a 2a9a7e',violet:'7a55c7',wire:'9aa5ce',hot:'ff9e64'},
+ 'Rosé Pine':{light:'f2e9e1 d3c9c3 575279 fffaf3 575279 6e6a86 dfdad9 f4ede8 286983 fffaf3 a8476a',dark:'191724 403d52 e0def4 1f1d2e e0def4 a8a4c2 403d52 2a273f c4a7e7 191724 eb6f92',lamp:'ff6386 f6c177 8fdca0 9ccfd8',cap:'c4486b ea9d34 4f9a7a 286983',pcb:'24695c 35907e',violet:'907aa9',wire:'a8a4c2',hot:'f6c177'},
+ Dracula:{light:'ece7d3 cbc5ad 1f1f1f fffbeb 1f1f1f 5e5941 dcd6bd f3eeda 644ac9 ffffff b32e20',dark:'282a36 44475a f8f8f2 21222c f8f8f2 b6bbd3 44475a 343746 bd93f9 21222c ff7777',lamp:'ff5555 ffb86c 50fa7b 8be9fd',cap:'e0484a f0a848 3fae5c 4a95bd',pcb:'1f7048 2f9a66',violet:'7d5bbe',wire:'b6bbd3',hot:'ff9ad5'},
+ GitHub:{light:'eaeef2 c8d1da 1f2328 ffffff 1f2328 59636e d1d9e0 f0f3f6 0969da ffffff cf222e',dark:'0d1117 2a313a e6edf3 161b22 e6edf3 9198a1 3d444d 212830 4493f8 0d1117 ff7b72',lamp:'ff5c52 f0b72f 4ac26b 58a6ff',cap:'cf222e d4a72c 1a7f37 0969da',pcb:'17693a 238c50',violet:'8250df',wire:'9198a1',hot:'58a6ff'},
+ 'High contrast':{light:'ffffff b0b0b0 000000 ffffff 000000 333333 000000 ececec 0033cc ffffff b00000',dark:'000000 4a4a4a ffffff 000000 ffffff e0e0e0 ffffff 262626 ffe600 000000 ff8a8a',lamp:'ff3030 ffc400 30ff60 40b0ff',cap:'d00000 ffd500 008a2e 0050d0',pcb:'005a2b 0a7d40',violet:'7a00c8',wire:'c8c8c8',hot:'ffe600'}};
+const LIGHT={},CAPS={},PCB={},pal=(p,k)=>PALS[p][k].split(' ').map(c=>'#'+c);
+let palette='Solarized';
+function usePalette(){const l=pal(palette,'lamp'),c=pal(palette,'cap'),[board]=pal(palette,'pcb'),v=pal(palette,'violet')[0],d=pal(palette,'dark'),w=pal(palette,'light');
+ ['red','amber','green','blue'].forEach((n,i)=>LIGHT[n]=l[i]);LIGHT.white='#f6f6f2';
+ ['red','yellow','green','blue'].forEach((n,i)=>CAPS[n]=c[i]);CAPS.white='#f1f0ec';CAPS.black=d[7];
+ const deep=x=>[hexmix(x,'#000000',.42),'#ffffff'];Object.assign(PCB,{green:[board,'#ffffff'],black:[d[7],d[4]],blue:deep(c[3]),red:deep(c[0]),purple:deep(v),white:[w[3],w[4]]})}
+usePalette();
+const LABELS='GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15 GP16 GP17 GND GP18 GP19 GP20 GP21 GND GP22 RUN GP26 GP27 AGND GP28 VREF 3V3 3VEN GND VSYS VBUS'.split(' ');
+// Pico pins at rotation 0 (USB left): 1-20 along the bottom, 21-40 back along the top
+const PINS=LABELS.map((l,i)=>({l,gp:/^GP\d/.test(l)?+l.slice(2):null,x:i<20?i+.5:39-i+.5,y:i<20?7.5:.5,d:i<20?1:-1}));
+const GPIO=PINS.filter(p=>p.gp!==null).map(p=>p.gp);
+const segPins=['A','B','C','D','E','F','G','DP'];
+const LCD={dx:4.2,dy:5.2}; // steps between the dots of the character display, see #lcddots
+const KIND={
+ pico:{w:20,h:8,terms:()=>[]},
+ led:{label:'LED',base:'led',w:2,h:2,color:'red',colors:LIGHT,terms:()=>[['A',0,1,-1,0]]},
+ button:{label:'Button',base:'button',w:4,h:4,color:'red',colors:CAPS,terms:()=>[['S',0,2,-1,0]]},
+ seg1:{label:'Digit',base:'digit',w:8,h:9,digits:1,color:'red',colors:LIGHT,terms:()=>segPins.map((n,i)=>[n,i+.5,0,0,-1])},
+ seg4:{label:'4 digits',base:'display',w:20,h:9,digits:4,color:'red',colors:LIGHT,terms:()=>[...segPins,'D1','D2','D3','D4'].map((n,i)=>[n,i+4.5,0,0,-1])}};
+KIND.text={label:'Text',base:'text',w:2.5,h:2,color:'ink',colors:{ink:1},terms:()=>[]};
+KIND.uart={label:'Serial',base:'serial',w:20,h:13,color:'ink',colors:{ink:1},terms:()=>[['RX',2,0,0,-1],['TX',4,0,0,-1]]};
+const MODEL={};
+for(const m of MODELS){MODEL[m.kind]=m;KIND[m.kind]={label:m.label,base:m.kind+'_',w:m.w,h:m.h,color:'ink',colors:{ink:1},terms:()=>m.i2c?[['SDA',3.5,0,0,-1],['SCL',4.5,0,0,-1],...Object.keys(m.irq||{}).map((n,i)=>[n,5.5+i,0,0,-1])]:[['OUT',0,2,-1,0]]}}
+const value=(p,c)=>p.set?.[c.k]??c.val,shown=(p,c)=>{const v=value(p,c),d=(String(c.step).split('.')[1]||'').length;return v.toFixed(d)+(c.unit==='°'?'':' ')+c.unit};
+const settings=ps=>ps.flatMap(p=>!MODEL[p.kind]||partWhy(p)?[]:[...(p.calls||[]),...MODEL[p.kind].set.flatMap(c=>c.calls(value(p,c),p))].map(([m,...a])=>[MODEL[p.kind].analog?'adc':p.name,m,a]));
+// GP0 is SDA of i2c0, GP1 its SCL, GP2 is SDA of i2c1 and so on
+const i2cOf=g=>'i2c'+(g>>1&1);
+function i2cPart(p){const{SDA,SCL}=p.pins;if(SDA===undefined&&SCL===undefined)return{why:'Connect SDA and SCL to a pair of I2C pins, for example GP4 and GP5.'};
+ if(SDA===undefined||SCL===undefined)return{why:`Connect ${SDA===undefined?'SDA':'SCL'} too.`};
+ const bus=i2cOf(SDA);if(bus!==i2cOf(SCL))return{why:`SDA is on ${bus} but SCL is on ${i2cOf(SCL)}. Use pins of one bus.`};
+ if(pico().chip==='rp2350')return{why:'I2C of the Pico 2 is not simulated yet, so this part does nothing. Use a Pico.'};
+ const twin=doc.parts.find(q=>q!==p&&MODEL[q.kind]?.i2c&&address(q)===address(p)&&q.pins.SDA!==undefined&&q.pins.SCL!==undefined&&i2cOf(q.pins.SDA)===bus);
+ return twin?{why:`${twin.name} has the same address on ${bus}. Change one of them.`}:{bus}}
+const address=p=>p.addr??MODEL[p.kind].i2c.addrs[0],hex=a=>'0x'+a.toString(16).toUpperCase().padStart(2,'0');
+const partWhy=p=>MODEL[p.kind].i2c?i2cPart(p).why:p.pins.OUT===undefined?'Connect it to an ADC pin: GP26, GP27 or GP28.':pico().chip==='rp2350'?'The ADC of the Pico 2 is not simulated yet, so this part does nothing. Use a Pico.':'';
+// As with UART, tell when the firmware uses other pins. The model answers anyway, hardware would not
+function i2cNote(p){const u=i2cPart(p),m=link.pins?.[u.bus];if(!m||!powered()||link.time<1||(m.sda>>>p.pins.SDA&1&&m.scl>>>p.pins.SCL&1))return'';
+ const used=GPIO.filter(g=>(m.sda|m.scl)>>>g&1).map(g=>'GP'+g);return used.length?`firmware has ${u.bus} on ${used.join(', ')}`:`firmware does not use ${u.bus}`}
+// Pico pins that can be TX and RX of a UART
+const UARTS={rp2040:[[[0,1],[12,13],[16,17]],[[4,5],[8,9],[20,21]]],rp2350:[[[0,1],[2,3],[12,13],[14,15],[16,17],[18,19]],[[4,5],[6,7],[8,9],[10,11],[20,21],[26,27]]]};
+const PICO_ONLY={rp2040:[[28],[]],rp2350:[[28],[22]]}; // TX pins whose RX partner is not on the header
+const uartOf=(gp,way)=>{const c=pico().chip,i=way==='tx'?0:1,n=UARTS[c].findIndex((u,k)=>u.some(q=>q[i]===gp)||(way==='tx'&&PICO_ONLY[c][k].includes(gp)));return n<0?null:'uart'+n};
+// RX of the block listens to a TX pin of the Pico, TX of the block talks to an RX pin
+const fits=(p,t,g)=>p.kind==='uart'?uartOf(g,t==='RX'?'tx':'rx')!==null:MODEL[p.kind]?.i2c?t==='SDA'?g%2===0:t==='SCL'?g%2===1:true:MODEL[p.kind]?.analog?g>=26&&g<=28:true;
+function uartPart(p){const{RX,TX}=p.pins,a=RX===undefined?null:uartOf(RX,'tx'),b=TX===undefined?null:uartOf(TX,'rx'),c=pico().chip==='rp2350'?'Pico 2':'Pico';
+ if(RX===undefined&&TX===undefined)return{why:'Connect RX to a UART TX pin of the '+c+', for example GP0, and TX to GP1.'};
+ if(RX!==undefined&&!a)return{why:`GP${RX} of the ${c} cannot be UART TX here.`};
+ if(TX!==undefined&&!b)return{why:`GP${TX} of the ${c} cannot be UART RX here.`};
+ if(!a)return{why:'Connect RX to a UART TX pin to see output.'};
+ if(b&&a!==b)return{why:`RX is on ${a} but TX is on ${b}. Use pins of one UART.`};
+ return{port:a}}
+const DIG=['ABCDEF','BC','ABGED','ABGCD','FGBC','AFGCD','AFGECD','ABC','ABCDEFG','ABCDFG'];
+
+const seg4pins={A:2,B:3,C:4,D:5,E:6,F:7,G:8,DP:9,D1:10,D2:11,D3:12,D4:13};
+const EXAMPLE={name:'Counter',boards:[
+ {id:'b1',name:'Counter board',x:0,y:0,w:28,h:25,color:'green'},{id:'b2',name:'Front panel',x:31,y:0,w:14,h:25,color:'green'}],
+ parts:[{id:'p1',kind:'pico',name:'mcu',x:4,y:3,rot:0,chip:'rp2040',pins:{}},
+ {id:'p2',kind:'seg4',name:'display',x:4,y:14,rot:0,color:'red',pins:seg4pins},
+ {id:'p3',kind:'led',name:'led_run',x:34,y:3,rot:0,color:'green',pins:{A:18}},
+ {id:'p4',kind:'led',name:'led_up',x:34,y:6,rot:0,color:'green',pins:{A:17}},
+ {id:'p5',kind:'led',name:'led_down',x:34,y:9,rot:0,color:'amber',pins:{A:16}},
+ {id:'p6',kind:'button',name:'down',x:34,y:13,rot:0,color:'white',pins:{S:15},low:true,key:'1'},
+ {id:'p7',kind:'button',name:'clear',x:34,y:18,rot:0,color:'red',pins:{S:14},low:true,key:'2'}]};
+
+// ---- document
+// words of the .repl language and names already taken by cores/rp2040.repl and cores/rp2350a.repl
+const TAKEN=new Set('adc add as bootram0 bootram_registers bootrom0 clocks coprocessors cpu0 cpu1 dma dwt empty false flash0 flash0_al1 flash0_nocache flash0_untranslated gpio gpio_qspi i2c0 i2c1 init led local machine new none nvic0 nvic1 pads pio0 pio1 pioPins pll pll_usb poweron prefixed psm qmi qspi_pads reset rosc sio spi0 spi1 sram0 sysbus ticks timer timer0 timer1 true uart0 uart1 usbram using watchdog xip_flash xip_sram xip_ssi xosc'.split(' '));
+const ident=s=>{s=String(s??'').trim().replace(/[^A-Za-z0-9_]+/g,'_').replace(/^(\d)/,'_$1').slice(0,24);return s||'part'};
+function unique(name,id){let n=ident(name);const m=n.match(/^(.*?_?)(\d+)$/),base=m?m[1]:n+'_';let i=m?+m[2]+1:2;while(TAKEN.has(n)||doc.parts.some(p=>p.id!==id&&p.name===n))n=base+i++;return n}
+let doc,view={x:0,y:0,z:1},mode='use',sel=new Set,wires=true,undo=[],redo=[],drag=null,moved=false;
+const clone=o=>JSON.parse(JSON.stringify(o)),num=(v,a,b,d)=>Number.isFinite(+v)?clamp(Math.round(+v),a,b):d;
+function clean(o,trusted){ // rebuild from known fields only, files are untrusted
+ if(!o||!Array.isArray(o.parts)||!Array.isArray(o.boards))throw Error('This is not a layout: "boards" and "parts" are missing.');
+ const d={name:String(o.name||'Untitled').slice(0,40),boards:[],parts:[]},ids=new Map;let n=1;
+ for(const b of o.boards.slice(0,40)){ids.set(b.id,'b'+n);d.boards.push({id:'b'+n++,name:String(b.name||'Board').slice(0,30),x:num(b.x,-500,500,0),y:num(b.y,-500,500,0),w:num(b.w,6,120,20),h:num(b.h,6,120,14),color:Object.hasOwn(PCB,b.color)?b.color:'green'})}
+ for(const p of o.parts.slice(0,200)){if(!Object.hasOwn(KIND,p.kind))continue;const k=KIND[p.kind];
+  if(p.kind==='pico'&&d.parts.some(q=>q.kind==='pico'))continue;
+  const q={id:'p'+n++,kind:p.kind,name:ident(p.name||k.base),x:num(p.x,-500,500,0),y:num(p.y,-500,500,0),rot:num(p.rot,0,3,0),pins:{}};
+  if(p.kind==='pico')q.chip=p.chip==='rp2350'?'rp2350':'rp2040';
+  else{q.color=Object.hasOwn(k.colors,p.color)?p.color:k.color;if(p.low)q.low=true;if(/^[0-9]$/.test(p.key))q.key=String(p.key);
+   for(const[t]of k.terms())if(p.pins&&GPIO.includes(p.pins[t]))q.pins[t]=p.pins[t]}
+  while(q.kind!=='pico'&&TAKEN.has(q.name)||d.parts.some(r=>r.name===q.name))q.name=ident(q.name.slice(0,20))+'_'+n++;
+  if(MODEL[p.kind]){const m=MODEL[p.kind];if(m.i2c&&Number.isInteger(p.addr)&&p.addr>=8&&p.addr<=0x77)q.addr=p.addr;const calls=(Array.isArray(p.calls)?p.calls:[]).filter(c=>Array.isArray(c)&&/^Set[A-Z]\w*$/.test(c[0])&&c.slice(1).every(a=>['number','string','boolean'].includes(typeof a))).slice(0,40);if(m.i2c&&calls.length)q.calls=calls;for(const c of m.set)if(p.set&&Number.isFinite(p.set[c.k]))(q.set??={})[c.k]=c.check?+!!p.set[c.k]:clamp(p.set[c.k],c.min,c.max)}
+  if(p.kind==='text'){q.text=String(p.text||'Text').slice(0,24);q.rot=0}
+  if(p.kind==='uart'){if(p.eol==='lf'||p.eol==='crlf')q.eol=p.eol;if(p.echo)q.echo=true;q.w=num(p.w,12,60,k.w);q.h=num(p.h,7,40,k.h);q.rot=0}
+  const home='board'in p?ids.get(p.board):o.version===2?undefined:under(q,d.boards)?.id;if(home)q.board=home;
+  d.parts.push(q)}
+ d.version=2;
+ const links=(Array.isArray(o.links)?o.links:[]).filter(l=>Array.isArray(l)&&l[0]!==l[1]&&l.every(g=>GPIO.includes(g))).slice(0,40).map(l=>[l[0],l[1]]);if(links.length)d.links=links;
+ // Renode code of peripherals without a picture. Only from a file that the user opened as a Renode platform
+ if(trusted&&o.extra&&typeof o.extra.text==='string'&&Array.isArray(o.extra.wires))d.extra={text:o.extra.text.slice(0,20000),wires:o.extra.wires.filter(w=>/^\w+$/.test(w[0])&&/^\w+(#\d+)?@\d+$/.test(w[1])).slice(0,200)};
+ if(!d.parts.some(p=>p.kind==='pico'))throw Error('This layout has no Pico on it.');
+ return d}
+const nextId=c=>{let n=1;while([...doc.parts,...doc.boards].some(i=>i.id===c+n))n++;return c+n};
+const find=id=>doc.parts.find(p=>p.id===id)||doc.boards.find(b=>b.id===id);
+const isBoard=o=>!o.kind;
+function commit(before){undo.push(before);if(undo.length>100)undo.shift();redo=[];save();draw()}
+function change(fn){const b=JSON.stringify(doc);fn();commit(b)}
+function step(from,to){if(!from.length)return;to.push(JSON.stringify(doc));doc=JSON.parse(from.pop());sel=new Set([...sel].filter(find));save();draw()}
+function save(){keep('pico-bench',JSON.stringify(doc));if(cur.id===null&&shape(doc)===cur.shape)return;own()}
+
+// ---- projects. Each one is saved as it changes. An example becomes a project with its first change
+let cur={id:null,example:null,saved:true},pushing=Promise.resolve(),version=0,opening=0;
+const shape=d=>JSON.stringify(d,(k,v)=>k==='set'?undefined:v); // what a sensor measures is not a change of an example
+const keepCur=()=>keep('pico-bench-current',JSON.stringify({...cur,shape:undefined}));
+const newId=n=>(ident(n).toLowerCase().replace(/^_+/,'')||'board')+'-'+Math.random().toString(36).slice(2,6).padEnd(4,'0');
+const mine=()=>JSON.parse(localStorage.getItem('pico-bench-projects')||'{}');
+const setMine=m=>localStorage.setItem('pico-bench-projects',JSON.stringify(m));
+const LOCAL=location.protocol==='http:'&&/^(localhost|127\.0\.0\.1)$/.test(location.hostname); // served by server.py
+async function ask(url,body,method='POST'){const r=await fetch(url,body===undefined?{}:{method,body}),j=await r.json().catch(()=>({error:'The server gave no answer.'}));if(j.error)throw Error(j.error);return j}
+// the server keeps projects on disk, a page without it in the browser
+const store=LOCAL?{list:()=>ask('/api/projects'),read:id=>ask('/api/projects/'+id),write:(id,d)=>ask('/api/projects/'+id,JSON.stringify(d),'PUT'),remove:id=>ask('/api/projects/'+id,'','DELETE')}
+ :{list:async()=>({projects:Object.entries(mine()).map(([id,d])=>({id,name:d.board.name,chip:d.chip,example:d.example,time:d.time})),built:null}),read:async id=>{const d=mine()[id];if(!d)throw Error('There is no such project.');return d},
+  write:async(id,d)=>{const m=mine();m[id]={...d,time:Date.now()/1000};setMine(m)},remove:async id=>{const m=mine();delete m[id];setMine(m)}};
+function own(){cur.id??=newId(doc.name);cur.saved=false;keepCur();push()}
+function push(){const id=cur.id,v=++version,data={board:clone(doc),chip:pico().chip,example:cur.example};
+ pushing=pushing.then(()=>store.write(id,data)).then(()=>{if(v===version&&cur.id===id){cur.saved=true;keepCur()}if(!$('proj').hidden)listProjects()},e=>{if(link.state!=='offline')toast('The project is not saved. '+e.message)})}
+// ways of changing what is on the bench without a way back by Undo
+function showBoard(d,to){endTurn();doc=d;cur={id:null,example:null,saved:true,...to,shape:shape(d)};undo=[];redo=[];sel.clear();held.clear();down.clear();drag=null;keep('pico-bench',JSON.stringify(doc));keepCur();toast();if(LOCAL){if(powered()||link.state==='starting'){tell({t:'stop'});link.state='stopped'}ports.forEach(t=>t.x.reset());runButtons()}draw();touched=false;fit();if(!$('proj').hidden)drawProjects()}
+const owner=()=>(cur.id||cur.example||'')+'@'+pico().chip;
+const about=()=>'chip='+pico().chip+'&owner='+encodeURIComponent(owner())+(cur.id?'&project='+cur.id:'');
+const takeFirmware=()=>ask('/api/select?'+about()+(cur.example?'&example='+encodeURIComponent(cur.example):''),'');
+const foreign=()=>!link.fw||link.fw.owner&&link.fw.owner!==owner(); // firmware given on the command line has no owner and fits every project
+async function openProject(id){const n=++opening;try{await pushing;const d=await store.read(id);if(n!==opening)return;showBoard(clean(d.board,true),{id,example:d.example||null});if(LOCAL)await takeFirmware()}catch(e){toast(e.message)}}
+async function openExample(id,chip){const n=++opening,e=EXAMPLES.find(e=>e.elf===id);
+ placeParts({chip,parts:clone(e.parts),links:clone(e.links||[]),uarts:e.serial===false?[]:['uart0'],serial:e.serial,term:e.term||28,notes:[]},e.title,{example:id});setMode('use');if(!LOCAL)return;
+ try{await takeFirmware();if(n===opening&&e.try)toast('Press Run. '+e.try,true)}catch(x){if(n===opening)toast(x.message)}}
+function newProject(){++opening;showBoard(clean({name:'Untitled',version:2,boards:[{id:'b1',name:'Board',x:0,y:0,w:28,h:13,color:'green'}],parts:[{kind:'pico',chip:$('pchip').value,x:4,y:3,board:'b1'}]}),{});own();if(LOCAL)takeFirmware().catch(()=>{});setMode('edit')}
+let known=[],built=null;
+async function listProjects(){try{const r=await store.list();known=r.projects.sort((a,b)=>b.time-a.time);built=r.built}catch(e){if(link.state!=='offline')toast(e.message)}drawProjects()}
+function drawProjects(){const words=$('pfind').value.toLowerCase().split(/\s+/).filter(Boolean),chip=$('pchip').value,hit=(...t)=>{t=t.join(' ').toLowerCase();return words.every(w=>t.includes(w))},chipName=c=>c==='rp2350'?'Pico 2':'Pico';
+ const ps=known.filter(p=>hit(p.name,p.firmware,p.example)),es=EXAMPLES.filter(e=>e.chips.includes(chip)&&hit(e.title,e.about,e.cat,e.elf,...e.parts.map(p=>KIND[p.kind].label))),have=built&&new Set(built[chip]);
+ const file=p=>p.firmware||(p.example?p.example.split('/').pop()+'.elf':'no firmware');
+ const own=p=>`<div class="own"${p.id===cur.id?' aria-current="true"':''}><button data-open="${esc(p.id)}" title="Saved ${new Date(p.time*1000).toLocaleString()}">${thumb('pico')}<b>${esc(p.name||p.id)}</b><small>${chipName(p.chip)}${LOCAL?' · '+esc(file(p)):''}</small></button><button class="x" data-drop="${esc(p.id)}" aria-label="Delete ${esc(p.name||p.id)}" title="Delete">✕</button></div>`;
+ const ex=e=>{const no=have&&!have.has(e.elf);return`<button data-ex="${e.elf}"${no?' class="no"':''}${cur.id===null&&cur.example===e.elf&&pico().chip===chip?' aria-current="true"':''} title="${LOCAL?'Open the board with its firmware':'Open the board'}">${thumb(e.parts[0]?.kind||(e.serial===false?'pico':'uart'))}<b>${e.title}</b><small>${no?'Not built':e.about}</small></button>`};
+ const none=have&&!es.some(e=>have.has(e.elf))&&es.length?`<p>The firmware of these examples is not built. In the folder of the repository, run:<code>./scripts/build_pico_examples.sh${chip==='rp2350'?' pico2':''}</code></p>`:'';
+ fillTree($('ptree'),(ps.length||!words.length?group('My projects','/own',ps.length,words.length,ps.map(own).join('')||'<p>Projects are saved here as you change them. Opening an example and changing it makes a project too.</p>'):'')+(es.length?group('pico-examples','/ex',es.length,words.length,none+level(es,ex,words.length,'/ex')):'')||`<p>Nothing matches “${esc($('pfind').value)}”.</p>`,$('pfind'))}
+function projects(on,focus=true){if(on&&!$('lib').hidden)library(false);$('proj').hidden=!on;$('projects').setAttribute('aria-pressed',on);if(on){drawProjects();listProjects();if(focus)$('pfind').focus()}if(!touched)fit();else positionCard()}
+$('projects').onclick=()=>projects($('proj').hidden);$('proj-x').onclick=()=>projects(false);$('pfind').oninput=()=>{drawProjects();$('ptree').scrollTop=0};$('new').onclick=()=>{newProject();if(innerWidth<=1000)projects(false)};
+$('pchip').onchange=()=>drawProjects();$('proj').onkeydown=e=>treeKeys(e,$('pfind'),$('ptree'),drawProjects,()=>projects(false));
+$('ptree').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const{open,ex,drop}=b.dataset;
+ if(drop){const p=known.find(p=>p.id===drop);if(!confirm(`Delete the project “${p.name}”${LOCAL?' and its firmware':''}? This cannot be undone.`))return;try{await pushing;await store.remove(drop)}catch(x){toast(x.message)}if(cur.id===drop)showBoard(clean(clone(EXAMPLE)),{});return listProjects()}
+ if(innerWidth<=1000)projects(false);if(ex)openExample(ex,$('pchip').value);else if(open)openProject(open)};
+$('pchip').value='rp2040';
+
+// ---- geometry, in 2.54 mm grid units
+const size=p=>{const k=KIND[p.kind];if(p.kind==='text')return{w:Math.max(1,Math.ceil(p.text.length*.62)),h:2};if(p.kind==='uart')return{w:p.w||k.w,h:p.h||k.h};return p.rot%2?{w:k.h,h:k.w}:{w:k.w,h:k.h}};
+const turn=(p,u,v)=>{const{w,h}=KIND[p.kind];return[[u,v],[h-v,u],[w-u,h-v],[v,w-u]][p.rot]};
+const turnd=(p,u,v)=>[[u,v],[-v,u],[-u,-v],[v,-u]][p.rot];
+const terms=p=>KIND[p.kind].terms().map(([n,u,v,dx,dy])=>{const[x,y]=turn(p,u,v),[a,b]=turnd(p,dx,dy);return{n,x:p.x+x,y:p.y+y,dx:a,dy:b}});
+const pico=()=>doc.parts.find(p=>p.kind==='pico');
+function pinAt(gp){const m=pico(),q=PINS.find(p=>p.gp===gp),[x,y]=turn(m,q.x,q.y),[dx,dy]=turnd(m,0,q.d);return{x:m.x+x,y:m.y+y,dx,dy}}
+const boardOf=p=>doc.boards.find(b=>b.id===p.board); // stored, so a board never takes parts it merely slides over
+const rehome=ps=>ps.forEach(p=>{const b=under(p);if(b)p.board=b.id;else delete p.board});
+const under=(p,bs=doc.boards)=>{const s=size(p),x=p.x+s.w/2,y=p.y+s.h/2;return[...bs].reverse().find(b=>x>=b.x&&x<=b.x+b.w&&y>=b.y&&y<=b.y+b.h)};
+const box=o=>isBoard(o)?o:{x:o.x,y:o.y,...size(o)};
+const room=o=>{const b=box(o);return{...b,w:b.w+(o.kind==='led'||o.kind==='button'||o.kind==='pot'?Math.max(o.kind==='pot'?6:0,o.name.length)*.42+1:o.kind==='text'?Math.max(0,14-b.w):0)}};
+const clash=(p,box=(o)=>({x:o.x,y:o.y,...size(o)}))=>doc.parts.some(q=>{if(q===p)return;const a=box(p),b=box(q);return a.x<b.x+b.w&&b.x<a.x+a.w&&a.y<b.y+b.h&&b.y<a.y+a.h});
+function wirePath(a,b){const d=Math.hypot(a.x-b.x,a.y-b.y),k=clamp(d*.4,1.2,7);const f=(x,y)=>(x*P).toFixed(1)+' '+(y*P).toFixed(1);
+ return`M${f(a.x,a.y)}C${f(a.x+a.dx*k,a.y+a.dy*k)} ${f(b.x+b.dx*k,b.y+b.dy*k)} ${f(b.x,b.y)}`}
+
+// ---- drawing
+const rect=(x,y,w,h,r,f,x2='')=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${f}" ${x2}/>`;
+const SEG=(()=>{const t=15,L=50,H=57,g=1.5,m=t/2,h=(x,y)=>`${x+g},${y} ${x+g+m},${y-m} ${x+L-g-m},${y-m} ${x+L-g},${y} ${x+L-g-m},${y+m} ${x+g+m},${y+m}`,
+ v=(x,y)=>`${x},${y+g} ${x+m},${y+g+m} ${x+m},${y+H-g-m} ${x},${y+H-g} ${x-m},${y+H-g-m} ${x-m},${y+g+m}`;
+ return{A:h(0,0),B:v(L,0),C:v(L,H),D:h(0,2*H),E:v(0,H),F:v(0,0),G:h(0,H)}})();
+const digit=(x,y,i)=>`<g transform="translate(${x} ${y}) skewX(-5)">${Object.entries(SEG).map(([n,p])=>`<polygon data-s="${i}${n}" points="${p}"/>`).join('')}<circle data-s="${i}DP" cx="71" cy="116" r="6.500"/></g>`;
+// segments of a 14-segment character in the bit order of HT16K33 backpacks
+const ALNUM=['M8 5H52','M55 8V44','M55 52V88','M8 91H52','M5 52V88','M5 8V44','M8 48H27','M33 48H52','M11 11L26 42','M30 10V42','M49 11L34 42','M26 54L11 85','M30 54V86','M34 54L49 85'];
+const pads=m=>['VIN','GND','SDA','SCL',...Object.keys(m.irq||{})].map((n,i)=>`<circle cx="${30+20*i}" cy="8" r="6" fill="#c2aa72"/><circle cx="${30+20*i}" cy="8" r="3" fill="#2c2618"/><text x="${30+20*i}" y="23" text-anchor="middle" font-size="7.500" fill="#fff">${n}</text>`).join('');
+const slab=(w,h,c)=>rect(0,5,w,h,6,'#0004')+rect(0,0,w,h,6,c)+rect(1.5,1.5,w-3,h-3,5,'none','stroke="#fff" stroke-opacity=".25" stroke-width="1.500"');
+const FACE={
+ sensor(p,m,w,h){const rows=m.set.filter(c=>c.row);return slab(w,h,m.pcb)+pads(m)+rect(w-37,h>120?34:32,26,26,3,'#17191c')+`<circle cx="${w-32}" cy="${h>120?39:37}" r="2" fill="#666f75"/><text x="10" y="${h>120?50:49}" font-size="${m.label.length>7?11:13}" font-weight="700" fill="#fff">${m.label}</text>`
+  +(m.set.length?rows.map((c,i)=>`<text x="10" y="${84+i*18}" font-size="12.500" fill="#fff"><tspan fill-opacity=".7">${c.row}</tspan> <tspan data-v="${c.k}">${shown(p,c)}</tspan></text>`).join(''):`<text x="10" y="76" font-size="11" fill="#fff" fill-opacity=".8">${hex(address(p))}</text>`)},
+ oled(p,m,w,h){return slab(w,h,'#1d3a63')+pads(m)+rect(10,32,w-20,h-40,3,'#07080a')+`<image data-oled x="20" y="${m.rows===64?44:38}" width="${w-40}" height="${(w-40)*m.rows/128}" preserveAspectRatio="none"/>`},
+ lcd(p,m,w,h){return slab(w,h,'#1f5c3a')+pads(m)+rect(16,32,w-32,h-46,5,'#15181a')+rect(30,48,w-60,h-78,3,'#20382c','data-back')
+  +`<g transform="translate(${(w-95*LCD.dx)/2} ${h/2+9-17*LCD.dy/2})"><g data-cells visibility="hidden">${Array.from({length:32},(_,i)=>rect(i%16*6*LCD.dx,(i>>4)*9*LCD.dy,5*LCD.dx,8*LCD.dy,0,'url(#lcddots)')).join('')}</g><path data-lcd="" fill="#0d1a12"/></g>`},
+ alnum(p,m,w,h){return slab(w,h,'#1b1d20')+pads(m)+rect(8,32,w-16,h-40,3,'#0b0b0c')+[0,1,2,3].map(i=>`<g transform="translate(${28+i*92} 58) skewX(-5)" fill="none" stroke-width="8" stroke-linecap="round">${ALNUM.map((d,b)=>`<path data-a="${i} ${b}" d="${d}" transform="scale(1.15 1.2)" stroke="#1c1d1f"/>`).join('')}<circle data-a="${i} 14" cx="76" cy="112" r="1" stroke="#1c1d1f"/></g>`).join('')},
+ knob(p,m){const c=m.set[0];return rect(3,8,74,70,7,'#0004')+rect(3,3,74,71,7,'#2f6db5')+`<circle cx="40" cy="39" r="29" fill="#1d4a80"/><circle cx="40" cy="38" r="25" fill="#e8e4d8"/><g data-knob transform="rotate(${turned(p)} 40 38)">${rect(37,15,6,24,2,'#33383d')}</g>`}};
+const turned=p=>{const c=MODEL[p.kind].set[0];return(value(p,c)-c.min)/(c.max-c.min)*270-135};
+const ART={
+ uart(p){const{w,h}=size(p),W=w*P,H=h*P;return rect(0,5,W,H,6,'#0004')+rect(0,0,W,H,6,'#24405e')+rect(1.5,1.5,W-3,H-3,5,'none','stroke="#6d8db0" stroke-width="1.500"')
+ +[['RX',2],['TX',4]].map(([n,x])=>rect(x*P-7,0,14,14,2,'#c2aa72')+`<text x="${x*P}" y="25" text-anchor="middle" font-family="B612 Mono,monospace" font-weight="700" font-size="10" fill="#fff">${n}</text>`).join('')+rect(8,32,W-16,H-40,4,'var(--panel)')},
+ text(p,ink='var(--ink)'){return`<text x="1" y="27" font-family="B612 Mono,monospace" font-weight="700" font-size="20" fill="${ink}">${esc(p.text)}</text>`},
+ led(p){const c=LIGHT[p.color];return`<circle class="lit" cx="20" cy="20" r="42" fill="${c}" fill-opacity=".22"/><circle class="lit" cx="20" cy="20" r="29" fill="${c}" fill-opacity=".35"/>
+ <circle cx="20" cy="22" r="19" fill="#0004"/><circle cx="20" cy="20" r="18.500" fill="${c}"/><circle cx="20" cy="20" r="18.500" fill="#1b1d20" fill-opacity=".58"/><circle cx="20" cy="20" r="14" fill="#1b1d20" fill-opacity=".3"/>
+ <circle class="lit" cx="20" cy="20" r="18.500" fill="${c}"/><circle class="lit" cx="20" cy="20" r="9" fill="#fff" fill-opacity=".75"/><path d="M10 15a12 12 0 0 1 9-7" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="2.500" stroke-linecap="round"/>`},
+ button(p){const c=CAPS[p.color],dark=p.color==='white'||p.color==='yellow';return rect(3,6,74,74,7,'#0004')+rect(3,3,74,74,7,'#8d959b')+rect(3,3,74,71,7,'#c6ccd0')+[[12,12],[68,12],[12,68],[68,68]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="3.500" fill="#8d959b"/>`).join('')
+ +`<circle cx="40" cy="42" r="28" fill="#737b81"/><g class="cap"><circle cx="40" cy="41" r="25.500" fill="${c}"/><circle cx="40" cy="41" r="25.500" fill="#0004"/><circle cx="40" cy="37.500" r="25.500" fill="${c}"/><circle cx="40" cy="37.500" r="20" fill="#ffffff1c"/>${p.key?`<text x="40" y="43" text-anchor="middle" font-family="B612 Mono,monospace" font-weight="700" font-size="15" fill="${dark?'#22252b':'#fff'}">${p.key}</text>`:''}</g>`},
+ seg(p){const k=KIND[p.kind],w=k.w*P;return rect(0,5,w,k.h*P,4,'#0004')+rect(0,0,w,k.h*P,4,'#1a1b1d')+rect(4,4,w-8,k.h*P-8,3,'#0b0b0c')+Array.from({length:k.digits},(_,i)=>digit(k.digits===1?56:32+i*97,33,i)).join('')},
+ pico(p){const r2=p.chip==='rp2350';return rect(0,5,400,160,9,'#0004')+rect(0,0,400,160,9,'var(--pico)')+rect(1.5,1.5,397,157,8,'none','stroke="var(--picoedge)" stroke-width="1.500"')
+ +[[18,42],[18,118],[382,42],[382,118]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="8" fill="#c2aa72"/><circle cx="${x}" cy="${y}" r="5" fill="var(--mat)"/>`).join('')
+ +PINS.map((q,i)=>{const x=q.x*P,y=q.y*P;return rect(x-6,q.d>0?142:0,12,18,2,'#c2aa72')+`<circle cx="${x}" cy="${y}" r="3.500" fill="#3a3222"/>`+(q.gp!==null?`<circle class="free" data-gp="${q.gp}" cx="${x}" cy="${y}" r="9.500"/>`:'')}).join('')
+ +rect(-14,58,58,44,4,'url(#metal)','stroke="#7d888d"')+rect(-6,66,36,28,3,'#c9d0d3')
+ +rect(66,64,30,24,3,'#dfe4e6')+`<circle cx="81" cy="76" r="7.500" fill="#fbfbf8" stroke="#a9b3b8"/>`
+ +rect(168,52,52,52,3,'#23292c')+`<circle cx="175" cy="59" r="2.500" fill="#555f63"/>`+rect(118,62,26,30,2,'#2c3336')+rect(244,62,26,34,3,'#c3cbce','stroke="#8b969b"')
+ +[[106,60],[106,72],[106,84],[154,58],[154,70],[154,82],[232,64],[232,78]].map(([x,y])=>rect(x-3,y,6,9,1,'#c9a86b')).join('')
+ +`<g data-led><rect class="lit" x="42" y="33" width="28" height="24" rx="10" fill="#7dff9a" fill-opacity=".45"/>${rect(50,40,12,8,1.5,'#e6ead8')}<rect class="lit" x="50" y="40" width="12" height="8" rx="1.500" fill="#a5ffb8"/></g>`}};
+function flip(p){return p.rot===2||p.rot===1}
+function picoText(p){ // pin names stay upright for rotations 0 and 2
+ const out=[];for(const q of PINS){const[x,y]=turn(p,q.x,q.y+(q.d>0?-1.05:1.05)),v=p.rot%2;out.push(`<text class="pin"${q.l.length>3?' style="font-size:6.2px"':''} x="${x*P}" y="${y*P+2.500}" text-anchor="${v?(turnd(p,0,q.d)[0]>0?'end':'start'):'middle'}">${q.l.replace('GP','')}</text>`)}
+ const c=turn(p,16.6,4),r=p.rot%2?90:0;out.push(`<g transform="translate(${c[0]*P} ${c[1]*P}) rotate(${r})" text-anchor="middle" fill="#fff" font-family="Barlow,sans-serif"><text font-weight="700" font-size="17" y="0">Pico${p.chip==='rp2350'?' 2':''}</text><text font-size="10" y="13">${p.chip.toUpperCase()}</text></g>`);
+ const ch=turn(p,9.7,3.9);out.push(`<text x="${ch[0]*P}" y="${ch[1]*P+4}" transform="rotate(${r} ${ch[0]*P} ${ch[1]*P})" text-anchor="middle" font-family="B612 Mono,monospace" font-size="9" fill="#aeb8bc">${p.chip.toUpperCase()}</text>`);return out.join('')}
+const art=(p,ink)=>{const m=MODEL[p.kind];return m?`<g class="mod">${FACE[m.face](p,m,m.w*P,m.h*P)}</g>`:(ART[p.kind]||ART.seg)(p,ink)};
+function spin(p){const{w,h}=KIND[p.kind];return['',`translate(${h*P} 0) rotate(90)`,`translate(${w*P} ${h*P}) rotate(180)`,`translate(0 ${w*P}) rotate(270)`][p.rot]}
+function drawPart(p){const s=size(p),b=boardOf(p),ink=b?PCB[b.color][1]+'" stroke="'+PCB[b.color][0]:'var(--matink)',cls=[sel.has(p.id)&&'sel',clash(p)&&'clash'].filter(Boolean).join(' ');
+ const kd=KIND[p.kind].digits?'seg':p.kind,label=kd==='pico'||kd==='text'?'':kd==='uart'?`<text class="uname" x="108" y="22">${p.name}</text><text class="silk unote" x="2" y="${s.h*P+21}" fill="${ink}"></text>`:kd==='pot'?`<text class="silk" x="${s.w*P+10}" y="${s.h*P/2-4}" fill="${ink}">${p.name}</text><text class="silk" data-v="v" x="${s.w*P+10}" y="${s.h*P/2+15}" fill="${ink}">${shown(p,MODEL.pot.set[0])}</text><text class="silk unote" x="2" y="${s.h*P+21}" fill="${ink}"></text>`:MODEL[kd]?`<text class="silk" x="2" y="${s.h*P+19}" fill="${ink}">${p.name}</text><text class="silk unote" x="2" y="${s.h*P+37}" fill="${ink}"></text>`:kd==='seg'?`<text class="silk" x="2" y="${s.h*P+19}" fill="${ink}">${p.name}</text>`:`<text class="silk" x="${s.w*P+10}" y="${s.h*P/2+5}" fill="${ink}">${p.name}</text>`;
+ return`<g data-t="part" data-id="${p.id}" data-kind="${kd}" class="${cls}" transform="translate(${p.x*P} ${p.y*P})" tabindex="0" role="button" aria-label="${kd==='pico'?'Raspberry Pi Pico':KIND[p.kind].label+' '+p.name}"><g transform="${spin(p)}" class="body">${p.kind==='text'?rect(0,0,s.w*P,40,4,'transparent'):''}${art(p,b?PCB[b.color][1]:'var(--matink)')}</g>${kd==='pico'?picoText(p):''}${label}<rect class="focus" x="-6" y="-6" width="${s.w*P+12}" height="${s.h*P+12}" rx="9"/>${kd==='uart'&&sel.has(p.id)&&mode==='edit'?grip(p.id,s.w*P,s.h*P):''}</g>`}
+const grip=(id,x,y)=>`<g data-t="handle" data-id="${id}"><circle cx="${x}" cy="${y}" r="22" fill="transparent"/><circle cx="${x}" cy="${y}" r="9" fill="var(--mark)" stroke="#fff" stroke-width="2.500"/></g>`;
+function drawBoard(b){const[c,ink]=PCB[b.color],w=b.w*P,h=b.h*P;return`<g data-t="board" data-id="${b.id}" class="${sel.has(b.id)?'sel':''}" transform="translate(${b.x*P} ${b.y*P})" tabindex="${mode==='edit'?0:-1}" role="group" aria-label="Board ${esc(b.name)}">
+ ${rect(0,9,w,h,14,'#0003')}${rect(0,0,w,h,14,c)}${rect(2,2,w-4,h-4,12,'none',`stroke="${ink}" stroke-opacity=".18" stroke-width="2"`)}
+ ${[[20,20],[w-20,20],[20,h-20],[w-20,h-20]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="10" fill="#c2aa72"/><circle cx="${x}" cy="${y}" r="6" fill="var(--mat)"/>`).join('')}
+ <text class="silk" x="42" y="25" fill="${ink}">${esc(b.name)}</text><rect class="focus" x="-5" y="-5" width="${w+10}" height="${h+10}" rx="18"/>
+ ${sel.has(b.id)&&mode==='edit'?`<g data-t="handle" data-id="${b.id}"><circle cx="${w}" cy="${h}" r="22" fill="transparent"/><circle cx="${w}" cy="${h}" r="9" fill="var(--mark)" stroke="#fff" stroke-width="2.500"/></g>`:''}</g>`}
+function draw(){
+ const f=document.activeElement?.closest?.('#world [data-id]')?.dataset.id;const hot=p=>sel.has(p.id)||(p.id===drag?.part);
+ // a board that lies on parts of an earlier one stays above them, with its own parts
+ const plain=doc.parts.filter(p=>p.kind!=='uart'),lifted=doc.boards.filter((b,i)=>doc.parts.some(p=>{const j=doc.boards.indexOf(boardOf(p)),q=box(p);return j>=0&&j<i&&q.x<b.x+b.w&&b.x<q.x+q.w&&q.y<b.y+b.h&&b.y<q.y+q.h})),flat=doc.boards.filter(b=>!lifted.includes(b));
+ // Wires run under the parts, only their ends are above. Those of the selected part are above, to follow them
+ const under=[],over=[],mcu=sel.has(pico().id);
+ const wired=(a,b,on,c='')=>{const d=wirePath(a,b),g=`<g class="wg${on?' hot':''}">`;(on?over:under).push(`${g}<path class="wireback" d="${d}"/><path class="wire${c}" d="${d}"/></g>`);over.push(g+[a,b].map(e=>`<circle class="plug" cx="${e.x*P}" cy="${e.y*P}" r="4"/>`).join('')+'</g>')};
+ for(const p of doc.parts)for(const t of terms(p))if(p.pins[t.n]!==undefined)wired(t,pinAt(p.pins[t.n]),hot(p)||mcu);
+ for(const[a,b]of doc.links||[])wired(pinAt(a),pinAt(b),mcu,' link');
+ const ts=mode==='edit'?doc.parts.flatMap(p=>terms(p).map(t=>`<g class="term${p.pins[t.n]!==undefined?' on':''}" data-t="term" data-id="${p.id}" data-n="${t.n}"><title>${p.name} ${t.n}${p.pins[t.n]!==undefined?': GP'+p.pins[t.n]:': not connected'}</title><circle cx="${t.x*P}" cy="${t.y*P}" r="10" fill="transparent"/><circle class="dot" cx="${t.x*P}" cy="${t.y*P}" r="5.500"/></g>`)):[];
+ world.innerHTML=`<rect x="-20000" y="-20000" width="40000" height="40000" fill="url(#dots)"/>`+flat.map(drawBoard).join('')+under.join('')+plain.filter(p=>boardOf(p)&&!lifted.includes(boardOf(p))).map(drawPart).join('')+lifted.map(b=>drawBoard(b)+plain.filter(p=>p.board===b.id).map(drawPart).join('')).join('')+plain.filter(p=>!boardOf(p)).map(drawPart).join('')+doc.parts.filter(p=>p.kind==='uart').map(drawPart).join('')+over.join('')+ts.join('')+'<path id="tmp" class="wire" style="stroke:var(--hot)"/>';
+ svg.setAttribute('class',[mode,!wires&&'nowires',[...sel].some(i=>!isBoard(find(i)))&&'focused',drag?.t==='wire'&&'wiring'].filter(Boolean).join(' '));
+ if(f)world.querySelector(`[data-id="${f}"]`)?.focus({preventScroll:true});
+ if(document.activeElement!==$('name'))$('name').value=doc.name;
+ $('m-use').setAttribute('aria-pressed',mode==='use');$('m-edit').setAttribute('aria-pressed',mode==='edit');$('wires').setAttribute('aria-pressed',wires);
+ $('undo').disabled=!undo.length;$('redo').disabled=!redo.length;$('undo').hidden=$('redo').hidden=$('dock').hidden=mode!=='edit';if(mode!=='edit')$('lib').hidden=true;
+ $('note').textContent=mode==='use'?statusText():'Drag from a pad to a Pico pin to connect it.';
+ place();inspector();live();runButtons()}
+function place(){world.setAttribute('transform',`translate(${view.x} ${view.y}) scale(${view.z})`);$('zv').value=Math.round(view.z*100)+'%';positionCard();mountPorts()}
+function fit(){const r=svg.getBoundingClientRect(),o=[...doc.boards,...doc.parts].map(box),x0=Math.min(...o.map(b=>b.x))-1,y0=Math.min(...o.map(b=>b.y))-1,x1=Math.max(...o.map(b=>b.x+b.w))+1,y1=Math.max(...o.map(b=>b.y+b.h))+1;
+ const top=r.width<=620?184:r.width<=1000?126:70,bot=mode==='edit'||r.width<=1000?108:52,foot=footOf(),edge=libEdge(),W=r.width-edge,H=Math.max(120,r.height-top-bot-foot);
+ view.z=clamp(Math.min((W-24)/((x1-x0)*P),H/((y1-y0)*P)),.15,2);view.x=edge+(W-(x0+x1)*P*view.z)/2;view.y=top+(H-(y0+y1)*P*view.z)/2;touched=false;place()}
+let touched=false;
+const footOf=()=>parseFloat(document.body.style.getPropertyValue('--foot'))||0;
+function zoom(k,cx=innerWidth/2,cy=innerHeight/2){const z=clamp(view.z*k,.15,4);k=z/view.z;view={x:cx-(cx-view.x)*k,y:cy-(cy-view.y)*k,z};touched=true;place()}
+
+// ---- inspector beside the selection
+const one=()=>sel.size===1?find([...sel][0]):null;
+function users(gp,skip){return doc.parts.filter(p=>p.id!==skip&&Object.values(p.pins).includes(gp)).map(p=>p.name)}
+function pinSelect(p,t){const v=p.pins[t],ok=GPIO.filter(g=>fits(p,t,g)||g===v);return`<select id="pin-${t}" data-pin="${t}" aria-label="Pin for ${t}"><option value="">–</option>${ok.map(g=>{const u=users(g,p.id);return`<option value="${g}"${g===v?' selected':''}>GP${g}${u.length?' · '+u.join(', '):''}</option>`}).join('')}</select>`}
+const swatches=(set,cur)=>Object.keys(set).length<2?'':`<div class="sw" role="group" aria-label="Colour">${Object.entries(set).map(([n,c])=>`<button data-color="${n}" aria-label="${n}" title="${n}" aria-pressed="${n===cur}" style="background:${Array.isArray(c)?c[0]:c}"></button>`).join('')}</div>`;
+function inspector(){
+ const o=one();const dev=o&&MODEL[o.kind];card.hidden=!sel.size||!!drag||mode!=='edit'&&!dev;if(card.hidden)return;
+ const sets=dev?dev.set.map(c=>c.check?`<label class="chk"><input type="checkbox" id="set-${c.k}" data-set="${c.k}"${value(o,c)?' checked':''}>${c.label}</label>`:`<label class="ctl">${c.label}<output>${shown(o,c)}</output><input type="range" id="set-${c.k}" data-set="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${value(o,c)}"></label>`).join(''):'',bad=dev&&partWhy(o),warn=bad?`<p class="warn">${bad}</p>`:'';
+ if(mode!=='edit'){card.innerHTML=`<strong>${o.name}</strong><p class="hint">${dev.about}</p>${warn}${sets}`;return positionCard()}
+ const act=`<div class="row">${sel.size>1||o.kind!=='pico'?'<button data-act="copy">Duplicate</button>':''}${o&&o.kind&&o.kind!=='text'&&o.kind!=='uart'?'<button data-act="rot">Rotate</button>':''}${sel.size>1||o.kind!=='pico'?'<button data-act="del" class="del">Delete</button>':''}</div>`;
+ if(!o)card.innerHTML=`<strong>${sel.size} items selected</strong>`+act;
+ else if(isBoard(o))card.innerHTML=`<header><input type="text" id="c-name" aria-label="Board name" maxlength="30" value="${esc(o.name)}"></header><div class="pins size"><label>W<input type="number" id="c-w" aria-label="Width in grid steps" min="6" max="120" value="${o.w}"></label><label>H<input type="number" id="c-h" aria-label="Height in grid steps" min="6" max="120" value="${o.h}"></label></div>${swatches(PCB,o.color)}<p class="hint">Click parts in the bar below to add them to this board.</p>${act}`;
+ else if(o.kind==='text')card.innerHTML=`<header><input type="text" id="c-text" aria-label="Text" maxlength="24" value="${esc(o.text)}"></header>`+act;
+ else if(o.kind==='pico')card.innerHTML=`<label>Board<select id="c-chip"><option value="rp2040">Pico (RP2040)</option><option value="rp2350"${o.chip==='rp2350'?' selected':''}>Pico 2 (RP2350)</option></select></label><p class="hint">Wires between pins, from an output to an input:</p>${(doc.links||[]).map(([a,b],i)=>`<div class="row"><span style="flex:2;align-self:center;font:400 14px var(--mono)">GP${a} → GP${b}</span><button data-unlink="${i}" class="del" aria-label="Remove the wire from GP${a} to GP${b}">Remove</button></div>`).join('')}<div class="row">${['from','to'].map(n=>`<select id="l-${n}" aria-label="Wire ${n}"><option value="">${n}</option>${GPIO.map(g=>`<option value="${g}">GP${g}</option>`).join('')}</select>`).join('')}<button data-link>Add</button></div>${act}`;
+ else{const ts=terms(o),free=ts.some(t=>o.pins[t.n]===undefined),clashPins=ts.map(t=>o.pins[t.n]).filter((g,i,a)=>g!==undefined&&a.indexOf(g)!==i);
+  card.innerHTML=`<header><input type="text" id="c-name" aria-label="Name in Renode" maxlength="24" value="${o.name}"></header>
+  ${ts.length>1?`<div class="pins">${ts.map(t=>`<label>${t.n}${pinSelect(o,t.n)}</label>`).join('')}</div>`:`<label>Pin${pinSelect(o,ts[0].n)}</label>`}
+  ${clashPins.length?`<p class="warn">GP${clashPins[0]} is used twice by this part.</p>`:''}${free?'<div class="row"><button data-act="auto">Connect to free pins</button></div>':''}
+  ${o.kind==='button'?`<label>Key<select id="c-key"><option value="">none</option>${[1,2,3,4,5,6,7,8,9,0].map(k=>`<option${String(k)===o.key?' selected':''}>${k}</option>`).join('')}</select></label>`:''}
+  ${dev?`${dev.i2c&&(dev.i2c.addrs.length>1||address(o)!==dev.i2c.addrs[0])?`<label>Address<select id="c-addr">${[...new Set([...dev.i2c.addrs,address(o)])].map(a=>`<option value="${a}"${a===address(o)?' selected':''}>${hex(a)}</option>`).join('')}</select></label>`:''}${warn}${sets}`:o.kind==='uart'?`<p class="hint">RX goes to a TX pin of the Pico, TX to its RX pin.</p>${uartPart(o).why?`<p class="warn">${uartPart(o).why}</p>`:''}<label>Enter<select id="c-eol">${[['cr','CR'],['lf','LF'],['crlf','CR+LF']].map(([v,l])=>`<option value="${v}"${v===(o.eol||'cr')?' selected':''}>${l}</option>`).join('')}</select></label><label class="chk"><input type="checkbox" id="c-echo"${o.echo?' checked':''}>Show what I type (echo)</label>`:`<label class="chk"><input type="checkbox" id="c-low"${o.low?' checked':''}>${o.kind==='led'?'Lights when the pin is low':o.kind==='button'?'Pulls the pin low when pressed':'Common anode: lights when low'}</label>`}
+  ${swatches(KIND[o.kind].colors,o.color)}${act}`}
+ positionCard()}
+function positionCard(){if(card.hidden||!sel.size)return;const bs=[...sel].map(i=>box(find(i))),X=v=>v*P*view.z+view.x,Y=v=>v*P*view.z+view.y;
+ const l=X(Math.min(...bs.map(b=>b.x))),r=X(Math.max(...bs.map(b=>b.x+b.w))),t=Y(Math.min(...bs.map(b=>b.y))),w=card.offsetWidth,h=card.offsetHeight;
+ const lab=['led','button','pot'].includes(one()?.kind)?90*view.z:0;let x=r+18+lab;if(x+w>innerWidth-12)x=l-w-26;if(x<12+libEdge())x=innerWidth-w-12;card.style.left=x+'px';card.style.top=clamp(t,72,Math.max(72,innerHeight-h-108-footOf()))+'px'}
+let setFrom=null;
+card.addEventListener('input',e=>{const o=one(),t=e.target,c=o&&MODEL[o.kind]?.set.find(c=>c.k===t.dataset.set);if(!c)return;setFrom??=JSON.stringify(doc);(o.set??={})[c.k]=c.check?+t.checked:+t.value;
+ showSetting(o,c);if(!c.check)t.parentNode.querySelector('output').textContent=shown(o,c);sendSettings(o)});
+// a part added after the start is not in the running machine
+const showSetting=(o,c)=>{const g=world.querySelector(`[data-t=part][data-id="${o.id}"]`);g.querySelectorAll(`[data-v="${c.k}"]`).forEach(e=>e.textContent=shown(o,c));g.querySelector('[data-knob]')?.setAttribute('transform',`rotate(${turned(o)} 40 38)`)};
+const sendSettings=o=>{if(powered()&&(MODEL[o.kind].analog||link.hardware?.repl.includes(`\n${o.name}: `))){const calls=settings([o]);if(calls.length)tell({t:'set',calls})}};
+card.addEventListener('change',e=>{const o=one(),t=e.target;if(!o||/^l-/.test(t.id))return;if(t.dataset.set){if(setFrom!==null&&setFrom!==JSON.stringify(doc))commit(setFrom);setFrom=null;$(t.id)?.focus();return}change(()=>{
+ if(t.id==='c-name')o.name=isBoard(o)?t.value.trim().slice(0,30)||'Board':unique(t.value,o.id);
+ if(t.id==='c-text')o.text=t.value.trim()||'Text';if(t.id==='c-w'||t.id==='c-h'){o[t.id[2]]=num(t.value,6,120,o[t.id[2]]);rehome(doc.parts.filter(p=>!p.board||p.board===o.id))}
+ if(t.id==='c-chip')o.chip=t.value;if(t.id==='c-low')o.low=t.checked;if(t.id==='c-addr')o.addr=+t.value;if(t.id==='c-eol')o.eol=t.value;if(t.id==='c-echo')o.echo=t.checked;
+ if(t.id==='c-key'){doc.parts.forEach(p=>{if(t.value&&p.key===t.value)delete p.key});o.key=t.value}
+ if(t.dataset.pin){if(t.value==='')delete o.pins[t.dataset.pin];else o.pins[t.dataset.pin]=+t.value}});$(t.id)?.focus()});
+card.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const o=one();if(b.dataset.unlink!==undefined)return change(()=>{doc.links.splice(+b.dataset.unlink,1);if(!doc.links.length)delete doc.links});if(b.dataset.link!==undefined){const x=$('l-from').value,y=$('l-to').value;if(x!==''&&y!==''&&x!==y&&!(doc.links||[]).some(l=>l[0]==x&&l[1]==y))change(()=>(doc.links??=[]).push([+x,+y]));return}if(b.dataset.color)change(()=>o.color=b.dataset.color);else ACT[b.dataset.act]()});
+const freePins=()=>{const f=GPIO.filter(g=>g!==25&&!users(g).length);return[...f.filter(g=>g>1),...f.filter(g=>g<2)]}; // GP0 and GP1 last, they are the default UART
+function connect(p){if(p.kind==='uart'){const f=GPIO.filter(g=>!users(g,p.id).length),q=UARTS[pico().chip].flat().find(([t,r])=>(p.pins.RX===undefined?f.includes(t):p.pins.RX===t)&&(p.pins.TX===undefined?f.includes(r):p.pins.TX===r));if(q)p.pins={RX:q[0],TX:q[1]};return}
+ const m=MODEL[p.kind];if(m?.analog){const g=[26,27,28].find(g=>!users(g,p.id).length);if(g!==undefined)p.pins.OUT??=g;return}
+ if(m){const mates=doc.parts.filter(q=>q!==p&&MODEL[q.kind]?.i2c&&q.pins.SDA!==undefined&&q.pins.SCL!==undefined),free=g=>GPIO.includes(g)&&!users(g,p.id).length;
+  const pair=mates.length?[mates[0].pins.SDA,mates[0].pins.SCL]:[4,...GPIO.filter(g=>g%2===0)].map(g=>[g,g+1]).find(q=>q.every(free));
+  if(pair){p.pins.SDA??=pair[0];p.pins.SCL??=pair[1]}for(const n in m.irq||{})if(p.pins[n]===undefined){const g=[m.irq[n],...freePins()].find(g=>!users(g).length&&!Object.values(p.pins).includes(g));if(g!==undefined)p.pins[n]=g}const a=m.i2c.addrs.find(a=>!mates.some(q=>address(q)===a&&i2cOf(q.pins.SDA)===i2cOf(p.pins.SDA??0)));if(a!==undefined&&i2cPart(p).why)p.addr=a;return}
+ const f=freePins();for(const t of terms(p))if(p.pins[t.n]===undefined&&f.length)p.pins[t.n]=f.shift()}
+const withContents=()=>{const s=new Set(sel);for(const id of sel){const b=find(id);if(isBoard(b))doc.parts.forEach(p=>boardOf(p)===b&&s.add(p.id))}return s};
+const ACT={
+ rot(){const o=one();if(!o?.kind||o.kind==='text'||o.kind==='uart')return;change(()=>{const a=size(o);o.rot=(o.rot+1)%4;const b=size(o);o.x+=Math.round((a.w-b.w)/2);o.y+=Math.round((a.h-b.h)/2);rehome([o])})},
+ del(){const s=[...withContents()].filter(i=>find(i).kind!=='pico');if(!s.length)return;change(()=>{doc.parts=doc.parts.filter(p=>!s.includes(p.id));doc.boards=doc.boards.filter(b=>!s.includes(b.id));rehome(doc.parts.filter(p=>s.includes(p.board)));sel.clear()})},
+ auto(){change(()=>connect(one()))},
+ copy(){change(()=>{const out=new Set,to={},src=[...withContents()].map(find),bs=src.map(box),dy=Math.max(...bs.map(b=>b.y+b.h))-Math.min(...bs.map(b=>b.y))+1;for(const o of src){if(o.kind==='pico')continue;const c=clone(o);c.y+=dy;c.id=nextId(isBoard(o)?'b':'p');if(o.kind){c.name=unique(o.name,c.id);c.pins={};delete c.key;connect(c);c.fresh=1;doc.parts.push(c)}else{to[o.id]=c.id;doc.boards.push(c)}if(sel.has(o.id))out.add(c.id)}for(const p of doc.parts)if(p.fresh){delete p.fresh;if(to[p.board])p.board=to[p.board];else rehome([p])}sel=out})}};
+
+// ---- adding parts
+const PARTS=[
+ {kind:'board',label:'Board',cat:'Boards',about:'Holds parts and moves with them',tags:'pcb panel plate'},
+ {kind:'text',label:'Text',cat:'Boards',about:'A caption',tags:'label silkscreen description'},
+ {kind:'led',label:'LED',cat:'Displays',about:'Lights with a pin',tags:'lamp diode light'},
+ {kind:'seg1',label:'Digit',cat:'Displays',about:'7 segments, 8 pins',tags:'seven segment led number'},
+ {kind:'seg4',label:'4 digits',cat:'Displays',about:'7 segments, multiplexed, 12 pins',tags:'seven segment led number clock counter'},
+ {kind:'button',label:'Button',cat:'Input',about:'Press with the mouse or a key',tags:'switch key push'},
+ {kind:'uart',label:'Serial',cat:'Communication',about:'Terminal for a UART',tags:'uart console rs232 terminal stdio'},...MODELS];
+const ALWAYS=['led','button','seg1','uart','board'],RECENT=4;
+let recent=[];try{recent=JSON.parse(localStorage.getItem('pico-bench-recent')).filter(k=>PARTS.some(p=>p.kind===k)&&!ALWAYS.includes(k)).slice(0,RECENT)}catch{}
+function thumb(k){const K=KIND[k];return K?`<svg viewBox="-6 -6 ${K.w*P+12} ${K.h*P+16}">${art({kind:k,color:K.color,rot:0,text:'Text',pins:{}}).replace(/<circle class="lit"[^>]*>/g,'').replace(/data-s="\d(DP|[A-G])"/g,(_,n)=>`fill="${n==='DP'?'#1c1d1f':LIGHT.red}"`)}</svg>`:`<svg viewBox="0 0 80 60">${rect(4,8,72,48,6,'#0003')+rect(4,4,72,48,6,PCB.green[0])}${[[12,12],[68,12],[12,44],[68,44]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4" fill="#c2aa72"/>`).join('')}</svg>`}
+const drawDock=()=>{const b=(k,c)=>`<button id="add-${k}" class="${c}" data-add="${k}" title="Drag onto the bench, or click to add">${thumb(k)}${PARTS.find(p=>p.kind===k).label}</button>`;
+ $('dock').innerHTML=`<button id="lib-o" class="more" aria-pressed="${!$('lib').hidden}" title="All parts (/)"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="m15.500 15.500 5 5"/></svg>All parts</button><i></i>`+ALWAYS.map(k=>b(k,'')).join('')+(recent.length?'<i></i>'+recent.map(k=>b(k,'recent')).join(''):'');
+ $('lib-o').onclick=()=>library($('lib').hidden);drawTree()};
+const folded=new Set;
+function drawTree(){const words=$('find').value.toLowerCase().split(/\s+/).filter(Boolean),flat=t=>t.toLowerCase().replace(/[×]/g,'x');
+ const hits=PARTS.filter(p=>{const t=flat([p.label,p.kind,p.cat,p.about,p.tags,...(p.i2c?.addrs||[]).map(hex)].join(' '));return words.every(w=>t.includes(flat(w)))});
+ const row=p=>`<button data-add="${p.kind}" title="Drag onto the bench, or click to add">${thumb(p.kind)}<b>${p.label}</b><small>${p.about}</small></button>`;
+ fillTree($('tree'),hits.length?level(hits,row,words.length):`<p>No part matches “${esc($('find').value)}”.</p>`,$('find'))}
+// items with cat: 'A/B' as nested groups that remember if they are folded
+const group=(name,full,n,all,html)=>`<details data-path="${full}"${all||!folded.has(full)?' open':''}><summary>${name}<span>${n}</span></summary>${html}</details>`;
+function level(ps,row,all,path='',depth=0){const here=ps.filter(p=>p.cat.split('/').length===depth),names=[...new Set(ps.map(p=>p.cat.split('/')[depth]).filter(Boolean))];
+ return here.map(row).join('')+names.map(n=>{const full=path+'/'+n,sub=ps.filter(p=>p.cat.split('/')[depth]===n);return group(n,full,sub.length,all,level(sub,row,all,full,depth+1))}).join('')}
+function fillTree(tree,html,find){tree.innerHTML=html;tree.querySelectorAll('details').forEach(d=>d.ontoggle=()=>{if(!find.value.trim())d.open?folded.delete(d.dataset.path):folded.add(d.dataset.path)})}
+function treeKeys(e,find,tree,redraw,close){if(e.key==='Escape'){e.stopPropagation();if(find.value){find.value='';redraw();find.focus()}else close();return}
+ const rows=[...tree.querySelectorAll('button:not(.x)')].filter(b=>b.checkVisibility()),i=rows.indexOf(document.activeElement);
+ if((e.key==='ArrowDown'||e.key==='ArrowUp')&&e.target.tagName!=='SELECT'){e.preventDefault();e.stopPropagation();const n=i+(e.key==='ArrowDown'?1:-1);(n<0?find:rows[Math.min(n,rows.length-1)])?.focus()}
+ if(e.key==='Enter'&&e.target===find&&find.value.trim())rows[0]?.click()}
+const libEdge=()=>$('lib').hidden&&$('proj').hidden||innerWidth<=1000?0:328;
+function library(on,focus=true){if(on)projects(false);$('lib').hidden=!on;$('lib-o').setAttribute('aria-pressed',on);if(on&&focus){$('find').focus();$('find').select()}if(!touched)fit();else positionCard()}
+$('find').oninput=()=>{drawTree();$('tree').scrollTop=0};$('lib-x').onclick=()=>library(false);
+$('lib').onkeydown=e=>treeKeys(e,$('find'),$('tree'),drawTree,()=>library(false));
+function settle(o){ // nearest free place in view, on a board if there is one
+ const s=size(o),[x0,y0]=world2({clientX:16+libEdge(),clientY:innerWidth<=620?130:76}),[x1,y1]=world2({clientX:innerWidth-16,clientY:innerHeight-100-footOf()}),cx=o.x,cy=o.y;let best=null,cost=1e9;
+ for(let y=Math.ceil(y0);y+s.h<=y1;y++)for(let x=Math.ceil(x0);x+s.w<=x1;x++){o.x=x;o.y=y;const b=under(o),inside=b&&x>b.x&&y>b.y+1&&x+s.w<b.x+b.w&&y+s.h<b.y+b.h-1;if(b&&!inside)continue;const c=Math.hypot(x-cx,y-cy)+(inside?0:1000);if(c<cost&&!clash(o,room)){cost=c;best=[x,y]}}
+ if(!best){const bs=[...doc.boards,...doc.parts].filter(q=>q!==o).map(box);best=[Math.max(...bs.map(b=>b.x+b.w))+3,Math.min(...bs.map(b=>b.y))]} // no room in view: beside everything
+ [o.x,o.y]=best}
+function pack(o,b){ // first free row on the board; the board grows when it is full
+ const gap=q=>{const c=room(q);return{...c,w:c.w+1,h:c.h+(MODEL[q.kind]&&!MODEL[q.kind].analog||KIND[q.kind].digits?2:1)}},w=Math.ceil(room(o).w),h=size(o).h;b.w=Math.max(b.w,w+4);
+ for(o.y=b.y+2;;o.y++)for(o.x=b.x+2;o.x+w<=b.x+b.w-1;o.x++)if(!clash(o,gap)){b.h=Math.max(b.h,o.y+h+2-b.y);o.board=b.id;return}}
+const target=()=>{const o=one();return o&&(isBoard(o)?o:o.kind!=='pico'&&boardOf(o))};
+function add(kind,gx,gy,near){if(!ALWAYS.includes(kind)){recent=[kind,...recent.filter(k=>k!==kind)].slice(0,RECENT);keep('pico-bench-recent',JSON.stringify(recent));drawDock()}if(innerWidth<=1000)library(false);
+ change(()=>{let o;if(kind==='board'){o={id:nextId('b'),name:'Board '+(doc.boards.length+1),w:18,h:12,color:'green'};o.x=Math.round(gx-9);o.y=Math.round(gy-6);if(near){const bs=[...doc.boards,...doc.parts].map(box);o.x=Math.max(...bs.map(b=>b.x+b.w))+3;o.y=Math.min(...bs.map(b=>b.y))}doc.boards.push(o)}
+ else{const K=KIND[kind];o={id:nextId('p'),kind,rot:0,color:K.color,pins:{}};o.name=unique(K.base+1,o.id);o.x=Math.round(gx-K.w/2);o.y=Math.round(gy-K.h/2);if(kind==='button'){o.low=true;o.key=[1,2,3,4,5,6,7,8,9,0].map(String).find(k=>!doc.parts.some(p=>p.key===k))}
+  if(kind==='text')o.text='Text';const t=near&&target();doc.parts.push(o);if(t)pack(o,t);else{if(near)settle(o);rehome([o])}connect(o)}
+ sel=new Set([o.id])});const b=box(find([...sel][0])),[x1,y1]=world2({clientX:innerWidth,clientY:innerHeight-100-footOf()});if(near&&(kind==='board'||b.x+b.w>x1||b.y+b.h>y1))fit()}
+const world2=(e)=>[(e.clientX-view.x)/view.z/P,(e.clientY-view.y)/view.z/P];
+let ghost=null;
+let dropped=false;
+for(const src of[$('dock'),$('tree')]){
+src.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-add]');if(!b)return;ghost={k:b.dataset.add,x:e.clientX,y:e.clientY,el:null,src:b.querySelector('svg')};b.setPointerCapture(e.pointerId)});
+src.addEventListener('pointermove',e=>{if(!ghost)return;if(!ghost.el&&Math.hypot(e.clientX-ghost.x,e.clientY-ghost.y)>8){ghost.el=ghost.src.cloneNode(true);const K=KIND[ghost.k]||{w:18,h:12};ghost.el.style.cssText=`position:fixed;pointer-events:none;opacity:.8;z-index:9;width:${K.w*P*view.z}px;height:${K.h*P*view.z}px;transform:translate(-50%,-50%)`;document.body.append(ghost.el)}
+ if(ghost.el){ghost.el.style.left=e.clientX+'px';ghost.el.style.top=e.clientY+'px'}});
+src.addEventListener('pointerup',e=>{if(!ghost?.el)return;const g=ghost;ghost=null;g.el.remove();dropped=true;setTimeout(()=>dropped=false);if(!document.elementFromPoint(e.clientX,e.clientY)?.closest('#dock,#lib'))add(g.k,...world2(e))});
+src.addEventListener('pointercancel',()=>{ghost?.el?.remove();ghost=null});
+src.addEventListener('click',e=>{ghost=null;const b=e.target.closest('[data-add]');if(!b||dropped)return;const c=world2({clientX:(innerWidth+libEdge())/2,clientY:innerHeight/2});add(b.dataset.add,...c,true)});}
+
+// ---- pointer on the bench
+const ptr=new Map;let pinch=null;
+svg.addEventListener('pointerdown',e=>{
+ if(e.button>1)return;ptr.set(e.pointerId,[e.clientX,e.clientY]);svg.setPointerCapture(e.pointerId);
+ if(ptr.size===2){if(drag)cancel();const[a,b]=[...ptr.values()];pinch=Math.hypot(a[0]-b[0],a[1]-b[1]);return}
+ if(ptr.size>2)return;
+ const el=e.button===1?null:e.target.closest('[data-t]'),id=el?.dataset.id,o=id&&find(id),[gx,gy]=world2(e);moved=false;document.activeElement?.blur?.();
+ if(mode==='use'){if(o?.kind==='button'){if(e.shiftKey)held.has(id)?held.delete(id):held.add(id);else{down.set('p'+e.pointerId,id);held.delete(id)}live();return}
+  drag={t:'pan',x:e.clientX-view.x,y:e.clientY-view.y,clear:true,pick:MODEL[o?.kind]?id:null};svg.classList.add('pan');return}
+ const before=JSON.stringify(doc);
+ if(el?.dataset.t==='term')drag={t:'wire',part:id,n:el.dataset.n,before};
+ else if(el?.dataset.t==='handle')drag={t:'size',o,before};
+ else if(o){const was=sel.has(id);if(e.shiftKey){was?sel.delete(id):sel.add(id)}else if(!was)sel=new Set([id]);
+  drag={t:'move',gx,gy,before,id,was,items:[...withContents()].map(i=>[i,find(i).x,find(i).y])};if(!sel.has(id))drag.items=[];else if(isBoard(o)){doc.boards=doc.boards.filter(b=>b!==o);doc.boards.push(o)}}
+ else{drag={t:'pan',x:e.clientX-view.x,y:e.clientY-view.y,clear:true};svg.classList.add('pan');return}
+ draw()});
+svg.addEventListener('pointermove',e=>{
+ if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,[e.clientX,e.clientY]);
+ if(pinch&&ptr.size===2){const[a,b]=[...ptr.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);zoom(d/pinch,(a[0]+b[0])/2,(a[1]+b[1])/2);pinch=d;return}
+ if(!drag)return;const[gx,gy]=world2(e);
+ if(drag.t==='pan'){const x=e.clientX-drag.x,y=e.clientY-drag.y;if(Math.hypot(x-view.x,y-view.y)>3||moved){moved=touched=true;view.x=x;view.y=y;place()}}
+ if(drag.t==='move'){const dx=Math.round(gx-drag.gx),dy=Math.round(gy-drag.gy);if(!dx&&!dy&&!moved)return;moved=true;for(const[i,x,y]of drag.items){const o=find(i);o.x=x+dx;o.y=y+dy}draw()}
+ if(drag.t==='size'){moved=true;const u=drag.o.kind==='uart';drag.o.w=clamp(Math.round(gx-drag.o.x),u?12:6,u?60:120);drag.o.h=clamp(Math.round(gy-drag.o.y),u?7:6,u?40:120);draw()}
+ if(drag.t==='wire'){const p=find(drag.part),t=terms(p).find(t=>t.n===drag.n);let best=null,bd=1.2;for(const g of GPIO){if(g===25||!fits(find(drag.part),drag.n,g))continue;const q=pinAt(g),d=Math.hypot(q.x-gx,q.y-gy);if(d<bd){bd=d;best=g}}
+  drag.gp=best;moved=true;$('tmp').setAttribute('d',wirePath(t,best!==null?pinAt(best):{x:gx,y:gy,dx:0,dy:0}));world.querySelectorAll('.free').forEach(c=>{c.classList.toggle('near',+c.dataset.gp===best);c.classList.toggle('no',!fits(find(drag.part),drag.n,+c.dataset.gp))})}});
+function cancel(){if(drag?.before)doc=JSON.parse(drag.before);drag=null;svg.classList.remove('pan');draw()}
+function up(e){
+ if(!ptr.delete(e.pointerId))return;if(down.delete('p'+e.pointerId))live();if(ptr.size<2)pinch=null;if(!drag)return;
+ if(e.type==='pointercancel')return cancel();
+ const d=drag;drag=null;svg.classList.remove('pan');
+ if(d.t==='pan'){if(d.clear&&!moved&&(sel.size||d.pick)){sel=new Set(d.pick?[d.pick]:[]);draw()}return}
+ if(d.t==='wire'){if(moved){if(d.gp!=null)find(d.part).pins[d.n]=d.gp;else delete find(d.part).pins[d.n]}sel=new Set([d.part])}
+ if(d.t==='move'&&!moved&&d.was&&!e.shiftKey)sel=new Set([d.id]);
+ if(moved&&d.t==='move')rehome(d.items.map(([i])=>find(i)).filter(p=>p.kind&&!sel.has(p.board)));
+ if(moved&&d.t==='size')rehome(doc.parts.filter(p=>!p.board||p.board===d.o.id));
+ if(!moved&&d.before)doc=JSON.parse(d.before);
+ if(moved&&d.before!==JSON.stringify(doc))commit(d.before);else draw()}
+svg.addEventListener('pointerup',up);svg.addEventListener('pointercancel',up);
+// the wheel turns the potentiometer under the pointer, 0.05 V a notch or 0.01 V with Shift. One undo step for the whole turn
+let turning=null;
+function turnKnob(o,e){const c=MODEL[o.kind].set[0],d=(e.deltaY||e.deltaX)*(e.deltaMode?33:1);if(turning?.id!==o.id||turning.doc!==doc){endTurn();turning={id:o.id,doc,from:JSON.stringify(doc),v:value(o,c)}}
+ turning.v=clamp(turning.v-d/100*(e.shiftKey?.01:.05),c.min,c.max);(o.set??={})[c.k]=+(Math.round(turning.v/c.step)*c.step).toFixed(4);showSetting(o,c);
+ const i=one()===o&&$('set-'+c.k);if(i){i.value=o.set[c.k];i.parentNode.querySelector('output').textContent=shown(o,c)}sendSettings(o);clearTimeout(turning.timer);turning.timer=setTimeout(endTurn,400)}
+function endTurn(){const t=turning;turning=null;if(!t)return;clearTimeout(t.timer);if(t.doc===doc&&t.from!==JSON.stringify(doc))commit(t.from)}
+svg.addEventListener('wheel',e=>{e.preventDefault();const o=!e.ctrlKey&&!drag&&find(e.target.closest('[data-t=part]')?.dataset.id);if(o&&MODEL[o.kind]?.analog)return turnKnob(o,e);zoom(Math.exp(-e.deltaY*(e.ctrlKey?.01:.0015)),e.clientX,e.clientY)},{passive:false});
+svg.addEventListener('focusin',e=>{const id=e.target.dataset?.id;if(mode==='edit'&&id&&!drag&&!sel.has(id)&&e.target.matches(':focus-visible')){sel=new Set([id]);draw()}});
+
+// ---- demo signals. In the real app these arrive from Renode over the web socket
+const link={ws:null,state:LOCAL?'offline':'demo',fw:null,uarts:[],hardware:null,time:0},real={leds:{},segs:{},faces:{}},sentDown=new Map;
+const powered=()=>link.state==='running'||link.state==='paused';
+const down=new Map,held=new Set;let count=2470,tick=0;
+const pressed=p=>held.has(p.id)||[...down.values()].includes(p.id);
+function live(){
+ if(LOCAL)return liveReal();
+ const bs=doc.parts.filter(p=>p.kind==='button'&&p.pins.S!==undefined),press=bs.filter(pressed);
+ for(const p of doc.parts){const g=world.querySelector(`[data-t=part][data-id="${p.id}"]`);if(!g)continue;
+  if(p.kind==='pico')g.querySelector('[data-led]').classList.toggle('on',tick%10<5);
+  if(p.kind==='button')g.classList.toggle('down',pressed(p));
+  if(MODEL[p.kind])paintFace(p,g,null);
+  if(p.kind==='led'){const l=doc.parts.filter(q=>q.kind==='led').indexOf(p),dn=press[0]&&press[0]===bs[0];g.querySelector('.body').classList.toggle('on',p.pins.A!==undefined&&(l%3===0?tick%10<5:l%3===1?!dn:!!dn))}
+  const n=KIND[p.kind].digits;if(n){const s=String(count%10**n).padStart(n,'0');g.querySelectorAll('[data-s]').forEach(e=>{const i=+e.dataset.s[0],k=e.dataset.s.slice(1),on=p.pins[k]!==undefined&&(n===1||p.pins['D'+(i+1)]!==undefined)&&(k==='DP'?false:DIG[+s[i]].includes(k));e.setAttribute('fill',on?LIGHT[p.color]:'#1c1d1f')})}}}
+// 5x7 font of the HD44780 for codes 0x20-0x7f, one byte per column, bit 0 is the top row
+const LCD_FONT=
+  '000000000000005F00000007000700147F147F14242A7F2A12231308646236495620500005030000001C2241000041221C0014083E081408083E08080050300000080808080800606000002010080402' +
+  '3E5149453E00427F400042615149462141454B311814127F1027454545393C4A49493001710905033649494936064949291E003636000000563600000814224100141414141400412214080201510906' +
+  '324979413E7E1111117E7F494949363E414141227F4141221C7F494949417F090909013E4149497A7F0808087F00417F41002040413F017F081422417F404040407F020C027F7F0408107F3E4141413E' +
+  '7F090909063E4151215E7F09192946464949493101017F01013F4040403F1F2040201F3F4038403F631408146307087008076151494543007F41410015167C16150041417F0004020102044040404040' +
+  '000102040020545454787F484444383844444420384444487F3854545418087E0901020C5252523E7F0804047800447D40002040443D007F1028440000417F40007C041804787C080404783844444438' +
+  '7C14141408081414187C7C080404084854545420043F4440203C4040207C1C2040201C3C4030403C44281028440C5050503C4464544C44000836410000007F0000004136080008082A1C08081C2A0808';
+const LCD_MORE={0xdf:'0705070000',0xe4:'7C2020103C',0xf4:'5C6202625C',0xf7:'443C047C44',0xfd:'08082A0808',0xff:'FFFFFFFFFF'};
+function lcdDots(f){let d='';f.lines.forEach((l,r)=>l.forEach((c,i)=>{if(c===32)return;
+ const hexed=c>=32&&c<128?LCD_FONT.substr((c-32)*10,10):LCD_MORE[c]||'7F4141417F'; // other codes, for example katakana, are drawn as a frame
+ for(let x=0;x<5;x++)for(let y=0;y<8;y++)if(c<16?f.custom[(c&7)*8+y]>>4-x&1:parseInt(hexed.substr(x*2,2),16)>>y&1)d+=`M${((i*6+x)*LCD.dx).toFixed(1)} ${((r*9+y)*LCD.dy).toFixed(1)}h3.7v4.7h-3.7z`}));return d}
+const oledImage=new Map;
+function oled(face,rows){const key=rows+(face.inverted?'i':'n')+face.data;if(!oledImage.has(key)){const b=atob(face.data),c=document.createElement('canvas');c.width=128;c.height=rows;const x=c.getContext('2d'),d=x.createImageData(128,rows);
+  for(let y=0;y<rows;y++)for(let i=0;i<128;i++){const on=(b.charCodeAt((y>>3)*128+i)>>(y&7)&1)!=face.inverted;d.data.set(on?[205,235,255,255]:[7,8,10,255],(y*128+i)*4)}
+  x.putImageData(d,0,0);if(oledImage.size>50)oledImage.clear();oledImage.set(key,c.toDataURL())}return oledImage.get(key)}
+// Why the part does nothing, in a few words. Its card tells more
+function partNote(p){if(partWhy(p))return'not working, click it';if(!powered()||MODEL[p.kind].analog)return'';return link.hardware?.repl.includes(`\n${p.name}: `)?i2cNote(p):'press Apply to connect it'}
+function paintFace(p,g,f){const m=MODEL[p.kind],on=!!f?.on;
+ if(m.face==='oled'){const i=g.querySelector('[data-oled]'),v=on?oled(f,m.rows):'';if(i.getAttribute('href')!==v)v?i.setAttribute('href',v):i.removeAttribute('href')}
+ if(m.face==='lcd'){g.querySelector('[data-back]').setAttribute('fill',f?.light?'#9ccf3c':'#20382c');g.querySelector('[data-cells]').setAttribute('visibility',on?'visible':'hidden');const e=g.querySelector('[data-lcd]'),key=on?f.lines+'/'+f.custom:'';if(e.dataset.lcd!==key){e.dataset.lcd=key;e.setAttribute('d',on?lcdDots(f):'')}}
+ if(m.face==='alnum')g.querySelectorAll('[data-a]').forEach(e=>{const[i,b]=e.dataset.a.split(' ');const c=on&&f.chars[i]>>b&1?LIGHT.red:'#1c1d1f';if(e.getAttribute('stroke')===c)return;e.setAttribute('stroke',c);const lit=c===LIGHT.red;e.classList.toggle('seglit',lit);lit?e.parentNode.append(e):e.parentNode.prepend(e)});if(m.face==='alnum'){const b=on&&f.blink;g.classList.toggle('blinks',!!b);if(b)g.style.setProperty('--blink',2**(b-2)+'s');g.style.setProperty('--dim',f?.dim===undefined?1:.35+.65*f.dim/15)}
+ const n=g.querySelector('.unote');if(n)n.textContent=partNote(p)}
+function liveReal(){
+ const on=powered();
+ for(const p of doc.parts){const g=world.querySelector(`[data-t=part][data-id="${p.id}"]`);if(!g)continue;
+  if(p.kind==='pico')g.querySelector('[data-led]').classList.toggle('on',on&&!!real.leds.led);
+  if(MODEL[p.kind])paintFace(p,g,on&&real.faces[p.name]);
+  if(p.kind==='led')g.querySelector('.body').classList.toggle('on',on&&!!real.leds[p.name]);
+  if(p.kind==='button'){const d=pressed(p);g.classList.toggle('down',d);if(on&&sentDown.get(p.name)!==d){sentDown.set(p.name,d);tell({t:'button',name:p.name,down:d})}}
+  if(KIND[p.kind].digits){const v=on&&real.segs[p.name];g.querySelectorAll('[data-s]').forEach(e=>{const i=+e.dataset.s[0],k=e.dataset.s.slice(1),wired=p.pins[k]!==undefined&&(KIND[p.kind].digits===1||p.pins['D'+(i+1)]!==undefined);e.setAttribute('fill',v&&wired&&v[i]?.[segPins.indexOf(k)]?LIGHT[p.color]:'#1c1d1f')})}}}
+setInterval(()=>{if(LOCAL)return;tick++;const bs=doc.parts.filter(p=>p.kind==='button'&&p.pins.S!==undefined);if(bs[1]&&pressed(bs[1]))count=0;else if(tick%5===0)count=(count+(bs[0]&&pressed(bs[0])?9999:1))%10000;live()},100);
+
+// ---- files
+function repl(run){
+ const m=pico(),on=[['led',25]],out=[`using "../cores/${m.chip==='rp2350'?'rp2350a':'rp2040'}.repl"`,'','led: Miscellaneous.LED @ gpio 25'],map={25:['led@0']},put=(g,t)=>g!==undefined&&(map[g]??=[]).push(t);
+ for(const p of doc.parts){const v=Object.values(p.pins),K=KIND[p.kind];const dev=MODEL[p.kind];if(!v.length||p.kind==='uart'||dev&&(dev.analog||partWhy(p)))continue;out.push('');
+  if(p.kind==='led'){out.push(`${p.name}: Miscellaneous.LED @ gpio ${p.pins.A}`);if(p.low)out.push('    invert: true');put(p.pins.A,p.name+'@0')}
+  else if(p.kind==='button'){out.push(`${p.name}: Miscellaneous.Button @ gpio ${p.pins.S}`);if(p.low)out.push('    invert: true');out.push(`    -> gpio@${p.pins.S}`)}
+  else if(dev)out.push(`${p.name}: ${dev.i2c.type} @ ${i2cPart(p).bus} ${hex(address(p))}`,...Object.keys(dev.irq||{}).filter(n=>p.pins[n]!==undefined).map(n=>`    ${n} -> gpio@${p.pins[n]}`));
+  else{const c=K.digits>1?K.digits:0;out.push(`${p.name}: Miscellaneous.SegmentDisplay @ gpio ${v[0]}`,`    cells: ${c}`,'    segments: 8');if(p.low)out.push('    commonAnode: true');for(let i=0;i<c;i++)put(p.pins['D'+(i+1)],`${p.name}@${i}`);segPins.forEach((s,i)=>put(p.pins[s],`${p.name}@${c+i}`))}}
+ for(const[a,b]of doc.links||[])put(a,'gpio@'+b);const odd=[];for(const[g,t]of doc.extra?.wires||[])/^\d+$/.test(g)?put(+g,t):odd.push(`    ${g} -> ${t}`);
+ if(doc.extra?.text)out.push('',doc.extra.text.trimEnd());
+ out.push('','gpio:');for(const g of Object.keys(map))out.push(`    ${g} -> ${map[g].join(' | ')}`);out.push(...odd);
+ if(!run){const{extra,links,...rest}=doc;out.push('','// Positions, colours and parts that Renode does not need. The board editor reads them back','// bench-layout: '+JSON.stringify(rest))}
+ return out.join('\n')+'\n'}
+const fileName=()=>ident(doc.name).toLowerCase();
+function resc(){const r2=pico().chip==='rp2350',val=a=>typeof a==='string'?JSON.stringify(a):String(a),out=['# Save this file and '+fileName()+'.repl in the folder boards of Renode_RP2040. Then, in Renode:','#     $global.FIRMWARE=@path/to/firmware.elf',`#     include @boards/${fileName()}.resc`,'#     start','',`$machine_name?="${fileName()}"`,`$platform_file=$ORIGIN/${fileName()}.repl`,'',`include $ORIGIN/initialize_custom_${r2?'rp2350_':''}board.resc`,''];
+ for(const[n,m,a]of settings(doc.parts)){const p=doc.parts.find(p=>p.name===n);out.push([`sysbus.${n==='adc'?'adc':i2cPart(p).bus+'.'+n} ${m}`,...a.map(val)].join(' '))}
+ out.push('','sysbus LoadELF $global.FIRMWARE');if(r2)out.push('sysbus.cpu0 InitVectorTableOffset 0x10000000');out.push(`sysbus.cpu0 VectorTableOffset 0x${r2?1:0}0000000`,'sysbus.cpu1 VectorTableOffset 0x00000000');
+ for(const u of new Set(doc.parts.filter(p=>p.kind==='uart').map(p=>uartPart(p).port).filter(Boolean)))out.push(`showAnalyzer sysbus.${u}`);return out.join('\n').replace(/\n{3,}/g,'\n\n')+'\n'}
+let tab='repl';
+function hardware(){return{chip:pico().chip,repl:repl(true)}}
+const TABS={repl:[repl,'Renode creates the parts and their connections from this file. Positions and colours are in the comment at its end, so opening the file here gives the same boards.'],resc:[resc,'Starts the board in Renode: loads the platform, what the sensors measure and your firmware.'],json:[()=>JSON.stringify(doc,null,1),'The whole layout.']};
+function files(){for(const t in TABS)$('f-'+t).setAttribute('aria-pressed',t===tab);$('ft').value=TABS[tab][0]();$('save').hidden=!LOCAL;$('fd').textContent=TABS[tab][1]+' You can also paste another file here and load it.';$('msg').textContent=''}
+$('files').onclick=()=>{files();$('dlg').showModal()};$('shut').onclick=()=>$('dlg').close();
+for(const t in TABS)$('f-'+t).onclick=()=>{tab=t;files()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('ft').value);$('msg').textContent='Copied.'}catch{$('ft').select();$('msg').textContent='Copying is blocked here. The text is selected: press Ctrl+C.'}};
+function open(o){const extra=o?.extra?.text&&confirm('This layout has Renode peripherals without a picture:\n\n'+String(o.extra.text).slice(0,600)+'\n\nRenode creates them on Run. Keep them only if you trust the file.');const d=clean(o,extra);++opening;showBoard(d,{});own();$('dlg').close();if(LOCAL)takeFirmware().catch(()=>{})}
+// ---- opening .repl and .resc
+async function openPlatform(file,near=[]){
+ const read=async path=>{const name=path.split('/').pop(),f=near.find(f=>f.name===name);if(f)return f.text;
+  if(LOCAL&&path.startsWith('/'))return(await ask('/api/platform?path='+encodeURIComponent(path))).text;
+  throw Error(/\$/.test(path)?`${file.name} gets the name of its platform from another script (${name}). Open that script.`:`${file.name} needs ${name}. Open both files together.`)};
+ const path=file.path||LOCAL&&(await ask('/api/locate?name='+encodeURIComponent(file.name),file.text)).path||file.name;
+ const r=await importPlatform({path,text:file.text},read,GPIO),notes=r.notes;++opening;placeParts(r,file.name.replace(/\.\w+$/,'').replace(/_/g,' '),{});own();
+ if(r.firmware&&LOCAL)try{await ask('/api/firmware-from?'+about()+'&path='+encodeURIComponent(r.firmware),'')}catch(e){notes.push('Choose the firmware yourself. '+e.message)}
+ else if(LOCAL)await takeFirmware();
+ return notes}
+function placeParts(r,name,to){
+ let old=null;try{old=r.layout&&clean(r.layout)}catch{r.notes.push('The layout stored in the file is damaged, parts were placed again.')}
+ const type=k=>MODEL[k]?.i2c?.type||(KIND[k]?.digits?'seg':k),fresh=[...r.parts],kept=[];
+ for(const p of old?.parts||[]){
+  if(p.kind==='pico'){kept.push({...p,chip:r.chip});continue}
+  const i=fresh.findIndex(q=>q.name===p.name&&type(q.kind)===type(p.kind));
+  if(i>=0){const[q]=fresh.splice(i,1),pins={...q.pins};if(MODEL[p.kind]?.i2c&&p.pins.SDA!==undefined&&p.pins.SCL!==undefined&&i2cOf(p.pins.SDA)==='i2c'+q.bus)Object.assign(pins,{SDA:p.pins.SDA,SCL:p.pins.SCL});
+   kept.push({...p,...(MODEL[p.kind]?.i2c?{addr:q.addr}:{}),...(q.low===undefined?{}:{low:q.low}),pins,set:q.set||p.set,calls:q.calls||p.calls})}
+  // Renode does not know these, or knew them and the part is no longer in the file
+  else if(['uart','text','pot'].includes(p.kind)||!Object.keys(p.pins).length||MODEL[p.kind]?.i2c&&(p.pins.SDA===undefined||p.pins.SCL===undefined))kept.push(p)}
+ if(!old&&r.serial!==false){const used=new Set(fresh.flatMap(p=>Object.values(p.pins)).concat((r.links||[]).flat(),(r.extra?.wires||[]).map(w=>+w[0]))),n=r.chip;
+  for(const u of r.uarts.length?r.uarts:['uart0']){const q=UARTS[n][+u.slice(-1)].find(q=>!q.some(g=>used.has(g)));if(q)fresh.push({kind:'uart',name:'serial'+(+u.slice(-1)+1),w:r.term,pins:{RX:q[0],TX:q[1]}})}}
+ // small parts go beside the Pico, wide ones below them
+ const wide=p=>(p.w||KIND[p.kind].w)>=15,area=fresh.reduce((n,p)=>n+((p.w||KIND[p.kind].w)+4)*(KIND[p.kind].h+3),0);
+ const boards=old?old.boards:[{id:'b1',name:name.slice(0,30),x:0,y:0,w:clamp(Math.max(Math.ceil(Math.sqrt(area*2)),...fresh.map(p=>wide(p)?0:30+KIND[p.kind].w)),28,56),h:13,color:'green'}];
+ if(!old)kept.push({kind:'pico',chip:r.chip,x:4,y:3,board:'b1'});
+ const d=clean({name:old?.name||name,version:2,boards,parts:[...kept,...fresh],links:r.links,extra:r.extra},true),loose=fresh.length?d.parts.slice(-fresh.length):[];
+ doc=d;doc.parts=doc.parts.filter(p=>!loose.includes(p));
+  const order=[...loose].sort((a,b)=>(a.kind==='uart')-(b.kind==='uart')||wide(a)-wide(b)||size(b).h-size(a).h);for(const p of order){doc.parts.push(p);if(old||!doc.boards.length){const bs=[...doc.boards,...doc.parts].filter(q=>q!==p).map(box);p.x=Math.max(...bs.map(b=>b.x+b.w))+3;p.y=Math.min(...bs.map(b=>b.y));delete p.board}else pack(p,doc.boards[0])}
+ showBoard(doc,to)}
+async function openFiles(list){
+ const all=[...list],firmware=all.find(f=>/\.(elf|uf2|bin)$/i.test(f.name)),near=[];for(const f of all)if(/\.(json|repl|resc)$/i.test(f.name))near.push({name:f.name,text:await f.text()});
+ const main=['resc','repl','json'].map(x=>near.find(f=>f.name.toLowerCase().endsWith('.'+x))).find(Boolean);
+ if(main&&!await load(main,near))return;if(firmware)sendFirmware(firmware);if(!main&&!firmware&&all.length)toast('Use a board (.repl, .resc, .json) or firmware (.elf, .uf2, .bin).')}
+async function load(file,near){toast();
+ try{if(file.name.toLowerCase().endsWith('.json'))open(JSON.parse(file.text));else{const notes=await openPlatform(file,near);$('dlg').close();if(notes.length)toast(notes.join('\n'),true)}return true}
+ catch(e){const t=e instanceof SyntaxError?'Not valid JSON: '+e.message:e.message;if($('dlg').open)$('msg').textContent=t;else toast(t)}}
+$('load').onclick=()=>{const t=$('ft').value.trim(),kind=t.startsWith('{')?'json':/^\s*(using\s+"|\w+\s*:)/m.test(t)&&!/^\s*(include|machine)\s/m.test(t)?'repl':'resc';load({name:fileName()+'.'+kind,text:$('ft').value+'\n'},[{name:fileName()+'.repl',text:repl()}])};
+$('pick').onclick=()=>$('anyfile').click();$('anyfile').onchange=e=>{const f=[...e.target.files];e.target.value='';openFiles(f)};
+$('save').onclick=()=>{const a=document.createElement('a'),n=fileName();a.href=URL.createObjectURL(new Blob([$('ft').value]));a.download=n+'.'+tab;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)};
+$('demo').onclick=()=>{++opening;showBoard(clean(clone(EXAMPLE)),{});$('dlg').close()};
+
+// ---- Renode, through server.py
+const tell=m=>{if(link.ws?.readyState===1)link.ws.send(JSON.stringify(m))};
+function toast(t,ok){$('toast').hidden=!t;$('toast').classList.toggle('ok',!!ok);$('toast-t').textContent=t||''}
+$('toast-x').onclick=()=>toast();
+function statusText(){const s=link.state;if(s==='demo')return'Simulated signals. Click a button or press its key; Shift+click holds it down.';
+ if(s==='offline')return'The server is not running.';if(s==='starting')return'Starting Renode…';
+ if(s==='stopped')return link.fw?'Ready. Press Run.':'Choose a firmware file, or drop it here.';
+ return(s==='paused'?'Paused at ':'Running, ')+link.time.toFixed(1)+' s of board time. Shift+click holds a button down.'}
+const changed=()=>powered()&&link.hardware&&JSON.stringify(link.hardware)!==JSON.stringify(hardware());
+function runButtons(){const s=link.state,ch=changed(),t=s==='demo'||s==='stopped'||s==='offline'?'Run':ch?'Apply':'Stop';
+ $('run-t').textContent=t;$('run').title=t==='Apply'?'Restart with the changed boards':t==='Stop'?'Stop the simulation':'Run the firmware on these boards';$('run').setAttribute('aria-label',t);
+ $('run-i').setAttribute('d',t==='Run'?'M7 4v16l13-8z':t==='Apply'?'M4 12l5 5L20 6':'M6 6h12v12H6z');$('run').className=t==='Stop'?'':'go';$('run').disabled=s==='offline';$('reset').disabled=!powered();
+ $('fwname').textContent=link.fw?.name||'Firmware';if(mode==='use')$('note').textContent=statusText()}
+$('run').onclick=()=>{if(!LOCAL)return $('how').showModal();if(link.state==='starting'||powered()&&!changed())return tell({t:'stop'});toast();run()};
+async function run(){let fw=link.fw;if(foreign())try{fw=(await takeFirmware()).firmware}catch(e){return toast(e.message)}if(!fw)return $('fwfile').click();tell({t:'run',...hardware(),set:settings(doc.parts)})}
+$('reset').onclick=()=>{ports.forEach(t=>t.x.reset());tell({t:'reset'})};
+$('fw').onclick=()=>LOCAL?$('fwfile').click():$('how').showModal();$('how-x').onclick=()=>$('how').close();
+async function sendFirmware(f){if(!f)return;if(!LOCAL)return $('how').showModal();const again=powered();toast();if(cur.id===null)own();
+ try{const r=await fetch('/api/firmware?'+about()+'&name='+encodeURIComponent(f.name),{method:'POST',body:f}),j=await r.json().catch(()=>({error:'The server refused this file.'}));if(j.error)return toast(j.error);if(!$('proj').hidden)listProjects();if(again)tell({t:'run',...hardware(),set:settings(doc.parts)})}catch{toast('The file did not reach the server.')}}
+$('fwfile').onchange=e=>{sendFirmware(e.target.files[0]);e.target.value=''};
+addEventListener('dragover',e=>{if([...e.dataTransfer.types].includes('Files')){e.preventDefault();document.body.classList.add('drop')}});
+addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('drop')});
+addEventListener('drop',e=>{e.preventDefault();document.body.classList.remove('drop');openFiles(e.dataTransfer.files)});
+function connectServer(){const ws=link.ws=new WebSocket('ws://'+location.host+'/ws');
+ let first=true;ws.onopen=()=>{ports.forEach(t=>t.x.reset());if(!cur.saved)push();if(!$('proj').hidden)listProjects()};
+ ws.onclose=()=>{link.state='offline';link.ws=null;live();runButtons();setTimeout(connectServer,1500)};
+ ws.onmessage=e=>{const m=JSON.parse(e.data);
+  if(m.t==='state'){if(m.state==='starting'&&link.state!=='starting'){real.leds={};real.segs={};real.faces={};sentDown.clear();ports.forEach(t=>t.x.reset())}
+   Object.assign(link,{state:m.state,fw:m.firmware,uarts:m.uarts,hardware:m.hardware});if(m.state==='starting'){if(!link.time||LOG.length)addLog({all:true,lines:[]});link.time=0;link.pins=null}if(m.error)toast(m.error);m.uarts.forEach(port);if(m.state==='starting')hinted=false;mountPorts();live();runButtons();if(first&&m.state==='stopped'&&(cur.id||cur.example)&&foreign())takeFirmware().catch(()=>{});first=false}
+  else if(m.t==='led'){real.leds[m.name]=m.on;live()}
+  else if(m.t==='seg'){real.segs[m.name]=m.digits;live()}
+  else if(m.t==='time'){const first=link.time<1&&m.v>=1;link.time=m.v;if(first){mountPorts();live()}if(mode==='use')$('note').textContent=statusText()}
+  else if(m.t==='error')toast(m.text);
+  else if(m.t==='log')addLog(m);
+  else if(m.t==='open'){let done;try{done=localStorage.getItem('pico-bench-opened')}catch{}if(done!==m.id){keep('pico-bench-opened',m.id);load({name:m.path.split('/').pop(),path:m.path,text:m.text},[])}}
+  else if(m.t==='face'){real.faces[m.name]=m;live()}
+  else if(m.t==='pins'){link.pins=m.pins;mountPorts();live()}
+  else if(m.t==='uart'){port(m.name).x.write(new Uint8Array(m.data));if(!hinted&&!doc.parts.some(p=>p.kind==='uart')){hinted=true;toast(`The firmware writes to ${m.name}. To read it, add a Serial part in Edit; no restart is needed.`)}}}}
+
+// ---- serial terminal
+const ports=new Map;let hinted=false; // terminals by UART name, each keeps its text also while no part shows it
+const termTheme=()=>{const d=isDark(),p=pal(palette,d?'dark':'light'),[r,y,g,b]=pal(palette,d?'lamp':'cap'),v=pal(palette,'violet')[0],m=d?hexmix(v,'#ffffff',.35):v,c=hexmix(g,b,.5);
+ return{background:p[3],foreground:p[4],cursor:p[8],cursorAccent:p[3],selectionBackground:p[6],black:d?p[7]:p[4],brightBlack:p[5],white:d?p[4]:p[5],brightWhite:d?'#ffffff':p[4],red:r,brightRed:r,yellow:y,brightYellow:y,green:g,brightGreen:g,blue:b,brightBlue:b,magenta:m,brightMagenta:m,cyan:c,brightCyan:c}};
+function paintTerm(){ports.forEach(t=>t.x.options.theme=termTheme())}
+function port(name){let t=ports.get(name);if(t)return t;
+ const el=document.createElement('div'),x=new Terminal({fontFamily:'"B612 Mono",ui-monospace,Menlo,monospace',fontSize:14,cursorBlink:true,convertEol:true,scrollback:5000,theme:termTheme()}),fitter=new FitAddon.FitAddon;x.loadAddon(fitter);
+ t={el,x,fitter,opened:false};ports.set(name,t);el.hidden=true;$('parked').append(el);el.addEventListener('mousedown',e=>e.preventDefault());el.addEventListener('click',()=>x.focus());
+ x.onData(d=>{const b=blockOf(name);if(!b||b.pins.TX===undefined||deaf(b,'rx'))return;d=d.replace(/\r/g,{cr:'\r',lf:'\n',crlf:'\r\n'}[b.eol||'cr']);if(b.echo)x.write(d.replace(/\r\n|\r|\n/g,'\r\n').replace(/\x7f/g,'\b \b'));
+  if(LOCAL)tell({t:'uart',name,data:[...new TextEncoder().encode(d)]});else if(!b.echo)x.write(d.replace(/\r\n|\r|\n/g,'\r\n> ').replace(/\x7f/g,'\b \b'))});
+ if(!LOCAL)x.write('Simulated port: it repeats what you type.\r\nReal firmware runs on the local server.\r\n> ');
+ return t}
+// Each terminal is shown in one place: in the first block wired to that UART
+const blocks=new Map;let huge=null; // id of the part whose terminal is enlarged
+// As on hardware, nothing passes a pin that the firmware has not given to the UART. It gets a second to do that
+function deaf(p,way){const u=uartPart(p),m=link.pins?.[u.port],gp=p.pins[way==='tx'?'RX':'TX'];if(!m||!powered()||link.time<1||gp===undefined||m[way]>>>gp&1)return'';
+ const used=GPIO.filter(g=>m[way]>>>g&1).map(g=>'GP'+g),n=u.port.toUpperCase()+' '+way.toUpperCase();
+ return way==='tx'?`Nothing arrives here: the firmware has not set GP${gp} to ${n}.${used.length?' It uses '+used.join(', ')+'.':''}`:`Typing has no effect: GP${gp} is not ${n} in the firmware.`}
+function blockOf(name){return doc.parts.find(p=>p.kind==='uart'&&uartPart(p).port===name&&!deaf(p,'tx'))}
+function show(t,home,px){if(t.el.parentNode!==home)home.append(t.el);t.el.hidden=false;if(!t.opened){t.x.open(t.el);t.opened=true}if(t.x.options.fontSize!==px)t.x.options.fontSize=px;t.fitter.fit()}
+function mountPorts(){
+ if(!window.Terminal)return; // the library is still loading, see the end
+ const live=doc.parts.filter(p=>p.kind==='uart'),used=new Set;let shown=null;
+ for(const[id,b]of blocks)if(!live.some(p=>p.id===id)){for(const t of ports.values())if(b.scr.contains(t.el)){t.el.hidden=true;$('parked').append(t.el)}b.scr.remove();b.big.remove();blocks.delete(id)}
+ for(const p of live){let b=blocks.get(p.id);if(!b){b={scr:document.createElement('div'),say:document.createElement('div'),big:document.createElement('button')};b.scr.className='scr';b.say.className='say';b.big.className='big';b.big.textContent='Enlarge';b.scr.append(b.say);$('blocks').append(b.scr,b.big);blocks.set(p.id,b)}
+  const z=view.z,s=size(p),x=p.x*P*z+view.x,y=p.y*P*z+view.y,u=uartPart(p),mute=u.port&&deaf(p,'tx'),px=Math.max(3,Math.round(13*z*2)/2);
+  b.scr.style.cssText=`left:${x+8*z}px;top:${y+32*z}px;width:${(s.w*P-16)*z}px;height:${(s.h*P-40)*z}px;font-size:${Math.max(6,13*z)}px`;b.big.style.cssText=`right:${innerWidth-x-(s.w*P-8)*z}px;top:${y+7*z}px;font-size:${Math.max(6,11*z)}px`;
+  
+  const here=u.port&&!mute&&!used.has(u.port);if(here)used.add(u.port);b.big.hidden=!here;b.big.setAttribute('aria-label','Enlarge the terminal of '+p.name);b.big.onclick=()=>{huge=p.id;mountPorts();port(u.port).x.focus()};
+  for(const[n,t]of ports)if(b.scr.contains(t.el)&&!(here&&n===u.port)){t.el.hidden=true;$('parked').append(t.el)}
+  const out=here&&huge===p.id;if(out){shown=u.port;$('huge').hidden=false}b.say.hidden=here&&!out;if(out)b.say.textContent='Shown enlarged.';if(!here)b.say.textContent=u.why||mute||`${u.port} is shown in another block.`;
+  if(here)show(port(u.port),out?$('huge-scr'):b.scr,out?15:px);if(out)$('huge-t').textContent=p.name+' · '+u.port;
+  const label=world.querySelector(`[data-t=part][data-id="${p.id}"] .uname`);if(label)label.textContent=p.name+(u.port?' · '+u.port:'');const note=world.querySelector(`[data-t=part][data-id="${p.id}"] .unote`);if(note)note.textContent=here?deaf(p,'rx'):''}
+ for(const[n,t]of ports)if(!used.has(n))t.el.hidden=true;
+ if(!shown)huge=null;$('huge').hidden=!shown;keepTyping()}
+// ---- the terminal chosen last keeps the keyboard until another text field is chosen. Edit needs the keys for itself
+let typing=null;
+const textField=e=>e?.matches?.('textarea,input:not([type=range]):not([type=checkbox]):not([type=file])');
+const typingIn=e=>[...ports].find(([,t])=>t.el.contains(e))?.[0];
+function keepTyping(after){const t=ports.get(typing),a=document.activeElement;
+ // on a touch screen this would open the keyboard again and again
+ if(!t||mode!=='use'||t.el.hidden||!t.opened||t.el.contains(a)||textField(a)||a?.matches('select')&&!after||document.querySelector('dialog[open]')||!document.hasFocus()||matchMedia('(pointer:coarse)').matches)return;
+ t.x.focus()}
+addEventListener('focusin',e=>{const n=typingIn(e.target);if(n)typing=n;else if(textField(e.target))typing=null;else setTimeout(keepTyping)});
+addEventListener('focusout',()=>setTimeout(keepTyping));
+addEventListener('change',e=>{if(!textField(e.target))setTimeout(()=>keepTyping(true))});
+const shrink=()=>{huge=null;mountPorts()};
+$('huge-x').onclick=shrink;$('huge').onclick=e=>{if(e.target===$('huge'))shrink()};
+$('huge-c').onclick=()=>{const p=find(huge),x=port(uartPart(p).port).x;x.clear();x.focus()};
+addEventListener('resize',()=>mountPorts());
+
+// ---- log of Renode
+const LOG=[],LOG_MAX=4000;let logNew=0,logBad=0;
+function logLevel(l){const m=l.match(/^\[[\d:.]+\] \[(\w+)\]/);return m?{NOISY:0,DEBUG:0,INFO:1,WARNING:2,ERROR:3}[m[1]]??1:null}
+function addLog(m){if(m.all){LOG.length=0;$('lines').textContent='';logBad=0}
+ const from=LOG.length;let last=LOG.at(-1)?.level??1;m.lines.forEach((t,i)=>{const l=logLevel(t);last=l??(/^There was an error|^\w*Exception|^\s+at /.test(t)?3:last);LOG.push({text:t,level:last});if(last===3&&!m.all)logBad++;if(i===0&&m.skipped)LOG.push({text:`… ${m.skipped} lines left out, too many at once …`,level:2})});
+ const drop=LOG.length-LOG_MAX;if(drop>0)LOG.splice(0,drop);if(!$('log').hidden){logBad=0;if(drop>0||m.all)drawLog();else appendLog(LOG.slice(from))}logCount()}
+function logCount(){$('log-n').hidden=!logBad;$('log-n').textContent=logBad>99?'99+':logBad;$('logs').title=logBad?`Renode log, ${logBad} new lines with errors`:'Renode log'}
+const logShown=l=>l.level>=+$('log-l').value&&l.text.toLowerCase().includes($('log-q').value.toLowerCase());
+function appendLog(ls){const box=$('lines'),end=box.scrollHeight-box.scrollTop-box.clientHeight<30,f=document.createDocumentFragment();for(const l of ls)if(logShown(l)){const d=document.createElement('div');d.textContent=l.text;d.className='diwe'[l.level];f.append(d)}box.append(f);if(end)box.scrollTop=box.scrollHeight}
+function drawLog(){$('lines').textContent='';$('lines').dataset.empty=!LOCAL?'The log appears here when the page is opened from the local server.':LOG.length?'No line matches the filter.':'Nothing yet. Press Run.';appendLog(LOG);$('lines').scrollTop=$('lines').scrollHeight}
+function showLog(on,h=260){$('log').hidden=!on;document.body.style.setProperty('--foot',on?h+'px':'0px');$('logs').setAttribute('aria-pressed',on);if(on){logBad=0;logCount();drawLog()}if(!touched)fit();else place()}
+$('logs').onclick=()=>showLog($('log').hidden);$('log-x').onclick=()=>showLog(false);$('log-q').oninput=$('log-l').onchange=drawLog;$('log-c').onclick=()=>{LOG.length=0;drawLog()};
+$('log-y').onclick=async()=>{const t=LOG.filter(logShown).map(l=>l.text).join('\n');try{await navigator.clipboard.writeText(t);$('log-y').textContent='Copied'}catch{$('log-y').textContent='Blocked'}setTimeout(()=>$('log-y').textContent='Copy',1200)};
+{const h=$('log').querySelector('header');h.onpointerdown=e=>{if(e.target.closest('input,select,button'))return;h.setPointerCapture(e.pointerId);h.onpointermove=e=>{document.body.style.setProperty('--foot',clamp(innerHeight-e.clientY,130,innerHeight-160)+'px')}};
+ h.onpointerup=h.onpointercancel=()=>{if(!h.onpointermove)return;h.onpointermove=null;if(!touched)fit();else place()}}
+
+// ---- controls
+const root=document.documentElement,look=document.body.dataset,isDark=()=>{const c=getComputedStyle(document.body).colorScheme;return c==='dark'||(c!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches)};
+function paintLook(){const d=isDark(),t=d?'Switch to light theme':'Switch to dark theme';$('look').title=t;$('look').setAttribute('aria-label',t);
+ $('look-i').setAttribute('d',d?'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.400 1.400M17.600 17.600 19 19M5 19l1.400-1.400M17.600 6.400 19 5':'M20 14.500A8.500 8.500 0 0 1 9.500 4a8.500 8.500 0 1 0 10.500 10.500z');paintMat()}
+// mat colour, one choice per theme; dots and text on the mat follow its brightness
+let mats={},hsv=[0,0,1];try{const m=JSON.parse(localStorage.getItem('pico-bench-mat'));for(const t of['light','dark'])if(/^#[0-9a-f]{6}$/i.test(m?.[t]))mats[t]=m[t].toLowerCase();const p=localStorage.getItem('pico-bench-palette');if(Object.hasOwn(PALS,p))palette=p}catch{}
+const keep=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+const toHex=([h,q,v])=>'#'+[5,3,1].map(n=>{const k=(n+h/60)%6;return Math.round(255*v*(1-q*Math.max(0,Math.min(k,4-k,1)))).toString(16).padStart(2,'0')}).join('');
+function toHsv(c){const[r,g,b]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)/255),v=Math.max(r,g,b),d=v-Math.min(r,g,b),h=d?60*(v===r?(g-b)/d:v===g?2+(b-r)/d:4+(r-g)/d):hsv[0];return[(h+360)%360,v?d/v:hsv[1],v]}
+const swatchMats=()=>{const l=pal(palette,'light'),d=pal(palette,'dark'),a=[...pal(palette,'cap'),pal(palette,'violet')[0]];return[l[0],l[3],...a.map(c=>hexmix(l[0],c,.28)),d[0],d[3],...a.map(c=>hexmix(d[0],c,.3))]};
+function paintMat(){const t=isDark()?'dark':'light',c=mats[t],b=document.body.style,p=pal(palette,t);
+ UI.forEach((n,i)=>b.setProperty('--'+n,p[i]));const g=pal(palette,'pcb')[1];b.setProperty('--pico',g);b.setProperty('--picoedge',hexmix(g,'#ffffff',.4));b.setProperty('--wire',pal(palette,'wire')[0]);b.setProperty('--hot',pal(palette,'hot')[0]);
+ if(c){const[r,g,u]=[1,3,5].map(i=>parseInt(c.slice(i,i+2),16)),day=r*.299+g*.587+u*.114>140;b.setProperty('--mat',c);b.setProperty('--dot',hexmix(c,day?'#000000':'#ffffff',.18));b.setProperty('--matink',day?'#24272b':'#eceef2')}
+ const now=c||p[0];if(toHex(hsv)!==now)hsv=toHsv(now);
+ const[h,q,v]=hsv,a=h*Math.PI/180,k=$('wheel').firstElementChild.style;k.left=50+50*q*Math.sin(a)+'%';k.top=50-50*q*Math.cos(a)+'%';$('wheel').style.setProperty('--shade',1-v);$('matv').value=Math.round(v*100);if(document.activeElement!==$('matc'))$('matc').value=now;paintTerm();
+ $('matsw').innerHTML=swatchMats().map(h=>`<button data-mat="${h}" title="${h}" aria-label="${h}" aria-pressed="${h===now}" style="background:${h}"></button>`).join('');
+ $('pals').innerHTML=Object.keys(PALS).map(n=>`<button data-pal="${n}" aria-pressed="${n===palette}"><span>${[p&&pal(n,t)[0],pal(n,t)[3],pal(n,'pcb')[0],...pal(n,'cap')].map(c=>`<i style="background:${c}"></i>`).join('')}</span>${n}</button>`).join('')}
+function setMat(c){const t=isDark()?'dark':'light';if(c)mats[t]=c;else delete mats[t];keep('pico-bench-mat',JSON.stringify(mats));paintMat()}
+const setHsv=(h,q,v)=>{hsv=[(h+360)%360,clamp(q,0,1),clamp(v,0,1)];setMat(toHex(hsv))};
+function spinWheel(e){const b=$('wheel').getBoundingClientRect(),x=(e.clientX-b.x)/b.width*2-1,y=(e.clientY-b.y)/b.height*2-1;setHsv(Math.atan2(x,-y)*180/Math.PI,Math.hypot(x,y),hsv[2])}
+$('wheel').onpointerdown=e=>{$('wheel').setPointerCapture(e.pointerId);if(hsv[2]<.15)hsv[2]=.6;spinWheel(e)};
+$('wheel').onpointermove=e=>{if($('wheel').hasPointerCapture(e.pointerId))spinWheel(e)};
+$('wheel').onkeydown=e=>{const d={ArrowLeft:[-4,0],ArrowRight:[4,0],ArrowUp:[0,.04],ArrowDown:[0,-.04]}[e.key];if(d){e.preventDefault();e.stopPropagation();setHsv(hsv[0]+d[0],hsv[1]+d[1],hsv[2])}};
+$('matv').oninput=e=>setHsv(hsv[0],hsv[1],e.target.value/100);
+$('pals').onclick=e=>{const b=e.target.closest('[data-pal]');if(!b)return;palette=b.dataset.pal;mats={};keep('pico-bench-palette',palette);keep('pico-bench-mat','{}');usePalette();drawDock();paintMat();draw();document.querySelector(`[data-pal="${palette}"]`).focus()};
+usePalette();drawDock();
+function matMenu(on){$('mats').hidden=!on;$('mat').setAttribute('aria-expanded',on)}
+$('mat').onclick=()=>matMenu($('mats').hidden);$('matd').onclick=()=>setMat();$('matc').oninput=e=>{const v=e.target.value.trim().replace(/^#?/,'#').toLowerCase();if(/^#[0-9a-f]{6}$/.test(v))setMat(v)};$('matc').onblur=()=>paintMat();
+$('matsw').onclick=e=>{const b=e.target.closest('[data-mat]');if(b){const c=b.dataset.mat;setMat(c);document.querySelector(`[data-mat="${c}"]`).focus()}};
+addEventListener('pointerdown',e=>{if(!e.target.closest('#mats,#mat'))matMenu(false)},true);
+addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('mats').hidden){matMenu(false);$('mat').focus()}});
+try{const l=localStorage.getItem('pico-bench-look');if(l==='light'||l==='dark')look.look=l}catch{}
+$('look').onclick=()=>{look.look=isDark()?'light':'dark';try{localStorage.setItem('pico-bench-look',look.look)}catch{}paintLook()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',paintLook);
+new MutationObserver(paintLook).observe(root,{attributes:true,attributeFilter:['data-theme','style','class']});paintLook();
+function setMode(m){mode=look.mode=m;sel.clear();held.clear();down.clear();drag=null;draw();if(!touched)fit()}
+$('m-use').onclick=()=>setMode('use');$('m-edit').onclick=()=>setMode('edit');$('wires').onclick=()=>{wires=!wires;draw()};
+$('undo').onclick=()=>step(undo,redo);$('redo').onclick=()=>step(redo,undo);$('fit').onclick=fit;$('zi').onclick=()=>zoom(1.25);$('zo').onclick=()=>zoom(.8);
+$('name').onchange=e=>change(()=>doc.name=e.target.value.trim()||'Untitled');
+addEventListener('keydown',e=>{
+ if($('dlg').open||$('how').open||e.target.matches('input,select,textarea'))return;const k=e.key.toLowerCase(),c=e.ctrlKey||e.metaKey;
+ if(mode==='edit'&&c&&k==='z'){e.preventDefault();return e.shiftKey?step(redo,undo):step(undo,redo)}
+ if(mode==='edit'&&c&&k==='y'){e.preventDefault();return step(redo,undo)}
+ if(mode==='edit'&&c&&k==='d'){e.preventDefault();return sel.size&&ACT.copy()}
+ if(c||e.altKey)return;
+ if(mode==='use'){const f=document.activeElement?.closest?.('[data-kind=button]'),p=doc.parts.find(p=>p.kind==='button'&&p.key===e.key)||((k===' '||k==='enter')&&f&&find(f.dataset.id));if(p){e.preventDefault();if(!e.repeat){down.set('k'+e.code,p.id);live()}return}}
+ if(k==='escape'){if(drag)return cancel();sel.clear();draw()}
+ if(k==='/'&&mode==='edit'){e.preventDefault();return library(true)}
+ if(k==='p')projects($('proj').hidden);if(k==='e')setMode(mode==='edit'?'use':'edit');if(k==='w'){wires=!wires;draw()}if(k==='f')fit();
+ if(mode!=='edit'||!sel.size||e.target.closest('button'))return;
+ if(k==='r')ACT.rot();if(k==='delete'||k==='backspace'){e.preventDefault();ACT.del()}
+ const a={arrowleft:[-1,0],arrowright:[1,0],arrowup:[0,-1],arrowdown:[0,1]}[k];if(a){e.preventDefault();change(()=>{for(const i of withContents()){const o=find(i);o.x+=a[0];o.y+=a[1]}rehome([...sel].map(find).filter(p=>p.kind&&!sel.has(p.board)))})}});
+addEventListener('keyup',e=>{if(down.delete('k'+e.code))live()});
+addEventListener('blur',()=>{down.clear();live()});
+addEventListener('resize',()=>touched?place():fit());
+
+const DEMO=shape(clean(clone(EXAMPLE)));let before=null;
+try{doc=clean(JSON.parse(localStorage.getItem('pico-bench')),true)}catch{doc=clean(clone(EXAMPLE))}
+try{before=JSON.parse(localStorage.getItem('pico-bench-current'));if(before)Object.assign(cur,{id:/^[a-z0-9][a-z0-9_-]{0,59}$/.test(before.id)?before.id:null,example:EXAMPLES.some(e=>e.elf===before.example)?before.example:null,saved:before.saved!==false})}catch{}
+cur.shape=shape(doc);draw();fit();
+if(!before&&cur.shape!==DEMO)own(); // a board from before there were projects
+else if(cur.id&&cur.saved){const id=cur.id;store.read(id).then(d=>{if(cur.id!==id||version)return;doc=clean(d.board,true);cur.example=d.example||null;keep('pico-bench',JSON.stringify(doc));draw();fit()},()=>{if(cur.id===id&&link.state!=='offline')push()})}
+addEventListener('load',()=>{mountPorts();if(LOCAL)connectServer()});
+}
+</script>
+</body>
+</html>
