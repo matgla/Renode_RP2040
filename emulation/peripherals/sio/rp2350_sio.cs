@@ -64,6 +64,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.WriteDoubleWord(offset, value);
         }
 
+        // The BOOTSEL button of the board pulls QSPI CSn low. Hold it during a reset to enter
+        // the USB boot of the bootrom. A reset does not release it.
+        public bool BootselPressed { get; set; }
+
         public GPIO Core0FifoIRQ => fifoIrq[0];
         public GPIO Core1FifoIRQ => fifoIrq[1];
         public GPIO Core0DoorbellIRQ => DoorbellIRQ[0];
@@ -74,7 +78,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI). It reads the
             // value measured on hardware after reset: QSPI CSn (bit 27), SD2 and SD3 are high.
             // The bootrom takes a low CSn for a pressed BOOTSEL button.
-            return 0xc8000000;
+            return BootselPressed ? 0xc0000000 : 0xc8000000;
         }
 
         // GPIO32-47, USB and QSPI pins: values are kept in the base but drive no pin

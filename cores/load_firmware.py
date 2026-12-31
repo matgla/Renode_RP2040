@@ -96,6 +96,8 @@ def mc_loadBootrom(path):
         _parse("sysbus LoadBinary @%s 0x%x" % (path, BOOTROM_BASE))
     else:
         _parse("sysbus LoadELF @%s" % path)
+    # Every reset restores this image, see rp_bootrom.cs
+    _parse("sysbus.bootrom0 Protect")
 
 
 def mc_loadFirmware(path):

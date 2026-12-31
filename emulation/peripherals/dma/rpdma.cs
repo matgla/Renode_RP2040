@@ -680,7 +680,7 @@ namespace Antmicro.Renode.Peripherals.DMA
           address &= ~(ring - 1);
           length = ring;
         }
-        var first = Bus.WhatIsAt(address)?.Peripheral as MappedMemory;
+        var first = Bus.WhatIsAt(address)?.Peripheral as IMapped;
         return first != null && Bus.WhatIsAt(address + length - 1)?.Peripheral == first;
       }
 

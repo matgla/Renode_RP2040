@@ -106,7 +106,7 @@ namespace Antmicro.Renode.Peripherals.DMA
       var buffer = new byte[request.request.Size];
       var sourceAddress = request.request.Source.Address ?? 0;
       var whatIsAtSource = sysbus.WhatIsAt(sourceAddress, context);
-      var isSourceContinuousMemory = (whatIsAtSource == null || whatIsAtSource.Peripheral is MappedMemory) // Not a peripheral
+      var isSourceContinuousMemory = (whatIsAtSource == null || whatIsAtSource.Peripheral is IMapped) // Not a peripheral
                                                   && (ulong)readLengthInBytes == request.request.SourceIncrementStep; // Consistent memory region
       if (!request.request.Source.Address.HasValue)
       {
@@ -229,7 +229,7 @@ namespace Antmicro.Renode.Peripherals.DMA
 
       var destinationAddress = request.request.Destination.Address ?? 0;
       var whatIsAtDestination = sysbus.WhatIsAt(destinationAddress);
-      var isDestinationContinuousMemory = (whatIsAtDestination == null || whatIsAtDestination.Peripheral is MappedMemory) // Not a peripheral
+      var isDestinationContinuousMemory = (whatIsAtDestination == null || whatIsAtDestination.Peripheral is IMapped) // Not a peripheral
                                                   && (ulong)readLengthInBytes == request.request.DestinationIncrementStep;  // Consistent memory region
       if (!request.request.Destination.Address.HasValue)
       {

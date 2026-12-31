@@ -57,17 +57,19 @@ namespace Antmicro.Renode.Peripherals.Timers
             // A reset by the watchdog keeps REASON and the scratch registers, so that
             // the bootrom can vector boot and firmware can read the reason. A reset
             // by the RUN pin ("machine Reset") clears them. SRAM is kept in both cases.
-            if (!resetFromWatchdog)
+            if (!IsRebooting)
             {
                 forced = false;
                 rebootedByTimer = false;
                 Array.Clear(scratch, 0, scratch.Length);
             }
-            resetFromWatchdog = false;
             // no tick until TICK is written (RP2040, CYCLES = 0) or TICKS reports one (RP2350)
             tickStopped = true;
             NotifyTick();
         }
+
+        // True while the machine is reset by the watchdog, for registers that such a reset keeps
+        public bool IsRebooting { get; private set; }
 
         // Tick output for the system timer (RP2040): clk_ref / CYCLES while
         // the tick generator is enabled, 0 otherwise. One tick per count;
@@ -232,8 +234,15 @@ namespace Antmicro.Renode.Peripherals.Timers
             machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
             {
                 rebootPending = false;
-                resetFromWatchdog = true;
-                machine.Reset();
+                IsRebooting = true;
+                try
+                {
+                    machine.Reset();
+                }
+                finally
+                {
+                    IsRebooting = false;
+                }
             });
         }
 
@@ -244,7 +253,6 @@ namespace Antmicro.Renode.Peripherals.Timers
         private bool tickStopped;
         private bool enabled;
         private bool rebootPending;
-        private bool resetFromWatchdog;
 
         private IFlagRegisterField pauseJtag;
         private IFlagRegisterField pauseDbg0;

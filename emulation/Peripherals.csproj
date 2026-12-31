@@ -87,7 +87,10 @@
     <Compile Include="peripherals/usb/rp2040_usb.cs" />
     
     <!-- PSM -->
+    <Compile Include="peripherals/memory/rp_bootrom.cs" />
+    <Compile Include="peripherals/otp/rp2350_otp.cs" />
     <Compile Include="peripherals/psm/rp2040_psm.cs" />
+    <Compile Include="peripherals/psm/rp2350_psm.cs" />
     
     <!-- External devices -->
     <Compile Include="externals/w25q16.cs" />

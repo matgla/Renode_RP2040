@@ -222,6 +222,11 @@ Missing Bootrom Stops The Script
     Prepare Boot
     Loading Missing Bootrom Should Fail
 
+Reset Restores The Bootrom
+    Prepare Boot
+    Bootrom Should Be Restored By    Execute Command    machine Reset
+    Bootrom Should Be Restored By    Reboot By Watchdog
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT14 Psm Reset Of Core 1

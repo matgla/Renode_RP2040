@@ -1,7 +1,7 @@
 // RP2350A (QFN-60, 30 GPIOs) with Cortex-M33 cores.
 // Addresses and IRQ numbers follow pico-sdk src/rp2350/hardware_regs.
 
-bootrom0: Memory.MappedMemory @ sysbus 0x00000000
+bootrom0: Memory.RpBootrom @ sysbus 0x00000000
     size: 0x8000
 
 flash0: Memory.MappedMemory @ sysbus 0x10000000
@@ -179,6 +179,15 @@ qmi: SPI.RP2350QMI @ sysbus 0x400d0000 {
     chipSelect: xip_flash
 }
 
+otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
+    address: 0x40120000
+}
+
+psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
+    address: 0x40018000;
+    watchdog: watchdog
+}
+
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;
     clocks: clocks;
@@ -202,8 +211,8 @@ sysbus:
         SilenceRange <0x400f0000 0x4000>
         SilenceRange <0x400f8000 0x4000>
         SilenceRange <0x40100000 0x4000>
-        # OTP registers and data
-        SilenceRange <0x40120000 0x20000>
+        # OTP data
+        SilenceRange <0x40124000 0x1c000>
 
 pads: GPIOPort.RP2040Pads @ sysbus 0x40038000 {
     gpio: gpio;

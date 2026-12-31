@@ -1,4 +1,4 @@
-bootrom0: Memory.MappedMemory @ sysbus 0x00000000
+bootrom0: Memory.RpBootrom @ sysbus 0x00000000
     size: 0x4000
 
 flash0: Memory.MappedMemory @ sysbus 0x10000000

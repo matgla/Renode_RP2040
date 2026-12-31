@@ -99,6 +99,26 @@ Run Firmware Script Should Boot
     Create Terminal Tester    sysbus.uart0
     Wait For Line On Uart    Hello, world!    timeout=1
 
+Bootrom Should Be Restored By
+    # Hardware ignores writes to the ROM. A core writes directly to the memory of the model,
+    # the damage has to disappear with a reset. Words 0 and 4: SP and the reset handler
+    [Arguments]        ${reset_keyword}    @{arguments}
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    @{expected}=       Create List
+    FOR    ${offset}    IN    0x0    0x4    0x14
+        ${value}=      Read Register    0x0    ${offset}
+        @{expected}=    Create List    @{expected}    ${value}
+        Write Register    0x0    ${offset}    0x20000004
+    END
+    Run Keyword        ${reset_keyword}    @{arguments}
+    Execute Command    emulation RunFor "0.0001"
+    FOR    ${offset}    ${value}    IN ZIP    ${{ ["0x0", "0x4", "0x14"] }}    ${expected}
+        Register Should Be    0x0    ${offset}    ${value}
+    END
+    Pc Should Be In Bootrom    cpu0
+    Pc Should Be In Bootrom    cpu1
+
 Loading Missing Bootrom Should Fail
     Run Keyword And Expect Error    *Command 'loadBootrom*failed*    Execute Command    loadBootrom @${CURDIR}/missing.bin
     Run Keyword And Expect Error    *Command 'loadBootrom*failed*    Execute Command    loadBootrom @${CURDIR}/missing.elf

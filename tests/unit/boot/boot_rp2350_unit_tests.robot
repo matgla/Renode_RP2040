@@ -9,7 +9,9 @@ Test Timeout    60 seconds
 ${WATCHDOG_BASE}     0x400d8000
 ${PSM_BASE}          0x40018000
 ${PROC1}             24
+${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
+${SRAM_CODE}         0x20010000
 ${HELLO_SERIAL}      ${CURDIR}/../../pico-examples/build_pico2/hello_world/serial/hello_serial
 
 *** Keywords ***
@@ -34,6 +36,52 @@ Core 1 Should Wait In The Bootrom
     Execute Command    emulation RunFor "0.001"
     ${after}=          Get Number    cpu1 ExecutedInstructions
     Should Be True     ${after} - ${before} < 1000    core 1 executed ${after} - ${before} instructions in 1 ms
+
+Reboot With Type
+    # The reboot() function of the bootrom: scratch 2 and 3 are parameters, scratch 6 is the type
+    [Arguments]        ${type}    ${parameter0}=0    ${parameter1}=0
+    Write Register     ${WATCHDOG_BASE}    0x14    ${parameter0}
+    Write Register     ${WATCHDOG_BASE}    0x18    ${parameter1}
+    Write Register     ${WATCHDOG_BASE}    0x1c    0xb007c0d3
+    Write Register     ${WATCHDOG_BASE}    0x20    0xfffffffe
+    Write Register     ${WATCHDOG_BASE}    0x24    ${type}
+    Write Register     ${WATCHDOG_BASE}    0x28    0xb007c0d3
+    Reboot By Watchdog
+
+Write Ram Image
+    # Vector table, a block with IMAGE_DEF (Secure Arm executable), the code (b .) at 0x40
+    [Arguments]        ${image_type}=0x10210142
+    Write Register     ${SRAM_CODE}    0x00    0x20042000
+    Write Register     ${SRAM_CODE}    0x04    0x20010041
+    Write Register     ${SRAM_CODE}    0x08    0xffffded3
+    Write Register     ${SRAM_CODE}    0x0c    ${image_type}
+    Write Register     ${SRAM_CODE}    0x10    0x000001ff
+    Write Register     ${SRAM_CODE}    0x14    0x00000000
+    Write Register     ${SRAM_CODE}    0x18    0xab123579
+    Write Register     ${SRAM_CODE}    0x40    0xe7fee7fe
+
+Load Hello Serial
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+
+Bootrom Should Wait For Usb
+    # The code of BOOTSEL (NSBOOT) is Non-secure. There is no USB device, it waits forever
+    [Arguments]        ${time}=0.03
+    Execute Command    emulation RunFor "${time}"
+    FOR    ${_}    IN RANGE    3
+        ${pc}=         Get Number    cpu0 PC
+        Should Be True     0x4780 <= ${pc} < 0x7e00    core 0 is at ${pc}
+        Execute Command    emulation RunFor "0.005"
+    END
+    # CFSR and SFSR
+    FOR    ${register}    IN    0xe000ed28    0xe000ede4
+        ${faults}=     Get Number    sysbus ReadDoubleWord ${register} sysbus.cpu0
+        Should Be Equal As Integers    ${faults}    0    fault in ${register}: ${faults}
+    END
+    # The bootrom counts pages whose lock reads back as written, hardware stops if it is not 64
+    Register Should Be    ${OTP_BASE}    0x00    0xc
+    Register Should Be    ${OTP_BASE}    0xfc    0xc
+    Should Not Be In Log    rcp_panic
 
 *** Test Cases ***
 # --- Behaviour that is already right ---
@@ -360,6 +408,9 @@ Bootram Survives A Reboot
     Execute Command    cpu1 IsHalted true
     Write Register     0x400e0000    0x100    0x12345678
     Reboot By Watchdog
+    # Short, the bootrom clears a part of the boot RAM later
+    Execute Command    emulation RunFor "0.000001"
+    Register Should Be    ${WATCHDOG_BASE}    0x08    2
     Register Should Be    0x400e0000    0x100    0x12345678
 
 BT16 Mpu Aliases Select The Region By MPU_RNR
@@ -416,6 +467,139 @@ Run Firmware Script Boots The Firmware
 Missing Bootrom Stops The Script
     Prepare Boot
     Loading Missing Bootrom Should Fail
+
+Watchdog Vector Boots Sram
+    Prepare Boot
+    Create Log Tester  0
+    Write Register     ${SRAM_CODE}    0x0    0xe7fee7fe
+    Write Watchdog Vector    ${SRAM_CODE}
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    ${SRAM_CODE}
+    Register Should Be    ${WATCHDOG_BASE}    0x1c    0
+    Should Not Be In Log    rcp_panic
+
+Ram Image Boots
+    Prepare Boot
+    Create Log Tester  0
+    Write Ram Image
+    Reboot With Type   3    ${SRAM_CODE}    0x1000
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    0x20010040
+    Vector Table Should Be    cpu0    ${SRAM_CODE}
+    Should Not Be In Log    rcp_panic
+
+Ram Image Of Risc-V Does Not Boot
+    Prepare Boot
+    Create Log Tester  0
+    Write Ram Image    0x11010142
+    Reboot With Type   3    ${SRAM_CODE}    0x1000
+    Execute Command    emulation RunFor "0.02"
+    Pc Should Be In Bootrom    cpu0
+
+Blank Flash Reaches Usb Code
+    # An empty flash, the bootrom tries to boot it for about 0.5 s
+    Prepare Boot
+    Create Log Tester  0
+    Start Core From Bootrom
+    Bootrom Should Wait For Usb    0.7
+
+Flash Without Image Def Reaches Usb Code
+    Prepare Boot
+    Create Log Tester  0
+    Execute Command    sysbus LoadBinary @${HELLO_SERIAL}.bin 0x10000000
+    ${image}=          Evaluate    open($HELLO_SERIAL + ".bin", "rb").read()
+    ${block}=          Evaluate    hex($image.index(bytes.fromhex("d3deffff")))
+    Write Register     0x10000000    ${block}    0
+    Start Core From Bootrom
+    Bootrom Should Wait For Usb    0.7
+
+Pressed Bootsel Reaches Usb Code After Machine Reset
+    Prepare Boot
+    Load Hello Serial
+    Create Log Tester  0
+    Execute Command    sysbus.sio BootselPressed true
+    ${value}=          Get Number    sysbus ReadDoubleWord 0xd0000008 sysbus.cpu0
+    Should Be Equal As Integers    ${value}    0xc0000000
+    Execute Command    machine Reset
+    Bootrom Should Wait For Usb
+    # The same firmware starts when the button is released
+    Execute Command    sysbus.sio BootselPressed false
+    Execute Command    machine Reset
+    Execute Command    emulation RunFor "0.001"
+    Pc Should Be In Flash    cpu0
+
+BT17 Pressed Bootsel Reaches Usb Code After Watchdog Reboot
+    Prepare Boot
+    Load Hello Serial
+    Create Log Tester  0
+    Execute Command    sysbus.sio BootselPressed true
+    Reboot By Watchdog
+    Bootrom Should Wait For Usb
+
+BT17 Reboot To Bootsel Reaches Usb Code
+    # The bootrom reboots once more with all stages in WDSEL. When WDSEL was lost, it rebooted forever
+    Prepare Boot
+    Load Hello Serial
+    Create Log Tester  0
+    Reboot With Type   2
+    Bootrom Should Wait For Usb
+    Register Should Be    ${PSM_BASE}    0x08    0x01fffffe
+
+PSM Registers
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Register Should Be    ${PSM_BASE}    0x00    0
+    Register Should Be    ${PSM_BASE}    0x04    0
+    Register Should Be    ${PSM_BASE}    0x08    0
+    # Every stage is on
+    Register Should Be    ${PSM_BASE}    0x0c    0x01fffffe
+    # SET, CLEAR and XOR aliases of WDSEL, bits 0 and 25-31 are reserved
+    Write Register     ${PSM_BASE}    0x2008    0xffffffff
+    Register Should Be    ${PSM_BASE}    0x08    0x01fffffe
+    Write Register     ${PSM_BASE}    0x3008    0x0000000e
+    Register Should Be    ${PSM_BASE}    0x08    0x01fffff0
+    Write Register     ${PSM_BASE}    0x1008    0x01fffff2
+    Register Should Be    ${PSM_BASE}    0x08    0x00000002
+    # A stage that is forced off is not done
+    Write Register     ${PSM_BASE}    0x04    0x00000100
+    Register Should Be    ${PSM_BASE}    0x0c    0x01fffefe
+
+PSM Wdsel Survives Only A Watchdog Reboot
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${PSM_BASE}    0x00    0x00000002
+    Write Register     ${PSM_BASE}    0x08    0x00000008
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.0001"
+    Register Should Be    ${WATCHDOG_BASE}    0x08    2
+    Register Should Be    ${PSM_BASE}    0x00    0
+    Register Should Be    ${PSM_BASE}    0x08    0x00000008
+    Execute Command    machine Reset
+    Register Should Be    ${PSM_BASE}    0x08    0
+
+OTP Software Locks Only Advance
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Register Should Be    ${OTP_BASE}    0x04    0
+    Write Register     ${OTP_BASE}    0x04    0x04040404
+    Register Should Be    ${OTP_BASE}    0x04    0x4
+    Write Register     ${OTP_BASE}    0x04    0x1
+    Register Should Be    ${OTP_BASE}    0x04    0x5
+    # The CLEAR alias can not release a lock, other pages do not change
+    Write Register     ${OTP_BASE}    0x3004    0xf
+    Register Should Be    ${OTP_BASE}    0x04    0x5
+    Register Should Be    ${OTP_BASE}    0x08    0
+    Execute Command    machine Reset
+    Register Should Be    ${OTP_BASE}    0x04    0
+
+Reset Restores The Bootrom
+    Prepare Boot
+    Bootrom Should Be Restored By    Execute Command    machine Reset
+    Bootrom Should Be Restored By    Reboot By Watchdog
 
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
