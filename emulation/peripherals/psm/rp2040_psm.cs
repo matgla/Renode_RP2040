@@ -1,48 +1,23 @@
+/**
+ * rp2040_psm.cs
+ *
+ * Copyright (c) 2024 Mateusz Stadnik <matgla@live.com>
+ *
+ * Distributed under the terms of the MIT License.
+ */
+
 using Antmicro.Renode.Core;
-using Antmicro.Renode.Core.Structure.Registers;
-using Antmicro.Renode.Logging;
-using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class PSM : RP2040PeripheralBase, IKnownSize 
+    // Power state machine of RP2040: PROC0 is bit 15, PROC1 bit 16, 17 stages
+    public class PSM : RpPsmBase
     {
-        public PSM(Machine machine, ulong address) : base(machine, address)
+        public PSM(IMachine machine, ulong address, CortexM cpu0, CortexM cpu1)
+            : base(machine, address, 15, 16, 17, cpu0, cpu1)
         {
-            DefineRegisters();
             Reset();
         }
-
-        public override void Reset()
-        {
-        }
-
-        private void DefineRegisters()
-        {
-            Registers.FRCE_ON.Define(this)
-                .WithValueField(0, 32, out frceOn, name: "FORCE_ON");
-
-            Registers.FRCE_OFF.Define(this)
-                .WithValueField(0, 32, out frceOff, name: "FORCE_OFF");
-
-            Registers.WDSEL.Define(this)
-                .WithValueField(0, 32, out wdsel, name: "WDSEL");
-
-            Registers.DONE.Define(this)
-                .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => frceOn.Value & ~frceOff.Value, name: "DONE");
-        } 
-
-        private enum Registers 
-        {
-            FRCE_ON = 0x0,
-            FRCE_OFF = 0x4,
-            WDSEL = 0x8,
-            DONE = 0xc
-        };
-
-        IValueRegisterField frceOn;
-        IValueRegisterField frceOff;
-        IValueRegisterField wdsel;
     }
-
 }

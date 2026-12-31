@@ -12,6 +12,7 @@ ${POWMAN_BASE}       0x40100000
 # Everything except ROSC and XOSC
 ${PSM_WDSEL_OF_SDK}  0x01fffff3
 ${PROC1}             24
+${PSM_DONE}          0x01ffffff
 ${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
 ${SRAM_CODE}         0x20010000
@@ -1015,12 +1016,53 @@ Powman Vector Boots After Watchdog Reboot
     Register Should Be    ${POWMAN_BASE}    0xd0    0
     Should Not Be In Log    rcp_panic
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
-
 BT14 Psm Reset Of Core 1
-    [Tags]    BT14    robot:skip-on-failure
+    [Tags]    BT14
     Prepare Boot
     Set Core 1 Loop In Sram
     Reset Core 1 By Psm
     Pc Should Be In Bootrom    cpu1
     Core 0 Should Have Received Zero
+    # Reset again: core 1 waits in the bootrom and can be launched again
+    Reset Core 1 By Psm
+    Pc Should Be In Bootrom    cpu1
+    Core 0 Should Have Received Zero
+
+Psm Keeps Core 1 Off
+    Prepare Boot
+    Set Core 1 Loop In Sram
+    ${bit}=           Evaluate    1 << int("${PROC1}", 0)
+    ${expected}=     Evaluate    int("${PSM_DONE}", 0) & ~${bit}
+    ${set_alias}=    Evaluate    hex(int("${PSM_BASE}", 0) + 0x2004)
+    Execute Command  sysbus WriteDoubleWord ${set_alias} ${bit}
+    Core Is Halted   cpu1
+    Pc Should Be     cpu1    0x20010010
+    Register Should Be    ${PSM_BASE}    0x04    ${bit}
+    Register Should Be    ${PSM_BASE}    0x0c    ${expected}
+    Execute Command  emulation RunFor "0.001"
+    Pc Should Be     cpu1    0x20010010
+    Core Is Halted   cpu1
+
+Psm Reset Of Core 1 Does Not Disturb Core 0
+    Prepare Boot
+    Execute Command    sysbus WriteDoubleWord 0x20020000 0x20042000
+    Execute Command    sysbus WriteDoubleWord 0x20020004 0x20020011
+    Execute Command    sysbus WriteDoubleWord 0x20020010 0xe7fe
+    Execute Command    sysbus.cpu0 VectorTableOffset 0x20020000
+    Set Core 1 Loop In Sram Running Core 0
+    Pc Should Be      cpu0    0x20020010
+    Reset Core 1 By Psm
+    Pc Should Be      cpu0    0x20020010
+    Pc Should Be In Bootrom    cpu1
+
+Firmware Resets And Launches Core 1
+    Prepare Boot
+    Firmware Should Reset And Launch Core 1
+
+Psm Second Force Off Before The Reset
+    Prepare Boot
+    Psm Should Keep Core 1 Off After A Second Force Off
+
+Psm Machine Reset With Core 1 Off
+    Prepare Boot
+    Machine Reset Should Start Core 1 Forced Off

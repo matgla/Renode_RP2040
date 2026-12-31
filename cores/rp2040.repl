@@ -223,7 +223,9 @@ i2c1:
     IRQ -> nvic0@24
 
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
-    address: 0x40010000
+    address: 0x40010000;
+    cpu0: cpu0;
+    cpu1: cpu1
 }
 
 pio0: Miscellaneous.RP2040ManagedPio @ sysbus 0x50200000

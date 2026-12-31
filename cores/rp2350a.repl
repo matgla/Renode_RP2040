@@ -185,6 +185,8 @@ otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
 
 psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
     address: 0x40018000;
+    cpu0: cpu0;
+    cpu1: cpu1;
     watchdog: watchdog
 }
 

@@ -36,7 +36,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
 | **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
-| **PSM** | 🟡 Partial | 🟡 Partial | Registers stored. RP2040: `DONE` is `FRCE_ON & ~FRCE_OFF` (0 after reset), `Reset()` does nothing. RP2350: `DONE` is all stages except `FRCE_OFF`, `WDSEL` is kept over a watchdog reboot. `FRCE_OFF` does not halt or reset a core |
+| **PSM** | 🟡 Partial | 🟡 Partial | Common `RpPsmBase` (`psm/rp_psm_base.cs`): `DONE` is the valid stages with `FRCE_OFF` cleared (`0x0001ffff` on RP2040, `0x01ffffff` on RP2350 after reset). `FRCE_OFF` of a core halts it on 0→1 and resets it to the bootrom on 1→0, its NVIC is reset too and the SIO FIFOs stay, so `multicore_reset_core1` works. The reset is executed at the next synchronisation. Other stages are only stored. RP2350 `WDSEL` is kept over a watchdog reboot |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
 | **RISC-V cores (Hazard3)** | — | 🔴 None |  |
