@@ -1,7 +1,7 @@
 // RP2350A (QFN-60, 30 GPIOs) with Cortex-M33 cores.
 // Addresses and IRQ numbers follow pico-sdk src/rp2350/hardware_regs.
 
-bootrom0: Memory.MappedMemory @ sysbus 0x00000000
+bootrom0: Memory.RpBootrom @ sysbus 0x00000000
     size: 0x8000
 
 flash0: Memory.MappedMemory @ sysbus 0x10000000
@@ -11,28 +11,33 @@ flash0_nocache: Memory.MemoryAlias @ sysbus 0x14000000
     address: 0x10000000
     size: 0x400000
 
+xip_sram: Memory.MappedMemory @ sysbus 0x13ffc000
+    size: 0x4000
+
+flash0_untranslated: Memory.MemoryAlias @ sysbus 0x1c000000
+    address: 0x10000000
+    size: 0x400000
+
 sram0: Memory.MappedMemory @ sysbus 0x20000000
     size: 0x82000
 
-bootram0: Memory.MappedMemory @ sysbus 0x400e0000
-    size: 0x400
+bootram0: Miscellaneous.RP2350BootRam @ sysbus 0x400e0000
+    address: 0x400e0000
 
 bootram_registers: Miscellaneous.RP2350BootRamRegisters @ sysbus 0x400e0800
 
 usbram: Memory.MappedMemory @ sysbus 0x50100000
     size: 0x1000
 
-cpu0: CPU.CortexM @ sysbus
+cpu0: CPU.RP2350CortexM @ sysbus
     cpuType: "cortex-m33"
-    enableTrustZone: true
     numberOfSAURegions: 8
     id: 0
     nvic: nvic0
     PerformanceInMips: 150
 
-cpu1: CPU.CortexM @ sysbus
+cpu1: CPU.RP2350CortexM @ sysbus
     cpuType: "cortex-m33"
-    enableTrustZone: true
     numberOfSAURegions: 8
     id: 1
     nvic: nvic1
@@ -40,14 +45,14 @@ cpu1: CPU.CortexM @ sysbus
     init:
         IsHalted false
 
-nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic0: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
         address: 0xe000e000;
         cpu: cpu0
     }
     systickFrequency: 150000000
     -> cpu0@0
 
-nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic1: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
         address: 0xe000e000;
         cpu: cpu1
     }
@@ -181,6 +186,32 @@ dma:
     2 -> nvic0@12 | nvic1@12
     3 -> nvic0@13 | nvic1@13
 
+xip_flash: SPI.W25QXX @ qmi {
+    underlyingMemory: flash0
+}
+
+qmi: SPI.RP2350QMI @ sysbus 0x400d0000 {
+    address: 0x400d0000;
+    chipSelect: xip_flash
+}
+
+otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
+    address: 0x40120000
+}
+
+psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
+    address: 0x40018000;
+    cpu0: cpu0;
+    cpu1: cpu1;
+    watchdog: watchdog
+}
+
+powman: Miscellaneous.RP2350Powman @ sysbus 0x40100000 {
+    address: 0x40100000;
+    watchdog: watchdog;
+    psm: psm
+}
+
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;
     clocks: clocks;
@@ -190,6 +221,21 @@ watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
 sysbus:
     init:
         Tag <0x40020008 4> "RESETS:RESET_DONE" 0xFFFFFFFF
+        # XIP cache maintenance: write-only, there is no cache to maintain
+        SilenceRange <0x18000000 0x4000000>
+        # Blocks that are not modelled. The bootrom only needs them to read 0: an OTP full of
+        # zeros is a blank chip without secure boot. The XOR, SET and CLEAR aliases are included.
+        # RESETS aliases
+        SilenceRange <0x40021000 0x3000>
+        # IO_QSPI, PADS_QSPI, ACCESSCTRL
+        SilenceRange <0x40030000 0x4000>
+        SilenceRange <0x40040000 0x4000>
+        SilenceRange <0x40060000 0x4000>
+        # TRNG, SHA256
+        SilenceRange <0x400f0000 0x4000>
+        SilenceRange <0x400f8000 0x4000>
+        # OTP data
+        SilenceRange <0x40124000 0x1c000>
 
 pads: GPIOPort.RP2040Pads @ sysbus 0x40038000 {
     gpio: gpio;

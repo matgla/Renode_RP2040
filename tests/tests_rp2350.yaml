@@ -7,6 +7,7 @@
 - testcases/rp2350/dma/control_blocks/control_blocks.robot
 - testcases/rp2350/dma/hello_dma/hello_dma.robot
 - testcases/rp2350/dma/sniff_crc/sniff_crc.robot
+- testcases/rp2350/flash/program/flash_program.robot
 - testcases/rp2350/gpio/hello_gpio_irq/hello_gpio_irq.robot
 - testcases/rp2350/gpio/gpio_level_first/gpio_level_first.robot
 - testcases/rp2350/hello_world/serial/hello_serial.robot
@@ -14,6 +15,8 @@
 - testcases/rp2350/multicore/multicore_doorbell/multicore_doorbell.robot
 - testcases/rp2350/multicore/multicore_runner/multicore_runner.robot
 - testcases/rp2350/multicore/multicore_runner_queue/multicore_runner_queue.robot
+- testcases/rp2350/reset/hello_reset/hello_reset.robot
+- testcases/rp2350/system/boot_info/boot_info.robot
 - testcases/rp2350/timer/hello_timer/hello_timer.robot
 - testcases/rp2350/timer/timer_lowlevel/timer_lowlevel.robot
 - testcases/rp2350/watchdog/hello_watchdog/hello_watchdog.robot

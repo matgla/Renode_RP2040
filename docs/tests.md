@@ -28,7 +28,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [dma/hello_dma](https://github.com/raspberrypi/pico-examples/tree/master/dma/hello_dma) | ✅ | ✅ |  |
 | [dma/sniff_crc](https://github.com/raspberrypi/pico-examples/tree/master/dma/sniff_crc) | ✅ | ✅ |  |
 | [flash/nuke](https://github.com/raspberrypi/pico-examples/tree/master/flash/nuke) | ✅ | — |  |
-| [flash/program](https://github.com/raspberrypi/pico-examples/tree/master/flash/program) | ✅ | — |  |
+| [flash/program](https://github.com/raspberrypi/pico-examples/tree/master/flash/program) | ✅ | ✅ |  |
 | [flash/ssi_dma](https://github.com/raspberrypi/pico-examples/tree/master/flash/ssi_dma) | ✅ | — |  |
 | [gpio/hello_7segment](https://github.com/raspberrypi/pico-examples/tree/master/gpio/hello_7segment) | ✅ | — |  |
 | [gpio/hello_gpio_irq](https://github.com/raspberrypi/pico-examples/tree/master/gpio/hello_gpio_irq) | ✅ | ✅ |  |
@@ -59,6 +59,8 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [pio/manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | ✅ | — |  |
 | [pio/pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | ✅ | — |  |
 | [pio/spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | ✅ | — | loopback only |
+| [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) | — | ✅ |  |
+| [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
 | [watchdog/hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | ✅ | ✅ |  |

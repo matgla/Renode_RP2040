@@ -1,6 +1,5 @@
+# RP2040 board described by $platform_file
 $machine_name?="raspberry_pico"
+$global.bootrom_file=$ORIGIN/../bootroms/rp2040/b2.elf
 
-include $ORIGIN/../cores/initialize_peripherals.resc
-machine LoadPlatformDescription $platform_file
-sysbus LoadELF $ORIGIN/../bootroms/rp2040/b2.elf
-
+include $ORIGIN/initialize_board.resc

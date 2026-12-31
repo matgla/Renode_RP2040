@@ -12,7 +12,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 
 | Peripheral | RP2040 | RP2350 | Notes |
 |------------|--------|--------|-------|
-| **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
+| **Boot** | 🟢 Full | 🟡 Partial | Both chips run their real bootrom (`loadFirmware` starts both cores in it). RP2040: boot2 boots a flash image and a watchdog vector, also after a reboot. RP2350 (A4): flash image, watchdog vector in SRAM/flash, `RAM_IMAGE` and a POWMAN `BOOT0` vector; blank flash or BOOTSEL ends in the USB code. No USB boot (both chips), no UART boot of RP2350, no partition tables, address translation, OTP or secure boot |
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
 | **DMA** | 🟡 Partial | 🟡 Partial | Shared `RpDma`: all channel features, timers, interrupts, checksums. RP2350: security registers without effect. No requests from SPI, I2C and PWM |
@@ -30,17 +30,20 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🔴 None | 🔴 None | Not implemented |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
-| **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
+| **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator (RP2040-E1 doubling in the counter only). RP2350: TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
 | **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified, the FIFO interrupt crashes Renode |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
 | **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
-| **PSM** | 🟡 Partial | 🔴 None |  |
+| **PSM** | 🟡 Partial | 🟡 Partial | Common `RpPsmBase` (`psm/rp_psm_base.cs`): `DONE` is the valid stages with `FRCE_OFF` cleared (`0x0001ffff` on RP2040, `0x01ffffff` on RP2350 after reset). `FRCE_OFF` of a core halts it on 0→1 and resets it to the bootrom on 1→0, its NVIC is reset too and the SIO FIFOs stay, so `multicore_reset_core1` works. The reset is executed at the next synchronisation. Other stages are only stored. RP2350 `WDSEL` is kept over a watchdog reboot |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
 | **RISC-V cores (Hazard3)** | — | 🔴 None |  |
-| **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | 🔴 None |  |
+| **QMI** | — | 🟡 Partial | Direct mode over the flash chip, immediate. XIP reads do not use it, M0/M1 and address translation are only stored, no AUTO_CS0N, nothing on CS1 |
+| **OTP** | — | 🟡 Partial | Only `SW_LOCK0-63`, without an effect. OTP data reads 0 (blank chip) |
+| **POWMAN** | — | 🟡 Partial | RP2350: `CHIP_RESET`, `SCRATCH0-7`, `BOOT0-3`, `WDSEL` with the `0x5afe` password; reset reasons in `CHIP_RESET`, `BOOTDIS`, other registers stored. A level selected in `WDSEL` is a chip-level reset: it also clears the watchdog scratch registers and REASON, and it needs CLOCKS or an earlier stage in PSM `WDSEL`. It clears PSM `WDSEL`, and `RESET_POWMAN`/`RESET_POWMAN_ASYNC` clear `SCRATCH` and `BOOT` as well. A watchdog reboot without a level does not change `CHIP_RESET`. Measured with `tests/hardware/reset_questions`; on hardware both POWMAN levels also lose SRAM, the model keeps it. Rescue/double-tap/brownout resets not modelled as sources |
+| **HSTX, TRNG, SHA256** | — | 🔴 None |  |
 
 ## Technology Stack
 
@@ -57,14 +60,18 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── raspberry_pico.repl   # Raspberry Pi Pico board definition
 │   ├── raspberry_pico2.repl  # Raspberry Pi Pico 2 (RP2350A) board definition
 │   ├── initialize_raspberry_pico.resc  # Initialization script
-│   └── initialize_custom_board.resc    # Custom board template
-├── bootroms/                  # RP2040 bootrom binaries
-│   └── rp2040/
+│   ├── initialize_custom_board.resc    # Custom RP2040 board, chooses the bootrom
+│   ├── initialize_custom_rp2350_board.resc # Custom RP2350 board, chooses the bootrom
+│   └── initialize_board.resc           # Common part: peripherals, board, bootrom, loadFirmware
+├── bootroms/                  # Bootrom binaries of both chips
+│   ├── rp2040/
+│   └── rp2350/
 ├── cores/                     # MCU core definitions
 │   ├── rp2040.repl           # RP2040 peripheral description
 │   ├── rp2350a.repl          # RP2350A peripheral description (basic support)
 │   ├── initialize_peripherals.resc     # Peripheral loading script (DLL mode)
 │   ├── initialize_peripherals_source.resc # Source-mode peripheral loader
+│   ├── load_firmware.py      # `loadFirmware`, `loadBootrom`, `bootFromFlash` monitor commands
 │   └── load_peripherals.py   # DLL loader helper script
 ├── emulation/                 # C# peripheral implementations
 │   ├── peripherals/          # Main peripheral implementations
@@ -176,6 +183,7 @@ The project includes both C# unit tests and Renode-based unit tests with cross-p
 **Requirements:**
 - .NET 6.0+ SDK (for C# unit tests, tested on .NET 10)
 - Renode 1.17.1 (for Python unit tests)
+- pico-examples built for both chips (for `tests/unit/boot`): `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`
 
 **Quick start (all platforms):**
 ```bash
@@ -223,13 +231,13 @@ See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentat
 renode --console run_firmware.resc
 
 # Inside Renode console:
-(monitor) $global.FIRMWARE=your_firmware.elf
+(monitor) $global.FIRMWARE=@your_firmware.elf
 (monitor) include @run_firmware.resc
 
 # Or for Raspberry Pico specifically:
 (monitor) path add @/path/to/Renode_RP2040
 (monitor) include @boards/initialize_raspberry_pico.resc
-(monitor) sysbus LoadELF @your_firmware.elf
+(monitor) loadFirmware @your_firmware.elf
 (monitor) showAnalyzer sysbus.uart0
 (monitor) start
 ```
@@ -295,7 +303,7 @@ Run successfully 'example' example
 ### Test Resources
 
 - `tests/common.resource` - Shared keywords
-- `tests/prepare.resc` - Common test initialization
+- `tests/prepare.resc`, `tests/prepare_rp2350.resc` - Test initialization of a chip, both include `tests/prepare_common.resc`. Set `$platform_file` before to use a board of the test, don't load the bootrom or the firmware yourself
 - `tests/testers/load_testers.resc` - LED tester and other utilities
 
 ## Key Architecture Details
@@ -339,7 +347,7 @@ public class RP2040XXX : RP2040PeripheralBase, IRP2040Peripheral
 - SIO is a plain double-word peripheral: hardware has no XOR/SET/CLEAR aliases, and 8/16-bit writes replicate the value on all byte lanes (narrow reads return only the addressed lanes). RP2040 FIFO interrupts 15/16 reach both cores.
 - FIFO_ST `WOF`/`ROE`: on RP2350 a write of any value clears both, measured with `tests/hardware/sio_questions`. RP2040 is not measured and stays write-one-to-clear as in its register table (the datasheet text says "writing any value").
 - Unsettled by the datasheets, kept as documented assumptions of RP2040: a calculation with divisor 0 leaves QUOTIENT and REMAINDER unchanged, and `0x80000000 / -1` gives quotient `0x80000000`, remainder 0 (via 64-bit division in `sio_base.cs`). Every operand write starts a calculation, so "unchanged" means the result of the last operand write with a non-zero divisor: after 1000003/1000, writing dividend 10 and then divisor 0 gives quotient 0, remainder 10 (10/1000).
-- Still not modelled: RP2350 interpolators, TMDS, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` (GPIO32-47, USB, QSPI: `GPIO_HI_IN` reads 0, HI writes are stored only). Divider calculation is immediate, not the datasheet's 8-cycle timing.
+- Still not modelled: RP2350 interpolators, TMDS, RISC-V MTIME/soft IRQ, Secure/Non-secure banking, and the pins behind `GPIO_HI_*` (GPIO32-47, USB, QSPI: `GPIO_HI_IN` reads 0xc8000000, the value of hardware after reset with BOOTSEL released, or 0xc0000000 when `sysbus.sio BootselPressed` is true, HI writes are stored only). Divider calculation is immediate, not the datasheet's 8-cycle timing.
 - `RpGpioBase` keeps the last level written by the selected function (`peripheralLevel`), also while the output is off, and applies OUTOVER, OEOVER and pad OD to it. A peripheral must not read its own output back from the pin, OUTOVER may change it. All pin state is guarded by `lock (State)`; function change callbacks run without it, because SIO takes its own lock first.
 
 ### Board Editor
@@ -368,8 +376,10 @@ emulation SetGlobalQuantum "0.000001"
 
 - Peripherals shared with RP2040 are parametrized instead of duplicated (e.g. `RpGpioBase` with `RP2040GPIO`/`RP2350GPIO`, timer/XOSC register offsets, pads count).
 - GPIO function tables in `rp_gpio_function.cs` are generated from pico-sdk headers by `generate_gpio_functions.py`, do not edit them by hand.
-- Renode raises NOCP UsageFault for unknown coprocessors. `RP2350Coprocessors` scans memories on start and emulates RCP (p7), GPIO (p0) and DCP (p4) instructions with address hooks; pre-opcode hooks can't skip instructions.
-- Core 0 starts from the flash image vector table (`InitVectorTableOffset`/`VectorTableOffset 0x10000000`, so watchdog reboots also start from flash), bootrom flash boot is not modelled. Core 1 waits in the bootrom until RCP salt is reported initialised (`mrc p7, #1, APSR_nzcv` returns RCP boolean true, N and C set), then follows the SDK FIFO launch sequence.
+- Renode raises NOCP UsageFault for unknown coprocessors. `RP2350Coprocessors` scans memories on start and emulates RCP (p7), GPIO (p0) and DCP (p4) instructions with address hooks; pre-opcode hooks can't skip instructions. `Load` of a snapshot loses the hooks, they are added again at the next start of the machine.
+- Both cores start in the bootrom (`loadFirmware` sets `VectorTableOffset 0` on both). Core 0 boots the flash image, which needs an IMAGE_DEF: load it with `loadFirmware` (.elf or .bin at `0x10000000`, flash erased to `0xff` first), because `sysbus LoadELF` damages the last block. A watchdog reboot goes through the bootrom again: a vector in SRAM/flash, an image in SRAM (`RAM_IMAGE`) or a POWMAN `BOOT0` vector starts, and the reboot reason is reported in POWMAN `CHIP_RESET` from POWMAN `WDSEL`. Blank flash or a pressed BOOTSEL (`sysbus.sio BootselPressed true`) ends in the USB code of the bootrom. `bootFromFlash true` after it (`$boot_from_flash=true` before `tests/prepare_rp2350.resc`) starts core 0 from the vector table in flash. Boot RAM is not initialised then, so boot info and the flash functions of the bootrom do not work. Core 1 waits in the bootrom until RCP salt is reported initialised (`mrc p7, #1, APSR_nzcv` returns RCP boolean true, N and C set), then follows the SDK FIFO launch sequence.
+- The bootrom is stepping A4 (`bootroms/rp2350`, version byte 4 at `0x13`). Since A3 it checks its SAU, IDAU and MPU setup on both cores before anything else, so the cores are `RP2350CortexM` (IDAU of datasheet Table 943, configured again after every reset) with `RP2350NVIC` (reserved bits of `MPU_RNR`, `MPU_RLAR` and `SAU_RBAR` read as zeros, `MPU_RBAR_An`/`MPU_RLAR_An` select the region by `MPU_RNR`). With plain `CortexM`/`NVIC` core 1 spins in the bootrom forever. A failed check is logged as `rcp_panic at 0x...` and execution continues, hardware would stop. Only explicit panics are found: comparisons made by RCP instructions (canaries, `rcp_iequal`, step counters) always pass, so a wrong value there is silent.
+- `bootrom0` of both chips is `RpBootrom`. Cores can still write to it, but every reset restores the image that `loadBootrom` has loaded. The RP2350 bootrom writes through a null pointer in BOOTSEL and relies on ROM ignoring it.
 - Peripherals shared between chips take `IRPClocks` (implemented by `RP2040Clocks` and `RP2350Clocks`) instead of a concrete clocks class. RP2350 watchdog is `RP2040Watchdog` with `ticks: ticks` (`RP2350Ticks`, no TICK register, no RP2040-E1 doubling).
 - Examples are built by `scripts/build_pico_examples.sh pico2` into `tests/pico-examples/build_pico2`, tests live in `tests/testcases/rp2350`, include `tests/prepare_rp2350.resc` and are listed in `tests/tests_rp2350.yaml`.
 

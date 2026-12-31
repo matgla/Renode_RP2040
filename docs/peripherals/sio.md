@@ -29,7 +29,7 @@ The common part is `RpSioBase` (`emulation/peripherals/sio/rp_sio_base.cs`), the
 **Do not work**
 
 - Interpolators: reads return 0 with a warning
-- Pins behind `GPIO_HI_*` on RP2350 (GPIO32-47, USB, QSPI): `GPIO_HI_IN` reads 0
+- Pins behind `GPIO_HI_*` on RP2350 (GPIO32-47, USB, QSPI): `GPIO_HI_IN` reads a constant with BOOTSEL released, or pressed after `sysbus.sio BootselPressed true`
 - Separate Secure and Non-secure registers of RP2350. `PERI_NONSEC` is only stored
 
 **Differ from the hardware**

@@ -9,7 +9,7 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 
 # What it can do
 
-- Run unmodified firmware on both cores. RP2040 starts from its real bootrom
+- Run unmodified firmware on both cores, started by the real bootrom of the chip
 - Simulate PIO programs, also together with DMA, SPI and connected devices
 - Connect LEDs, buttons, 7-segment displays, and I2C sensors and displays to the pins
 - Draw a board in the [editor](docs/board_editor.md), run firmware on it and use its displays, buttons and serial terminal in a web browser
@@ -26,7 +26,7 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | DMA | ✅ | ✅ |
 | PIO | ✅ | ❌ |
 | ADC | ✅ | ❌ |
-| Flash programming | ✅ | ❌ |
+| Flash programming | ✅ | ✅ |
 | USB, PWM, RTC | ❌ | ❌ |
 
 Many of them have limits. Every model has [its own page](docs/peripherals/README.md) with what works on each chip and what does not.

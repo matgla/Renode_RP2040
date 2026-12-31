@@ -1,12 +1,8 @@
 $global.TEST_FILE=$ORIGIN/../../../pico-examples/build/i2c/pa1010d_i2c/pa1010d_i2c.elf
 
-$machine_name="pico_tests"
-path add $ORIGIN/../..
-include $ORIGIN/../../../../cores/initialize_peripherals.resc
-machine LoadPlatformDescription $ORIGIN/raspberry_pico_with_pa1010d.repl
-sysbus LoadELF $ORIGIN/../../../../bootroms/rp2040/b2.elf
+$platform_file=$ORIGIN/raspberry_pico_with_pa1010d.repl
 
-include $ORIGIN/../../../testers/load_testers.resc
+include $ORIGIN/../../../prepare.resc
 
 # Configure PA1010D GPS module with test values
 log "Configuring PA1010D GPS values"
@@ -21,11 +17,5 @@ sysbus.i2c0.pa1010d SetEwIndicator "E"
 sysbus.i2c0.pa1010d SetSpeedOverGround "022.4"
 sysbus.i2c0.pa1010d SetCourseOverGround "084.4"
 sysbus.i2c0.pa1010d SetDate "230394"
-
-log "Loading firmware file"
-sysbus LoadELF $global.TEST_FILE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
 
 showAnalyzer sysbus.uart0

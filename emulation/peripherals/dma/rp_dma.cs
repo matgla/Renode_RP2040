@@ -885,7 +885,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             var range = target.RegistrationPoint.Range;
             region.Start = range.StartAddress;
             region.End = range.EndAddress + 1;
-            region.Kind = target.Peripheral is MappedMemory || target.Peripheral is ArrayMemory ? RegionKind.Memory
+            region.Kind = target.Peripheral is IMapped || target.Peripheral is ArrayMemory ? RegionKind.Memory
                 : target.Peripheral is IDoubleWordPeripheral ? RegionKind.Registers : RegionKind.Other;
         }
 

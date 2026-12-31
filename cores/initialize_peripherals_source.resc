@@ -7,6 +7,8 @@ include $ORIGIN/../emulation/externals/w25q16.cs
 
 include $ORIGIN/../emulation/peripherals/memory/memory_alias.cs
 include $ORIGIN/../emulation/peripherals/memory/rp2350_bootram_registers.cs
+include $ORIGIN/../emulation/peripherals/memory/rp2350_bootram.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350BootRam"
 
 include $ORIGIN/../emulation/peripherals/rp2040_peripheral_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.RP2040PeripheralBase"
@@ -68,6 +70,8 @@ include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
 include $ORIGIN/../emulation/peripherals/spi/rp2040_spi.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.PL022"
 include $ORIGIN/../emulation/peripherals/spi/rp2040_xip_ssi.cs
+include $ORIGIN/../emulation/peripherals/spi/rp2350_qmi.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RP2350QMI"
 
 include $ORIGIN/../emulation/peripherals/sio/sio_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.FifoStatus"
@@ -77,6 +81,10 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpSioBase"
 include $ORIGIN/../emulation/peripherals/sio/rp2040_sio.cs
 include $ORIGIN/../emulation/peripherals/sio/rp2350_sio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350SIO"
+include $ORIGIN/../emulation/peripherals/cpu/rp2350_cortex_m.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.CPU.RP2350CortexM"
+include $ORIGIN/../emulation/peripherals/cpu/rp2350_nvic.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRQControllers.RP2350NVIC"
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_coprocessors.cs
 
 include $ORIGIN/../emulation/peripherals/adc/rp2040_adc.cs
@@ -100,4 +108,11 @@ include $ORIGIN/../emulation/externals/segment_display.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.SegmentDisplay"
 
 
+include $ORIGIN/../emulation/peripherals/memory/rp_bootrom.cs
+include $ORIGIN/../emulation/peripherals/otp/rp2350_otp.cs
+include $ORIGIN/../emulation/peripherals/psm/rp_psm_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPsmBase"
 include $ORIGIN/../emulation/peripherals/psm/rp2040_psm.cs
+include $ORIGIN/../emulation/peripherals/psm/rp2350_psm.cs
+include $ORIGIN/../emulation/peripherals/power/rp2350_powman.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350Powman"

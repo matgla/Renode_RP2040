@@ -39,6 +39,14 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             this.underlyingMemory = underlyingMemory;
 
+            // JEDEC capacity byte: log2 of the size, 0x15 for 2 MB and 0x16 for 4 MB
+            var capacityExponent = 0;
+            while ((1 << capacityExponent) < underlyingMemory.Size)
+            {
+                ++capacityExponent;
+            }
+            capacityByte = (byte)capacityExponent;
+
             statusRegister = new ByteRegister(this)
                 .WithFlag(0, name: "WIP")
                 .WithFlag(1, out writeEnable, name: "WE");
@@ -68,7 +76,8 @@ namespace Antmicro.Renode.Peripherals.SPI
                 this.Log(LogLevel.Error, "Can't erase chip with locked sectors");
                 return;
             }
-            underlyingMemory.ZeroAll();
+            // Erased flash reads 0xff, not 0
+            EraseBytesInRange(new Range(0, (ulong)underlyingMemory.Size));
         }
 
         public void EraseSector(int sectorSize)
@@ -163,7 +172,6 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             switch (currentOperation.State)
             {
-                case DecodedOperation.OperationState.RecognizeOperation:
                 case DecodedOperation.OperationState.AccumulateCommandAddressBytes:
                 case DecodedOperation.OperationState.AccumulateNoDataCommandAddressBytes:
                     this.Log(LogLevel.Warning, "Transmission finished in unexpected state: {0}", currentOperation.State);
@@ -303,6 +311,13 @@ namespace Antmicro.Renode.Peripherals.SPI
                     currentOperation.Register = (uint)Register.Status3;
                     break;
 
+                case (Command)0xff:
+                case (Command)0xf5:
+                    // Exit sequence of XIP and QPI, a no-operation in SPI mode: ignore
+                    // silently, the next byte is a command again
+                    currentOperation.State = DecodedOperation.OperationState.RecognizeOperation;
+                    return;
+
                 default:
                     this.Log(LogLevel.Warning, "Unhandled operation: 0x{0:X}", operation);
                     return;
@@ -313,7 +328,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected virtual byte ReadFromMemory()
         {
             var position = currentOperation.ExecutionAddress + currentOperation.CommandBytesHandled;
-            if (position > underlyingMemory.Size)
+            if (position >= underlyingMemory.Size)
             {
                 this.Log(LogLevel.Error, "Reading from address 0x{0:X} exceedes its size", position);
                 return 0;
@@ -324,7 +339,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected bool TryVerifyWriteToMemory(out long position)
         {
             position = currentOperation.ExecutionAddress + currentOperation.CommandBytesHandled;
-            if (position > underlyingMemory.Size)
+            if (position >= underlyingMemory.Size)
             {
                 this.Log(LogLevel.Error, "Writing to address 0x{0:X} exceedes its size", position);
                 return false;
@@ -383,7 +398,16 @@ namespace Antmicro.Renode.Peripherals.SPI
                     result = ReadFromMemory();
                     break;
                 case DecodedOperation.OperationType.ReadID:
-                    this.Log(LogLevel.Info, "TODO: implement READ ID");
+                    switch (currentOperation.CommandBytesHandled)
+                    {
+                        case 0: result = manufacturerId; break;
+                        case 1: result = memoryType; break;
+                        case 2: result = capacityByte; break;
+                        default: result = 0; break;
+                    }
+                    break;
+                case DecodedOperation.OperationType.ReadRegister:
+                    result = statusRegister.Value;
                     break;
                 case DecodedOperation.OperationType.ReadSerialFlashDiscoveryParameter:
                     this.Log(LogLevel.Info, "TODO: implement READ SFDP");
@@ -483,8 +507,9 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected Range? lockedRange;
 
         private const byte manufacturerId = 0xEF;
-        private const byte memoryType = 0x28;
+        private const byte memoryType = 0x40;
         private const byte EmptyByte = 0xff;
+        private readonly byte capacityByte;
     }
 
 }

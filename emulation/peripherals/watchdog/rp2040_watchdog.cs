@@ -19,6 +19,12 @@ using System;
 namespace Antmicro.Renode.Peripherals.Timers
 {
 
+    // Tells whether a reboot by the watchdog is a reset of chip level
+    public interface IWatchdogResetLevel
+    {
+        bool IsChipLevel { get; }
+    }
+
     // RP2040 watchdog with its own tick generator (TICK register). RP2350 watchdog is the
     // same except the tick comes from the TICKS block, which is passed as ticks.
     public class RP2040Watchdog : RP2040PeripheralBase
@@ -54,10 +60,30 @@ namespace Antmicro.Renode.Peripherals.Timers
             timer.Limit = 0;
             timer.Value = 0;
             enabled = false;
+            // A reset by the watchdog keeps REASON and the scratch registers, so that
+            // the bootrom can vector boot and firmware can read the reason. A reset
+            // by the RUN pin ("machine Reset") clears them, a reset of chip level selected in
+            // POWMAN of RP2350 does it, too. SRAM is kept in all cases.
+            if (!IsRebooting || IsChipLevelReboot)
+            {
+                forced = false;
+                rebootedByTimer = false;
+                Array.Clear(scratch, 0, scratch.Length);
+            }
             // no tick until TICK is written (RP2040, CYCLES = 0) or TICKS reports one (RP2350)
             tickStopped = true;
             NotifyTick();
         }
+
+        // True while the machine is reset by the watchdog, for registers that such a reset keeps
+        public bool IsRebooting { get; private set; }
+
+        // The reboot resets the whole chip. Fixed before the reset, which changes the registers
+        // that select the level
+        public bool IsChipLevelReboot => IsRebooting && chipLevelReboot;
+
+        // Set by POWMAN of RP2350, RP2040 has no levels
+        public IWatchdogResetLevel ResetLevel { get; set; }
 
         // Tick output for the system timer (RP2040): clk_ref / CYCLES while
         // the tick generator is enabled, 0 otherwise. One tick per count;
@@ -222,16 +248,17 @@ namespace Antmicro.Renode.Peripherals.Timers
             machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
             {
                 rebootPending = false;
-                var periphs = machine.SystemBus.GetRegisteredPeripherals();
-                foreach (var peri in periphs)
+                IsRebooting = true;
+                // Before the reset, it changes the registers which select the level
+                chipLevelReboot = ResetLevel?.IsChipLevel ?? false;
+                try
                 {
-                    if (peri.Peripheral.GetName().Contains("sram0"))
-                    {
-                        this.Log(LogLevel.Info, "Clearing SRAM for reboot");
-                        ((Memory.MappedMemory)peri.Peripheral).ZeroAll();
-                    }
+                    machine.Reset();
                 }
-                machine.Reset();
+                finally
+                {
+                    IsRebooting = false;
+                }
             });
         }
 
@@ -242,6 +269,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         private bool tickStopped;
         private bool enabled;
         private bool rebootPending;
+        private bool chipLevelReboot;
 
         private IFlagRegisterField pauseJtag;
         private IFlagRegisterField pauseDbg0;

@@ -1,0 +1,5 @@
+$global.TEST_FILE=$ORIGIN/../../../../pico-examples/build_pico2/reset/hello_reset/hello_reset.elf
+
+include $ORIGIN/../../../../prepare_rp2350.resc
+
+showAnalyzer sysbus.uart0

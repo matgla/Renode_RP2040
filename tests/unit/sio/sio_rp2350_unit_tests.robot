@@ -244,10 +244,10 @@ B16 GPIO_OUT Does Not Drive Pin Of Other Function
     Prepare SIO
     Out Does Not Drive Pin Of Other Function
 
-B19 GPIO_HI_IN Is Zero
+B19 GPIO_HI_IN Does Not Read Back GPIO_HI_OUT
     [Tags]    B19
     Prepare SIO
-    Hi In Is Zero
+    Hi In Is Constant
 
 B20 GPIO_HI_OE Reserved Bits Masked
     [Tags]    B20
@@ -318,7 +318,7 @@ GPIO Coprocessor Accesses Low Bank
     Gpio Coprocessor Bits Should Be    ${CP_OE}    0xff    0
 
 GPIO Coprocessor Accesses High Bank
-    # reserved bits 23:16 are masked (B20) and GPIO_HI_IN is 0 (B19), as on the bus
+    # reserved bits 23:16 are masked (B20) and GPIO_HI_IN is constant (B19), as on the bus
     Prepare SIO
     FOR    ${crm}    ${offset}    IN
     ...    ${CP_HI_OUT}    ${HI_OUT}
@@ -331,7 +331,7 @@ GPIO Coprocessor Accesses High Bank
             Gpio Coprocessor Write    ${opc1}    ${crm}    ${value}
             Gpio Coprocessor Bits Should Be    ${crm}    0xffffffff    ${expected}
             SIO Register Should Be    0    ${offset}    ${expected}
-            Gpio Coprocessor Bits Should Be    ${CP_HI_IN}    0xffffffff    0
+            Gpio Coprocessor Bits Should Be    ${CP_HI_IN}    0xffffffff    0xc8000000
         END
     END
 

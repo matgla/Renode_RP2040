@@ -42,6 +42,41 @@ jobs:
         run: |
           dotnet build ./emulation/Peripherals.csproj -c Release /p:RenodePath="$PWD/renode"
 
+      # The boot tests load hello_serial. Path and key are the same as in integration_tests.yml
+      - name: Configure cache for Pico Examples
+        id: pico-examples-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            tests/pico-examples/build
+            tests/pico-examples/build_pico2
+          key: pico-examples-build-${{ hashFiles('tests/pico_examples_revision', 'tests/pico_examples_patches/*.patch', 'scripts/build_pico_examples.sh') }}
+
+      - name: Install Ubuntu dependencies
+        shell: bash
+        if: steps.pico-examples-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            binutils-arm-none-eabi \
+            cmake \
+            gcc-arm-none-eabi \
+            libnewlib-arm-none-eabi \
+            libstdc++-arm-none-eabi-newlib \
+            ninja-build \
+            python3-pip
+      - name: Create GIT Identity
+        shell: bash
+        if: steps.pico-examples-cache.outputs.cache-hit != 'true'
+        run: |
+          git config --global user.email "you@example.com" && git config --global user.name "Your Name"
+
+      - name: Build Pico Examples
+        shell: bash
+        if: steps.pico-examples-cache.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2
+
       - name: Run Unit Tests
         shell: bash
         run: |

@@ -1,8 +1,9 @@
+# Runs $global.FIRMWARE on a Raspberry Pico. For Raspberry Pico 2 set before:
+#   $platform_file=@boards/raspberry_pico2.repl
+#   $bootrom_file=@bootroms/rp2350/bootrom-combined.bin
 $machine_name?="rasbperry_pico"
 $platform_file?=$ORIGIN/boards/raspberry_pico.repl
-include $ORIGIN/boards/initialize_custom_board.resc
+$bootrom_file?=$ORIGIN/bootroms/rp2040/b2.elf
+include $ORIGIN/boards/initialize_board.resc
 
-sysbus LoadELF $global.FIRMWARE
-
-sysbus.cpu0 VectorTableOffset 0x00000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+loadFirmware $global.FIRMWARE

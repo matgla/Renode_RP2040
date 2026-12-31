@@ -15,6 +15,7 @@
     <Compile Include="peripherals/rp2040_peripheral_base.cs" />
     <Compile Include="peripherals/memory/memory_alias.cs" />
     <Compile Include="peripherals/memory/rp2350_bootram_registers.cs" />
+    <Compile Include="peripherals/memory/rp2350_bootram.cs" />
     
     <!-- Clocks -->
     <Compile Include="peripherals/clocks/rp2040_xosc.cs" />
@@ -29,10 +30,13 @@
     <Compile Include="peripherals/clocks/rp2350_clocks.cs" />
     
     <!-- CPU -->
+    <Compile Include="peripherals/cpu/rp2350_cortex_m.cs" />
+    <Compile Include="peripherals/cpu/rp2350_nvic.cs" />
     <Compile Include="peripherals/cpu/rp2350_coprocessors.cs" />
 
     <!-- Power -->
     <Compile Include="peripherals/power/power.cs" />
+    <Compile Include="peripherals/power/rp2350_powman.cs" />
     
     <!-- GPIO -->
     <Compile Include="peripherals/gpio/rp_gpio_function.cs" />
@@ -55,6 +59,7 @@
     <!-- SPI -->
     <Compile Include="peripherals/spi/rp2040_spi.cs" />
     <Compile Include="peripherals/spi/rp2040_xip_ssi.cs" />
+    <Compile Include="peripherals/spi/rp2350_qmi.cs" />
     
     <!-- SIO -->
     <Compile Include="peripherals/sio/sio_base.cs" />
@@ -83,7 +88,11 @@
     <Compile Include="peripherals/usb/rp2040_usb.cs" />
     
     <!-- PSM -->
+    <Compile Include="peripherals/memory/rp_bootrom.cs" />
+    <Compile Include="peripherals/otp/rp2350_otp.cs" />
+    <Compile Include="peripherals/psm/rp_psm_base.cs" />
     <Compile Include="peripherals/psm/rp2040_psm.cs" />
+    <Compile Include="peripherals/psm/rp2350_psm.cs" />
     
     <!-- External devices -->
     <Compile Include="externals/w25q16.cs" />
