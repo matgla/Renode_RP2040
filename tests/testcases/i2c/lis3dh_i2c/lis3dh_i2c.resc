@@ -1,12 +1,8 @@
 $global.TEST_FILE=$ORIGIN/../../../pico-examples/build/i2c/lis3dh_i2c/lis3dh_i2c.elf
 
-$machine_name="pico_tests"
-path add $ORIGIN/../..
-include $ORIGIN/../../../../cores/initialize_peripherals.resc
-machine LoadPlatformDescription $ORIGIN/raspberry_pico_with_lis3dh.repl
-sysbus LoadELF $ORIGIN/../../../../bootroms/rp2040/b2.elf
+$platform_file=$ORIGIN/raspberry_pico_with_lis3dh.repl
 
-include $ORIGIN/../../../testers/load_testers.resc
+include $ORIGIN/../../../prepare.resc
 
 # Configure LIS3DH sensor to report deterministic values used by the test.
 # Using non-default values to verify the simulator correctly reflects configured values.
@@ -15,9 +11,5 @@ sysbus.i2c0.lis3dh SetAccelX 0.5
 sysbus.i2c0.lis3dh SetAccelY -0.25
 sysbus.i2c0.lis3dh SetAccelZ 0.75
 sysbus.i2c0.lis3dh SetTemperatureCelsius 42.5
-
-log "Loading firmware file"
-include $ORIGIN/../../../../cores/load_firmware.py
-loadFirmware $global.TEST_FILE
 
 showAnalyzer sysbus.uart0

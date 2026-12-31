@@ -80,7 +80,6 @@ def run_renode(renode, tree, scenario, samples, timeout):
         ]
         if "elf" in scenario:
             commands += [
-                f"sysbus LoadELF @{(tree / 'bootroms/rp2040/b2.elf').as_posix()}",
                 f"sysbus LoadELF @{(EXAMPLES / scenario['elf']).as_posix()}",
                 "sysbus.cpu0 VectorTableOffset 0",
                 "sysbus.cpu1 VectorTableOffset 0",

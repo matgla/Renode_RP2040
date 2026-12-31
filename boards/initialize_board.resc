@@ -1,0 +1,10 @@
+# Common part of all boards. Expects $platform_file (.repl of the board) and
+# $bootrom_file (.elf or .bin of the bootrom that fits the chip).
+# Afterwards loadFirmware and bootFromFlash are available, see cores/load_firmware.py.
+$machine_name?="raspberry_pico"
+
+include $ORIGIN/../cores/initialize_peripherals.resc
+machine LoadPlatformDescription $platform_file
+
+include $ORIGIN/../cores/load_firmware.py
+loadBootrom $bootrom_file

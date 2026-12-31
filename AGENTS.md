@@ -58,7 +58,9 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── raspberry_pico.repl   # Raspberry Pi Pico board definition
 │   ├── raspberry_pico2.repl  # Raspberry Pi Pico 2 (RP2350A) board definition
 │   ├── initialize_raspberry_pico.resc  # Initialization script
-│   └── initialize_custom_board.resc    # Custom board template
+│   ├── initialize_custom_board.resc    # Custom RP2040 board, chooses the bootrom
+│   ├── initialize_custom_rp2350_board.resc # Custom RP2350 board, chooses the bootrom
+│   └── initialize_board.resc           # Common part: peripherals, board, bootrom, loadFirmware
 ├── bootroms/                  # RP2040 bootrom binaries
 │   └── rp2040/
 ├── cores/                     # MCU core definitions
@@ -231,7 +233,7 @@ renode --console run_firmware.resc
 # Or for Raspberry Pico specifically:
 (monitor) path add @/path/to/Renode_RP2040
 (monitor) include @boards/initialize_raspberry_pico.resc
-(monitor) sysbus LoadELF @your_firmware.elf
+(monitor) loadFirmware @your_firmware.elf
 (monitor) showAnalyzer sysbus.uart0
 (monitor) start
 ```
@@ -297,7 +299,7 @@ Run successfully 'example' example
 ### Test Resources
 
 - `tests/common.resource` - Shared keywords
-- `tests/prepare.resc` - Common test initialization
+- `tests/prepare.resc`, `tests/prepare_rp2350.resc` - Test initialization of a chip, both include `tests/prepare_common.resc`. Set `$platform_file` before to use a board of the test, don't load the bootrom or the firmware yourself
 - `tests/testers/load_testers.resc` - LED tester and other utilities
 
 ## Key Architecture Details

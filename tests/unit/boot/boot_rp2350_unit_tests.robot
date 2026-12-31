@@ -410,6 +410,13 @@ Test Scripts Can Start Core 0 From Flash
     Execute Command    emulation RunFor "0.00001"
     Pc Should Be In Flash    cpu0
 
+Run Firmware Script Boots The Firmware
+    Run Firmware Script Should Boot    raspberry_pico2.repl    rp2350/bootrom-combined.bin
+
+Missing Bootrom Stops The Script
+    Prepare Boot
+    Loading Missing Bootrom Should Fail
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT14 Psm Reset Of Core 1

@@ -1,26 +1,4 @@
 $machine_name?="pico2_tests"
-$boot_from_flash?=false
 $board_initialization_file?=$ORIGIN/../boards/initialize_raspberry_pico2.resc
 
-path add $ORIGIN/..
-
-log "Loading board initialization file"
-include $board_initialization_file
-
-# Set relaxed default quantum for faster simulation
-# Tests that need tighter synchronization override this
-emulation SetGlobalQuantum "0.0001"
-
-include $ORIGIN/testers/load_testers.resc
-
-include $ORIGIN/../cores/load_firmware.py
-
-log "Loading firmware file"
-loadFirmware $global.TEST_FILE
-
-# Both cores start in the bootrom, as on hardware: core 0 boots the image, core 1 waits to
-# be launched. Set $boot_from_flash=true to skip the bootrom on core 0.
-bootFromFlash $boot_from_flash
-
-# machine StartGdbServer 3333 true sysbus.cpu0
-# machine StartGdbServer 3333 true sysbus.cpu1
+include $ORIGIN/prepare_common.resc

@@ -1,21 +1,4 @@
 $machine_name?="pico_tests"
 $board_initialization_file?=$ORIGIN/../boards/initialize_raspberry_pico.resc
 
-path add $ORIGIN/..
-
-log "Loading board initialization file"
-include $board_initialization_file
-
-# Set relaxed default quantum for faster simulation
-# Tests that need tighter synchronization override this
-emulation SetGlobalQuantum "0.0001"
-
-include $ORIGIN/testers/load_testers.resc
-
-include $ORIGIN/../cores/load_firmware.py
-
-log "Loading firmware file"
-loadFirmware $global.TEST_FILE
-
-# machine StartGdbServer 3333 true sysbus.cpu0
-# machine StartGdbServer 3333 true sysbus.cpu1
+include $ORIGIN/prepare_common.resc

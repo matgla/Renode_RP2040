@@ -89,6 +89,20 @@ Loading Should Fail
     [Arguments]        ${path}
     Run Keyword And Expect Error    *Command 'loadFirmware*failed*    Execute Command    loadFirmware @${path}
 
+Run Firmware Script Should Boot
+    # run_firmware.resc is for both chips, two variables select one
+    [Arguments]        ${platform_file}    ${bootrom_file}
+    Execute Command    $platform_file=@${CURDIR}/../../../boards/${platform_file}
+    Execute Command    $bootrom_file=@${CURDIR}/../../../bootroms/${bootrom_file}
+    Execute Command    $global.FIRMWARE=@${HELLO_SERIAL}.elf
+    Execute Command    include @${CURDIR}/../../../run_firmware.resc
+    Create Terminal Tester    sysbus.uart0
+    Wait For Line On Uart    Hello, world!    timeout=1
+
+Loading Missing Bootrom Should Fail
+    Run Keyword And Expect Error    *Command 'loadBootrom*failed*    Execute Command    loadBootrom @${CURDIR}/missing.bin
+    Run Keyword And Expect Error    *Command 'loadBootrom*failed*    Execute Command    loadBootrom @${CURDIR}/missing.elf
+
 Set Core 1 Loop In Sram
     # vector table at 0x20010000: SP, then the loop at 0x20010010 (b .)
     Execute Command    sysbus WriteDoubleWord 0x20010000 0x20042000

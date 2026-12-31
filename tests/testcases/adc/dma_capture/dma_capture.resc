@@ -1,20 +1,7 @@
 $global.TEST_FILE=$ORIGIN/../../../pico-examples/build/adc/dma_capture/adc_dma_capture.elf
 
-$machine_name="pico_tests"
-$dma_capture_platform?=$ORIGIN/raspberry_pico_with_resistor_dac.repl
-path add $ORIGIN/../../..
-include $ORIGIN/../../../../cores/initialize_peripherals.resc
-EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Analog.RP2040ADC"
-EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.ResistorDAC"
-machine LoadPlatformDescription $dma_capture_platform
+$platform_file=$ORIGIN/raspberry_pico_with_resistor_dac.repl
 
-sysbus LoadELF $ORIGIN/../../../../bootroms/rp2040/b2.elf
-
-include $ORIGIN/../../../../cores/load_firmware.py
-loadFirmware $global.TEST_FILE
+include $ORIGIN/../../../prepare.resc
 
 showAnalyzer sysbus.uart0
-
-# Deterministic CPU interleaving, see tests/testers/load_testers.resc
-emulation SetGlobalSerialExecution true
-

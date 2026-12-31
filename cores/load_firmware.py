@@ -6,6 +6,9 @@
 # Distributed under the terms of the MIT License.
 #
 
+# loadBootrom @path - loads the bootrom of a chip to address 0, .elf or .bin.
+# Used by boards/initialize_board.resc.
+#
 # loadFirmware @path - loads a firmware image for either chip.
 #
 # .elf: LoadELF, for the symbols and the RAM segments, then the file contents
@@ -35,6 +38,7 @@ clr.AddReference("Infrastructure")
 
 from System import Array, Byte
 
+BOOTROM_BASE = 0x00000000
 FLASH_BASE = 0x10000000
 PT_LOAD = 1
 
@@ -78,10 +82,25 @@ def _rewrite_load_segments(data):
             monitor.Machine["sysbus"].WriteBytes(segment, p_paddr)
 
 
+def _strip_path(path):
+    return path[1:] if path.startswith("@") else path
+
+
+def _is_bin(path):
+    return path.lower().endswith(".bin")
+
+
+def mc_loadBootrom(path):
+    path = _strip_path(path)
+    if _is_bin(path):
+        _parse("sysbus LoadBinary @%s 0x%x" % (path, BOOTROM_BASE))
+    else:
+        _parse("sysbus LoadELF @%s" % path)
+
+
 def mc_loadFirmware(path):
-    if path.startswith("@"):
-        path = path[1:]
-    is_bin = path.lower().endswith(".bin")
+    path = _strip_path(path)
+    is_bin = _is_bin(path)
     # Before flash is erased, so that a wrong path changes nothing
     data = _read_file(path)
     if not is_bin:

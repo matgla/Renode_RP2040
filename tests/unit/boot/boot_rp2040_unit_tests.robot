@@ -215,6 +215,13 @@ BT4 Chip Erase Gives Erased Flash
     Register Should Be    0x10000000    0x00000    0xffffffff
     Register Should Be    0x10000000    0x01000    0xffffffff
 
+Run Firmware Script Boots The Firmware
+    Run Firmware Script Should Boot    raspberry_pico.repl    rp2040/b2.elf
+
+Missing Bootrom Stops The Script
+    Prepare Boot
+    Loading Missing Bootrom Should Fail
+
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT14 Psm Reset Of Core 1
