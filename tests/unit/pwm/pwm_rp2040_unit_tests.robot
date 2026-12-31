@@ -17,6 +17,10 @@ ${CLOCKS_BASE}      0x40008000
 ${GPIO_BASE}        0x40014000
 ${SYS_DIV_TWO}      0x200
 
+# DREQ_PWM_WRAP0 and the position of TREQ_SEL in the CTRL of a DMA channel
+${DREQ_WRAP}        24
+${TREQ_SHIFT}       15
+
 ${EN}               0xa0
 ${INTR}             0xa4
 ${INTE}             0xa8
@@ -193,20 +197,44 @@ Slice Measures Frequency Of Another Slice
 
 DREQ Paces The DMA Once Per Wrap
     [Tags]    P4
-    # 10 periods in a quantum. EN, 32 bits, INCR_WRITE, TREQ_SEL = 24 (PWM_WRAP0), 40 words
-    Set Quantum    0.0001
-    Execute Command    sysbus WriteDoubleWord 0x20010000 0xa5
-    Execute Command    sysbus.dma WriteDoubleWord 0x00 0x20010000
-    Execute Command    sysbus.dma WriteDoubleWord 0x04 0x20011000
-    Execute Command    sysbus.dma WriteDoubleWord 0x08 40
-    Execute Command    sysbus.dma WriteDoubleWord 0x0c 0xc0029
-    Write PWM    ${TOP}    119
-    Write PWM    ${CSR}    1
-    Run For    0.0003
-    ${count}=    Set Variable    0
-    FOR    ${word}    IN RANGE    40
-        ${address}=    Evaluate    hex(0x20011000 + 4 * ${word})
-        ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
-        ${count}=    Evaluate    ${count} + (${value.strip()} == 0xa5)
-    END
-    Should Be True    29 <= ${count} <= 31    ${count} transfers, expected 30
+    DREQ Should Pace The DMA    0
+    DREQ Should Pace The DMA    7
+
+Edge Modes Use The Divider
+    [Tags]    P5
+    [Template]    Edge Mode Should Use The Divider
+    0x21    0x20    0x5555
+    0x21    0x11    0xffff
+    0x21    0x18    0x6db7
+    0x21    0x1f    0x5557
+    0x21    0x28    0x5295
+    0x21    0x34    0x1249
+    0x31    0x28    0x5295
+
+Slice Measures A Slice With A Higher Number
+    [Tags]    P5
+    Slice Should Measure Another Slice    0x11    3000    0.0001    4
+
+Slice Measures The Or Of Two Slices
+    [Tags]    P5
+    Slice Should Measure The Or Of Two Slices    0x11    6000
+
+Edges In The Same Cycle Are Not A Pulse
+    [Tags]    P5
+    Slice Should Measure The Or Of Two Slices    0x21    120
+
+Level Mode Raises The Interrupt At Every Wrap
+    [Tags]    P5
+    Level Mode Should Raise The Interrupt At Every Wrap    IRQ    ${INTE}
+
+DMA Writes Do Not Disturb A Measurement
+    [Tags]    P4    P5
+    Slice Should Measure Another Slice Updated By DMA    0.0001
+
+Top Follows The DMA With A Short Quantum
+    [Tags]    P4
+    Top Should Follow The DMA    0.000001
+
+Top Follows The DMA With A Long Quantum
+    [Tags]    P4
+    Top Should Follow The DMA    0.0001

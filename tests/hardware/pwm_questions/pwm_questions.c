@@ -9,8 +9,9 @@
 // Measures PWM behaviour that the datasheets do not settle:
 //   - whether TOP and CC written while a slice is disabled wait for a wrap,
 //   - how INTR, INTE and INTF make INTS and the interrupt,
-//   - PH_ADV of a disabled slice, aliases of INTR, narrow writes.
-// Uses only registers of slice 0 and GPIO16, whose output is kept off, so the same file runs on RP2040 and RP2350,
+//   - PH_ADV of a disabled slice, aliases of INTR, narrow writes,
+//   - the clock divider with the edges of the input B.
+// Uses only registers of slice 0, GPIO16 and GPIO17, whose outputs are kept off, so the same file runs on RP2040 and RP2350,
 // with and without the SDK.
 
 #include "pwm_questions.h"
@@ -39,6 +40,8 @@
 #define EN 1u
 #define PH_CORRECT 2u
 #define A_INV 4u
+#define B_RISE 0x20u
+#define B_FALL 0x30u
 #define PH_RET 0x40u
 #define PH_ADV 0x80u
 #define SLOWEST (255u << 4)
@@ -66,6 +69,15 @@ static uint32_t output(void)
     return (REG(gpio + 8 * PIN) >> 9) & 1; // OUTTOPAD
 }
 
+// GPIO17 is PWM0 B. INOVER sets its input, the pad is not used
+#define PIN_B 17
+
+static void input(uint32_t level)
+{
+    REG(gpio + 8 * PIN_B + 4) = 4 | (2u << (is_rp2040 ? 12 : 14)) | ((2u | level) << 16);
+    wait(20);
+}
+
 static void reset(void)
 {
     REG(resets + SET) = pwm_reset;
@@ -74,6 +86,23 @@ static void reset(void)
     while (!(REG(resets + 8) & pwm_reset))
     {
     }
+}
+
+// Bit n is set when edge n of 32 moves the counter
+static uint32_t counted_edges(uint32_t mode, uint32_t divider)
+{
+    uint32_t edges = 0;
+    reset();
+    DIV = divider;
+    CSR = mode | EN;
+    for (uint32_t i = 0; i < 32; ++i)
+    {
+        uint32_t before = CTR;
+        input(1);
+        input(0);
+        edges |= (CTR - before) << i;
+    }
+    return edges;
 }
 
 // Stopped a few counts after 0, with the output high
@@ -388,6 +417,24 @@ void pwm_measure(volatile struct pwm_results *r)
     CSR = PH_RET;
     wait(20);
     r->ret_csr = CSR;
+
+    // The divider and the edges of the input B
+    input(1);
+    reset();
+    DIV = 0x28;
+    CSR = B_RISE | EN;
+    wait(20);
+    r->rise_started_high = CTR;
+    input(0);
+    r->edges_2_0 = counted_edges(B_RISE, 0x20);
+    r->edges_1_1 = counted_edges(B_RISE, 0x11);
+    r->edges_1_8 = counted_edges(B_RISE, 0x18);
+    r->edges_1_15 = counted_edges(B_RISE, 0x1f);
+    r->edges_2_8 = counted_edges(B_RISE, 0x28);
+    r->edges_3_4 = counted_edges(B_RISE, 0x34);
+    r->edges_3_13 = counted_edges(B_RISE, 0x3d);
+    r->edges_fall_2_8 = counted_edges(B_FALL, 0x28);
+    REG(gpio + 8 * PIN_B + 4) = 0x1f;
 
     reset();
     REG(gpio + 8 * PIN + 4) = 0x1f;

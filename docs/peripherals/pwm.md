@@ -9,7 +9,7 @@ The model `RpPwmBase` (`emulation/peripherals/pwm/rp_pwm_base.cs`) is common,
 | :--- | :--- | :--- |
 | `sysbus.pwm` | `0x40050000`, 8 slices | `0x400a8000`, 12 slices |
 | Interrupts | 4, both cores | 8 (`IRQ0`) and 9 (`IRQ1`), both cores |
-| DMA requests | 24-31, one pulse per wrap | ❌, there is no DMA model |
+| DMA requests, one pulse per wrap | 24-31 | 32-43 |
 | Pins of slices 8-11 | not in the chip | ❌, GPIO32-47 are not modelled |
 
 Slice `k` registers are at `k * 0x14`: `CSR`, `DIV`, `CTR`, `CC`, `TOP`. The
@@ -32,8 +32,10 @@ global registers are 8 bits wide on RP2040 (`EN` at `0xa0`, `INTR`, `INTE`,
   through the event `Driven` (pin, level, cycle); other pins only get the
   final level, with the edges latched for GPIO interrupts
 - `DIVMODE` 1-3: the divider follows the B pin (level, rise, fall), ORed
-  over the pins selected for the channel, and `CC_B` is ignored. A slice can
-  measure another slice, as in `pwm/measure_duty_cycle`
+  over the pins selected for the channel, and `CC_B` is ignored. Edges are
+  divided too. A slice can measure another slice, as in `pwm/measure_duty_cycle`
+- `TOP` and `CC` written by a DMA channel at every wrap are used period by
+  period, also when a quantum has many periods
 - Wrap interrupts: `INTR` is set on wrap, `INTS = (INTR & INTE) | INTF`
   (measured on RP2350), writing 1 to `INTR` clears the flag. A slice with
   its `INTE` bit set gets a timer to the next wrap, so wraps closer than a
@@ -47,14 +49,17 @@ global registers are 8 bits wide on RP2040 (`EN` at `0xa0`, `INTR`, `INTE`,
 
 - RP2350 slices 8-11 have no pins: their registers and interrupts work, the
   output does not exist, because GPIO32-47 are not modelled
-- DMA requests of RP2350 (32-43): there is no DMA model
+- `INOVER` of a B pin: the [GPIO](gpio.md) only stores it, the slice reads the level of the pin
 
 **Differ from the hardware**
 
 - `PH_ADV` inserts the count at once and always reads 0, instead of in the
   next gap of the clock enable. `PH_RET` reads 1 until the next count, as on
   hardware
-- The start rules above are measured on RP2350 only; RP2040 uses the same
+- The wrap interrupt of a slice with a B input driven by another slice may be
+  late by up to a quantum. The one of a free-running slice, or with B driven
+  from outside, is on time
+- The start rules and the phase of the divider are measured on RP2350 only; RP2040 uses the same
   rules
 
 ## Tests

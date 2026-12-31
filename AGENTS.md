@@ -15,7 +15,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **Boot** | 🟢 Full | 🟡 Partial | Both chips run their real bootrom (`loadFirmware` starts both cores in it). RP2040: boot2 boots a flash image and a watchdog vector, also after a reboot. RP2350 (A4): flash image, watchdog vector in SRAM/flash, `RAM_IMAGE` and a POWMAN `BOOT0` vector; blank flash or BOOTSEL ends in the USB code. No USB boot (both chips), no UART boot of RP2350, no partition tables, address translation, OTP or secure boot |
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
-| **DMA** | 🟡 Partial | 🔴 None | Rings, chaining, control blocks and checksums; no interrupts, timers or BSWAP, no aliases of channel registers |
+| **DMA** | 🟡 Partial | 🟡 Partial | Shared `RpDma`: all channel features, timers, interrupts, checksums. RP2350: security registers without effect. No requests from SPI and I2C |
 | **Clocks** | 🟢 Full | 🟢 Full | Shared `RpClocksBase` for both chips: CTRL/DIV/SELECTED, frequencies on demand, resus, FC0, GPOUT (`RpClockOutput`) and GPIN inputs (`Gpin0Frequency`/`Gpin1Frequency`, only while a pin has the `CLOCK_GPINn` function). SysTick follows `clk_sys` on both. Not modelled: WAKE_EN/SLEEP_EN gating and SLEEP, DORMANT wake-up, resus by TIMEOUT, FC0 timing, duty cycle/PHASE/NUDGE, core speed |
 | **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
 | **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
@@ -28,7 +28,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **UART** | 🟡 Partial | 🟡 Partial | PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
 | **SPI** | 🟡 Partial | 🔴 None | Master in mode 0 on the pins, no DMA, no `ISPIPeripheral` devices |
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
-| **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, RP2040 DREQ. RP2350: slices 8-11 have no pins (GPIO32-47), no DREQ (no DMA) |
+| **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, DREQ. `INOVER` does not reach the B input. RP2350: slices 8-11 have no pins (GPIO32-47) |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator (RP2040-E1 doubling in the counter only). RP2350: TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |

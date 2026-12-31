@@ -80,8 +80,8 @@
     
     <!-- DMA -->
     <Compile Include="peripherals/dma/dma_stream.cs" />
-    <Compile Include="peripherals/dma/rpdma_engine.cs" />
-    <Compile Include="peripherals/dma/rpdma.cs" />
+    <Compile Include="peripherals/dma/rp_dma.cs" />
+    <Compile Include="peripherals/dma/rp_dma_streams.cs" />
     
     <!-- Watchdog -->
     <Compile Include="peripherals/watchdog/rp2040_watchdog.cs" />

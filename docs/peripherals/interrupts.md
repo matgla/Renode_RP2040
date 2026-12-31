@@ -8,6 +8,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | :--- | :--- | :--- | :--- |
 | Timer | 0-3 | 0-3 (`timer0`), 4-7 (`timer1`) | only core 0 |
 | PIO | 7-10 | — | both |
+| DMA | 11, 12 | 10-13 | both |
 | GPIO | 13 | 21 | each core has its own |
 | SIO FIFO | 15, 16 | 25 | RP2040: both cores get both, RP2350: each core has its own |
 | SIO doorbell | — | 26 | each core has its own |
@@ -22,7 +23,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 
 **Do not work**
 
-- Interrupts of the [DMA](dma.md) and of the [ADC](adc.md)
+- Interrupts of the [ADC](adc.md)
 - GPIO of the QSPI pins, XIP and SSI on RP2040
 - Everything that has no model: USB, RTC
 

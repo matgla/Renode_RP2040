@@ -17,6 +17,10 @@ ${CLOCKS_BASE}      0x40010000
 ${GPIO_BASE}        0x40028000
 ${SYS_DIV_TWO}      0x20000
 
+# DREQ_PWM_WRAP0 and the position of TREQ_SEL in the CTRL of a DMA channel
+${DREQ_WRAP}        32
+${TREQ_SHIFT}       17
+
 ${EN}               0xf0
 ${INTR}             0xf4
 # IRQ0
@@ -217,3 +221,47 @@ Interrupts Are Independent
     Interrupt Should Be Pending    8    0
     Interrupt Should Be Pending    9    1
     PWM Should Be    ${INTS}    0
+
+DREQ Paces The DMA Once Per Wrap
+    [Tags]    P4
+    DREQ Should Pace The DMA    0
+    DREQ Should Pace The DMA    11
+
+Edge Modes Use The Divider
+    [Tags]    P5
+    [Template]    Edge Mode Should Use The Divider
+    0x21    0x20    0x5555
+    0x21    0x11    0xffff
+    0x21    0x18    0x6db7
+    0x21    0x1f    0x5557
+    0x21    0x28    0x5295
+    0x21    0x34    0x1249
+    0x31    0x28    0x5295
+
+Slice Measures A Slice With A Higher Number
+    [Tags]    P5
+    Slice Should Measure Another Slice    0x11    3000    0.0001    4
+
+Slice Measures The Or Of Two Slices
+    [Tags]    P5
+    Slice Should Measure The Or Of Two Slices    0x11    6000
+
+Edges In The Same Cycle Are Not A Pulse
+    [Tags]    P5
+    Slice Should Measure The Or Of Two Slices    0x21    120
+
+Level Mode Raises The Interrupt At Every Wrap
+    [Tags]    P5
+    Level Mode Should Raise The Interrupt At Every Wrap    IRQ0    ${INTE}
+
+DMA Writes Do Not Disturb A Measurement
+    [Tags]    P4    P5
+    Slice Should Measure Another Slice Updated By DMA    0.0001
+
+Top Follows The DMA With A Short Quantum
+    [Tags]    P4
+    Top Should Follow The DMA    0.000001
+
+Top Follows The DMA With A Long Quantum
+    [Tags]    P4
+    Top Should Follow The DMA    0.0001

@@ -15,6 +15,7 @@
 - testcases/timer/hello_timer/hello_timer.robot
 - testcases/timer/timer_lowlevel/timer_lowlevel.robot
 - testcases/divider/hello_divider/hello_divider.robot
+- testcases/dma/channel_irq/channel_irq.robot
 - testcases/dma/control_blocks/control_blocks.robot
 - testcases/dma/hello_dma/hello_dma.robot
 - testcases/dma/sniff_crc/sniff_crc.robot

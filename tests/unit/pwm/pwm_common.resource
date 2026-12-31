@@ -538,13 +538,13 @@ Wrap Should Raise The Interrupt
 
 Every Wrap Should Raise The Interrupt
     # A period of 10 us, 10 of them in a quantum. The hook clears INTR as a handler does
-    [Arguments]    ${line}    ${inte}
+    [Arguments]    ${line}    ${inte}    ${csr_value}=1
     Set Quantum    0.0001
     ${address}=    Evaluate    hex(${PWM_BASE} + ${INTR})
     Execute Command    python "wraps = []; bus = monitor.Machine.SystemBus; monitor.Machine['sysbus.pwm'].${line}.AddStateChangedHook(lambda state: (wraps.append(1), bus.WriteDoubleWord(${address}, 1)) if state else None)"
     Write PWM    ${TOP}    119
     Write PWM    ${inte}    1
-    Write PWM    ${CSR}    1
+    Write PWM    ${CSR}    ${csr_value}
     Run For    0.001
     ${count}=    Execute Command    python "print(len(wraps))"
     Should Be True    99 <= ${count.strip()} <= 101    ${count.strip()} interrupts, expected 100
@@ -598,16 +598,119 @@ B Input Should Be The Or Of Its Pins
     Run For    0.00001
     PWM Should Be    ${CTR}    2
 
+Connect Pins
+    [Arguments]    ${from}    ${to}
+    Execute Command    machine LoadPlatformDescriptionFromString "gpio: { ${from} -> gpio@${to} }"
+    Select PWM On Pin    ${from}
+    Select PWM On Pin    ${to}
+
 Slice Should Measure Another Slice
-    # The wiring of measure_duty_cycle: GPIO2 (PWM1 A) to GPIO5 (PWM2 B). Period of 100 cycles, 25% high
-    [Arguments]    ${csr_value}    ${expected}    ${quantum}
+    # The wiring of measure_duty_cycle: channel A of a slice to GPIO5 (PWM2 B). Period of 100 cycles, 25% high
+    [Arguments]    ${csr_value}    ${expected}    ${quantum}    ${source}=1
     Set Quantum    ${quantum}
-    Execute Command    machine LoadPlatformDescriptionFromString "gpio: { 2 -> gpio@5 }"
-    Select PWM On Pin    2
-    Select PWM On Pin    5
-    Write Slice    1    ${TOP}    99
-    Write Slice    1    ${CC}    25
+    ${pin}=    Evaluate    2 * ${source}
+    Connect Pins    ${pin}    5
+    Write Slice    ${source}    ${TOP}    99
+    Write Slice    ${source}    ${CC}    25
     Write Slice    2    ${CSR}    ${csr_value}
-    Write Slice    1    ${CSR}    1
+    Write Slice    ${source}    ${CSR}    1
     Run For    0.001
     Counter Should Be Near    2    ${expected}    30
+
+Edge Mode Should Use The Divider
+    # Bit n of ${counted} is set when edge n moves the counter, measured on RP2350 with tests/hardware/pwm_questions
+    [Arguments]    ${csr_value}    ${divider}    ${counted}
+    Select PWM On Pin    1
+    Write PWM    ${CSR}    0
+    Write PWM    ${CTR}    0
+    Write PWM    ${DIV}    ${divider}
+    ${expected}=    Set Variable    0
+    Write PWM    ${CSR}    ${csr_value}
+    FOR    ${edge}    IN RANGE    16
+        Drive Pin    1    true
+        Run For    0.00001
+        Drive Pin    1    false
+        Run For    0.00001
+        ${expected}=    Evaluate    ${expected} + (${counted} >> ${edge} & 1)
+        PWM Should Be    ${CTR}    ${expected}
+    END
+
+Slice Should Measure The Or Of Two Slices
+    # Slices 1 and 4 to GPIO5 and GPIO21, both PWM2 B. Slice 4 rises in the cycle in which slice 1 falls:
+    # together one pulse of 50 cycles in 100
+    [Arguments]    ${csr_value}    ${expected}
+    Set Quantum    0.0001
+    Connect Pins    2    5
+    Connect Pins    8    21
+    FOR    ${source}    IN    1    4
+        Write Slice    ${source}    ${TOP}    99
+        Write Slice    ${source}    ${CC}    25
+    END
+    Write Slice    4    ${CTR}    75
+    Write Slice    2    ${CSR}    ${csr_value}
+    Write PWM    ${EN}    0x16
+    Run For    0.001
+    Counter Should Be Near    2    ${expected}    60
+
+Level Mode Should Raise The Interrupt At Every Wrap
+    # 10 wraps in a quantum
+    [Arguments]    ${line}    ${inte}
+    Select PWM On Pin    1
+    Drive Pin    1    true
+    Every Wrap Should Raise The Interrupt    ${line}    ${inte}    0x11
+
+Slice Should Measure Another Slice Updated By DMA
+    # The DMA writes the same CC at every wrap of the measured slice, nothing may change
+    [Arguments]    ${quantum}
+    Write    0x20010000    0x00    25
+    ${offset}=    Slice Register    1    ${CC}
+    ${address}=    Evaluate    hex(${PWM_BASE} + ${offset})
+    Start Paced DMA    1    0x20010000    ${address}    1000
+    Slice Should Measure Another Slice    0x11    3000    ${quantum}
+    Transfers Should Be Near    1000    120
+
+Top Should Follow The DMA
+    # TOP is 299 and 99 in turns: a wrap in 200 cycles on average
+    [Arguments]    ${quantum}
+    Set Quantum    ${quantum}
+    FOR    ${index}    IN RANGE    0    100    2
+        ${offset}=    Evaluate    hex(4 * ${index})
+        Write    0x20010000    ${offset}    299
+        ${offset}=    Evaluate    hex(4 * ${index} + 4)
+        Write    0x20010000    ${offset}    99
+    END
+    ${address}=    Evaluate    hex(${PWM_BASE} + ${TOP})
+    Start Paced DMA    0    0x20010000    ${address}    100    0x10
+    Write PWM    ${TOP}    99
+    Write PWM    ${CSR}    1
+    Run For    0.001
+    Transfers Should Be Near    100    60
+
+Start Paced DMA
+    # Channel 0, 32 bits, paced by the wraps of a slice. ${increment} is 0 or 0x10 (INCR_READ)
+    [Arguments]    ${slice}    ${from}    ${to}    ${count}    ${increment}=0
+    ${control}=    Evaluate    hex(((${DREQ_WRAP} + ${slice}) << ${TREQ_SHIFT}) | ${increment} | 9)
+    Write    0x50000000    0x00    ${from}
+    Write    0x50000000    0x04    ${to}
+    Write    0x50000000    0x08    ${count}
+    Write    0x50000000    0x0c    ${control}
+
+Transfers Should Be Near
+    [Arguments]    ${count}    ${expected}
+    ${remaining}=    Execute Command    sysbus ReadDoubleWord 0x50000008
+    ${done}=    Evaluate    ${count} - (${remaining.strip()} & 0x0fffffff)
+    Should Be True    abs(${done} - ${expected}) <= 1    ${done} transfers, expected ${expected}
+
+DREQ Should Pace The DMA
+    # 10 periods in a quantum
+    [Arguments]    ${slice}
+    Set Quantum    0.0001
+    Execute Command    sysbus.dma Reset
+    Start Paced DMA    ${slice}    0x20010000    0x20011000    40
+    Write Slice    ${slice}    ${TOP}    119
+    Write Slice    ${slice}    ${CSR}    1
+    Run For    0.0003
+    Transfers Should Be Near    40    30
+    Write Slice    ${slice}    ${CSR}    0
+    Run For    0.0001
+    Transfers Should Be Near    40    30
