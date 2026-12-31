@@ -21,7 +21,8 @@ Transfer requests (DREQ):
 | Timers of the DMA (`0x3b`-`0x3e`) | ✅ | ✅ |
 | Permanent (`0x3f`) | ✅ | ✅ |
 | PWM wrap | ✅ 24-31 | ✅ 32-43 |
-| SPI, I2C, XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
+| SPI | ✅ 16-19 | ✅ 24-27 |
+| I2C, XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
 
 ## What works
 

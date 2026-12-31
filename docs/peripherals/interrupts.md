@@ -13,7 +13,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | SIO FIFO | 15, 16 | 25 | RP2040: both cores get both, RP2350: each core has its own |
 | SIO doorbell | — | 26 | each core has its own |
 | Clocks (resus) | 17 | 30 | both |
-| SPI | 18, 19 | — | only core 0 |
+| SPI | 18, 19 | 31, 32 | both |
 | UART | 20 | 33, 34 | only core 0 |
 | I2C | 23, 24 | — | only core 0 |
 | PLL lost lock | — | 42, 43 | both |
@@ -29,7 +29,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 
 **Differ from the hardware**
 
-- Interrupts of the timers, UART, SPI and I2C reach only core 0. If core 1 enables them in its NVIC, nothing happens. This affects alarms of the SDK created on core 1
+- Interrupts of the timers, UART and I2C reach only core 0. If core 1 enables them in its NVIC, nothing happens. This affects alarms of the SDK created on core 1
 
 To send an interrupt to both cores, connect it in the `.repl` file of your board:
 

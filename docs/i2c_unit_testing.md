@@ -470,9 +470,8 @@ else
 ```
 
 ### Remaining SPI Limitations
-- **Slave mode** is not implemented (marked as not supported)
-- **Clock configuration** is limited (see AGENTS.md)
-- **Chip select handling** is minimal - CS is tracked via GPIO but not fully integrated
+
+See [SPI](peripherals/spi.md).
 
 ## Debugging Failed Tests
 

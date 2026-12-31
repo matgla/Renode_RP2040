@@ -1,6 +1,6 @@
 # SPI
 
-The model `PL022` (`emulation/peripherals/spi/rp2040_spi.cs`) is a master that changes the pins bit by bit, so it can work with a [PIO](pio.md). The controllers are `sysbus.spi0` and `sysbus.spi1`, only on RP2040.
+The model `PL022` (`emulation/peripherals/spi/rp2040_spi.cs`) is a master and a slave for both chips. It changes the pins edge by edge at the configured speed, so it can work with a [PIO](pio.md), with devices on pins and with the SPI models of Renode. The controllers are `sysbus.spi0` and `sysbus.spi1`.
 
 The controller of the flash is another one, see [Flash and XIP](flash.md).
 
@@ -8,40 +8,69 @@ The controller of the flash is another one, see [Flash and XIP](flash.md).
 
 | | RP2040 | RP2350 |
 | :--- | :--- | :--- |
-| `sysbus.spi0` | `0x4003c000`, interrupt 18 | ❌ |
-| `sysbus.spi1` | `0x40040000`, interrupt 19 | ❌ |
-| DMA requests | ❌ | ❌ |
+| `sysbus.spi0` | `0x4003c000`, interrupt 18 | `0x40080000`, interrupt 31 |
+| `sysbus.spi1` | `0x40040000`, interrupt 19 | `0x40088000`, interrupt 32 |
+| DMA requests of `spi0`, TX and RX | 16, 17 | 24, 25 |
+| DMA requests of `spi1`, TX and RX | 18, 19 | 26, 27 |
+| Output of TX | always on | only during a frame, or while a slave is selected and `SOD` = 0 |
 
 ## Connecting a device
 
-A device has to work on the pins SCK, TX, RX and CS, for example as a model with `IGPIOReceiver` connected in the `.repl` file. Pins can also be connected with each other, see [redirected SPI pins](../../tests/testcases/pio/clocked_input/raspberry_pico_with_redirected_spi.repl).
+**A model of Renode** (`ISPIPeripheral`) is registered at the controller. Its chip select is usually a pin driven by SIO, so connect this pin as well. A flash with chip select on GPIO17:
 
-SPI models of Renode (`ISPIPeripheral`) can be registered at `spi0`, but the controller never sends them anything.
+```
+flash_memory: Memory.MappedMemory @ sysbus 0x30000000 {
+    size: 0x100000
+}
+
+flash_device: SPI.W25QXX @ spi0 {
+    underlyingMemory: flash_memory
+}
+
+gpio:
+    17 -> flash_device@0
+```
+
+If the model has no input for chip select, give the pin to the controller instead:
+
+```
+spi0:
+    chipSelectPin: 17
+```
+
+The device then gets data only while the pin is low, and `FinishTransmission` when it goes high. Without `chipSelectPin`, a pin with the function `SPI0 CSn` ends the transmission.
+
+Frames of 4 to 8 bits are sent as one byte, frames of 16 bits as two, the high one first.
+
+**A device on pins** works on SCK, TX, RX and CS, for example as a model with `IGPIOReceiver` connected in the `.repl` file. Pins can also be connected with each other, see [redirected SPI pins](../../tests/testcases/pio/clocked_input/raspberry_pico_with_redirected_spi.repl).
 
 ## What works
 
-- Transfers of 4 to 16 bits, 8-word FIFOs, loopback
-- Interrupts: receive, transmit, timeout and overrun
-- Frequency from `clk_peri` and both dividers
+- Master and slave in all 4 modes, frames of 4 to 16 bits, 8-word FIFOs, loopback
+- CSn, SCK and TX with the levels and times of the hardware, also between frames
+- Speed from `clk_peri` and both dividers. Nothing is sent while `clk_peri` is off
+- Interrupts of both cores: receive, transmit, timeout (32 bit periods) and overrun
+- [DMA](dma.md) requests
+- 8 and 16-bit accesses, XOR, SET and CLEAR aliases
 
 ## Limitations
 
 **Do not work**
 
-- DMA: `SSPDMACR` does not exist and the requests are not connected, a transfer paced by SPI never ends
-- Slave mode
-- Models with the interface `ISPIPeripheral`
-- 8 and 16-bit accesses to the registers
+- TI and Microwire frames. They are sent in the Motorola format with a warning
+- Frames of 9 to 15 bits to an `ISPIPeripheral`: only the low byte is sent, with a warning
+- More than one `ISPIPeripheral` at a controller
 
 **Differ from the hardware**
 
-- `CPOL`, `CPHA` and the frame format are stored, but every transfer is done in mode 0 of the Motorola format
-- The CS pin is not driven by the controller. Firmware that sets CS with SIO, as the examples of the SDK do, works
-- A bit takes two periods of the configured frequency, so transfers are 2 times slower
-- Data are sent also when the controller is disabled (`SSE` = 0)
-- A pin that changes its function from SPI directly to another one, without `GPIO_FUNC_NULL` between them, is still changed by SPI transfers
+- An `ISPIPeripheral` gets the whole frame when it starts and works in every mode, also in one that the real device does not support
+- The DMA requests of a slave wait for the end of the quantum. At high speed the FIFO can overrun, set a shorter quantum then
+- The reset of the block in `RESETS` does not reset the model
+
+Times, idle levels and the rules of the slave are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet.
 
 ## Tests
 
-- `tests/unit/spi`, `emulation/tests/peripherals/spi`
+- `tests/unit/spi` on both chips, `emulation/tests/peripherals/spi`
+- `tests/testcases/spi` and `tests/testcases/rp2350/spi`: `spi_dma` and `spi_flash`
 - `tests/testcases/pio/clocked_input`
