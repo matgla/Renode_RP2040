@@ -25,7 +25,7 @@ Run successfully 'ring_tests' example
     
     ${l}    Wait For Next Line On Uart      timeout=1
     LOG   ${l['Line']}
-    Should Be Equal As Strings   ${l['Line']}   ac
+    Should Be Equal As Strings   ${l['Line']}   abcd
 
     Wait For Line On Uart       Ring to data from peripheral read     timeout=1
     Wait For Line On Uart       Received data from uart: [0, 0, 0, 0, 0, 1         timeout=1
