@@ -283,8 +283,9 @@ namespace Antmicro.Renode.Peripherals.Analog
         if (time < dividerIntegral + (decimal)dividerFrac / 256)
         {
           state = State.Delay;
+          return;
         }
-        return;
+        // DIV is not longer than the time already spent: start the next conversion at once
       }
       time = 1;
       state = State.Sampling;
@@ -331,17 +332,31 @@ namespace Antmicro.Renode.Peripherals.Analog
 
     private void UpdateFrequency(long frequency)
     {
-      if (frequency != samplingThread.Frequency)
+      uint newFrequency = (uint)frequency;
+      if (newFrequency == clockFrequency)
       {
-        samplingThread.Stop();
-        samplingThread.Frequency = (uint)frequency;
-        Start();
+        return;
       }
+      clockFrequency = newFrequency;
+      samplingThread.Stop();
+      if (newFrequency == 0)
+      {
+        // Clock stopped: pause conversions, keeping enabled and trigger
+        // so a later frequency resumes them. Do not set the thread
+        // frequency to 0.
+        running = false;
+        return;
+      }
+      samplingThread.Frequency = newFrequency;
+      // Stop() leaves running set; clear it so Start() restarts the
+      // thread at the new frequency.
+      running = false;
+      Start();
     }
 
     private void Start()
     {
-      if (enabled && !running && (trigger != Trigger.Nothing))
+      if (enabled && !running && clockFrequency != 0 && (trigger != Trigger.Nothing))
       {
         state = State.Waiting;
         samplingThread.Start();
@@ -563,6 +578,9 @@ namespace Antmicro.Renode.Peripherals.Analog
     private SensorSamplesFifo<ScalarSample>[] sampleProvider;
     private ScalarSample[] defaultSample;
     private readonly IManagedThread samplingThread;
+    // Frequency of clk_adc as last reported by the clocks; 1 matches the
+    // thread's initial frequency before the first report.
+    private uint clockFrequency = 1;
 
     private const int sampleTime = 96; // in cycles
 

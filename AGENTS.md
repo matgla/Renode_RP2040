@@ -16,11 +16,11 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
 | **DMA** | 🟡 Partial | 🔴 None | Rings, chaining, control blocks and checksums; no interrupts, timers or BSWAP, no aliases of channel registers |
-| **Clocks** | 🟡 Partial | 🟢 Full | RP2040: mostly stubs with tree propagation |
+| **Clocks** | 🟢 Full | 🟢 Full | Shared `RpClocksBase` for both chips: CTRL/DIV/SELECTED, frequencies on demand, resus, FC0, GPOUT (`RpClockOutput`) and GPIN inputs (`Gpin0Frequency`/`Gpin1Frequency`, only while a pin has the `CLOCK_GPINn` function). SysTick follows `clk_sys` on both. Not modelled: WAKE_EN/SLEEP_EN gating and SLEEP, DORMANT wake-up, resus by TIMEOUT, FC0 timing, duty cycle/PHASE/NUDGE, core speed |
 | **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
-| **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator |
-| **ROSC** | 🟢 Full | 🔴 None | Ring oscillator |
-| **PLL** | 🟢 Full | 🟢 Full | System and USB PLL |
+| **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
+| **ROSC** | 🟢 Full | 🟢 Full | Shared `RpRoscBase`; range/divider/drive-strength (popcount) follow the datasheets, absolute frequency is a model (RP2040 0x5fbe9b, RP2350 11 MHz at reset) |
+| **PLL** | 🟢 Full | 🟢 Full | System and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
 | **SysConfig** | 🔴 None | 🔴 None |  |
 | **SysInfo** | 🔴 None | 🔴 None |  |
 | **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
@@ -29,7 +29,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **SPI** | 🟡 Partial | 🔴 None | Master in mode 0 on the pins, no DMA, no `ISPIPeripheral` devices |
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🔴 None | 🔴 None | Not implemented |
-| **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented |
+| **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
 | **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified, the FIFO interrupt crashes Renode |
@@ -252,7 +252,7 @@ renode --console run_firmware.resc
 
 2. **Namespace**: Use `Antmicro.Renode.Peripherals` namespace
 3. **Base Classes**: Inherit from `RP2040PeripheralBase` for RP2040-specific peripherals
-4. **Register Access**: Implement XOR/SET/CLEAR aliases using `ConnectionRegion` attributes
+4. **Register Access**: Implement XOR/SET/CLEAR aliases using `ConnectionRegion` attributes. List write-one-to-clear bits in `WriteOneToClearMask`: the XOR and CLEAR aliases clear them, SET does not (measured on RP2350, `tests/hardware/clocks_questions`)
 5. **Interface Implementation**: Implement `IRP2040Peripheral` for standard RP2040 register behavior
 
 ### RESC Scripts (Renode Commands)

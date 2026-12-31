@@ -13,10 +13,14 @@ namespace Antmicro.Renode.Peripherals.Timers
         public GPIO Irq { get; set; }
 
         public bool Fired { get; set; }
+        public bool Enabled { get; private set; }
+        public bool TickRunning => timer.TickRunning;
+        private readonly RP2040Timer timer;
         public LimitTimer Clock { get; private set; }
 
         public Alarm(RP2040Timer timer, IMachine machine, int id)
         {
+            this.timer = timer;
             Irq = new GPIO();
             IrqEnabled = false;
 
@@ -32,6 +36,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             Irq.Unset();
             IrqEnabled = false;
+            Enabled = false;
             Clock.Enabled = false;
             Clock.Value = 0;
             Clock.Limit = 0;
@@ -39,7 +44,8 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         public void Enable(bool value)
         {
-            Clock.Enabled = value;
+            Enabled = value;
+            Clock.Enabled = value && TickRunning;
         }
         public void SetAlarm(ulong currentTicks, ulong limit)
         {
@@ -50,6 +56,8 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void OnCounterFired()
         {
+            // disarmed, a later change of the tick must not start it again
+            Enabled = false;
             if (IrqEnabled)
             {
                 Fired = true;
@@ -81,7 +89,10 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         Alarm[] alarms;
         // RP2350 has LOCKED and SOURCE registers before interrupt registers, which starts at 0x3c
-        public RP2040Timer(Machine machine, ulong address, long interruptRegistersOffset = 0x34) : base(machine, address)
+        // Without a tick source the timer counts at 1 MHz as before. With one
+        // (the watchdog tick generator on RP2040, TICKS Timer0/Timer1 on
+        // RP2350) it counts one tick per count and stops at frequency 0.
+        public RP2040Timer(Machine machine, ulong address, long interruptRegistersOffset = 0x34, RP2040Watchdog watchdog = null, RP2350Ticks ticks = null, int tickGenerator = 2) : base(machine, address)
         {
             this.interruptRegistersOffset = interruptRegistersOffset;
             IRQs = new GPIO[4];
@@ -99,6 +110,17 @@ namespace Antmicro.Renode.Peripherals.Timers
             }
 
             Clock = new LimitTimer(machine.ClockSource, 1000000, this, "SystemClock", limit: 0xffffffffffffffff, direction: Direction.Ascending, eventEnabled: false, enabled: true, workMode: WorkMode.Periodic);
+            if (watchdog != null)
+            {
+                tickSource = () => watchdog.TickFrequency;
+                watchdog.OnTickChange(UpdateTickFrequency);
+            }
+            else if (ticks != null)
+            {
+                var generator = (RP2350Ticks.Generator)tickGenerator;
+                tickSource = () => ticks.TickFrequency(generator);
+                ticks.OnTickChange(generator, UpdateTickFrequency);
+            }
             DefineRegisters();
             Reset();
         }
@@ -113,7 +135,35 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 alarms[i].Reset();
             }
+            Clock.Value = 0;
+            // the tick generator is another block, it may still run
+            UpdateTickFrequency(tickSource());
         }
+
+        private void UpdateTickFrequency(ulong frequency)
+        {
+            tickFrequency = frequency;
+            if (frequency == 0)
+            {
+                Clock.Enabled = false;
+                foreach (var alarm in alarms)
+                {
+                    alarm.Clock.Enabled = false;
+                }
+                return;
+            }
+            Clock.Frequency = frequency;
+            Clock.Enabled = true;
+            foreach (var alarm in alarms)
+            {
+                alarm.Clock.Frequency = frequency;
+                alarm.Clock.Enabled = alarm.Enabled;
+            }
+        }
+
+        public bool TickRunning => tickFrequency != 0;
+        private ulong tickFrequency = 1000000;
+        private readonly Func<ulong> tickSource = () => 1000000;
         public void DefineRegisters()
         {
             Registers.TIMERAWH.Define(this)

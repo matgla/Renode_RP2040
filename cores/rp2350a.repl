@@ -84,30 +84,54 @@ xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40048000 {
     frequency: 12000000;
     address: 0x40048000;
     countOffset: 0x10;
-    countWidth: 16
+    countWidth: 16;
+    rp2350: true
+}
+
+rosc: Miscellaneous.RP2350ROSC @ sysbus 0x400e8000 {
+    address: 0x400e8000
 }
 
 pll: Miscellaneous.RP2040PLL @ sysbus 0x40050000 {
-    address: 0x40050000
+    address: 0x40050000;
+    hasLockInterrupt: true
 }
 
 pll_usb: Miscellaneous.RP2040PLL @ sysbus 0x40058000 {
-    address: 0x40058000
+    address: 0x40058000;
+    hasLockInterrupt: true
 }
+
+pll:
+    IRQ -> nvic0@42 | nvic1@42
+
+pll_usb:
+    IRQ -> nvic0@43 | nvic1@43
 
 clocks: Miscellaneous.RP2350Clocks @ sysbus 0x40010000 {
     xosc: xosc;
     pll: pll;
     pllusb: pll_usb;
-    address: 0x40010000
+    nvic0: nvic0;
+    nvic1: nvic1;
+    address: 0x40010000;
+    gpio: gpio;
+    rosc: rosc
 }
 
 clocks:
-    IRQ -> nvic0@30
+    IRQ -> nvic0@30 | nvic1@30
+
+ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
+    address: 0x40108000;
+    clocks: clocks
+}
 
 timer0: Timers.RP2040Timer @ sysbus 0x400b0000 {
     address: 0x400b0000;
-    interruptRegistersOffset: 0x3c
+    interruptRegistersOffset: 0x3c;
+    ticks: ticks;
+    tickGenerator: 2
 }
 
 timer0:
@@ -118,7 +142,9 @@ timer0:
 
 timer1: Timers.RP2040Timer @ sysbus 0x400b8000 {
     address: 0x400b8000;
-    interruptRegistersOffset: 0x3c
+    interruptRegistersOffset: 0x3c;
+    ticks: ticks;
+    tickGenerator: 3
 }
 
 timer1:
@@ -138,11 +164,6 @@ uart1: UART.RP2040Uart @ sysbus 0x40078000
 
 uart1:
     IRQ -> nvic0@34
-
-ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
-    address: 0x40108000;
-    clocks: clocks
-}
 
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;

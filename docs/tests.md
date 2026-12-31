@@ -18,10 +18,10 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [adc/read_vsys](https://github.com/raspberrypi/pico-examples/tree/master/adc/read_vsys) | ✅ | — |  |
 | [blink](https://github.com/raspberrypi/pico-examples/tree/master/blink) | ✅ | ✅ |  |
 | [blink_simple](https://github.com/raspberrypi/pico-examples/tree/master/blink_simple) | ✅ | — |  |
-| [clocks/detached_clk_peri](https://github.com/raspberrypi/pico-examples/tree/master/clocks/detached_clk_peri) | ✅ | — |  |
+| [clocks/detached_clk_peri](https://github.com/raspberrypi/pico-examples/tree/master/clocks/detached_clk_peri) | ✅ | ✅ |  |
 | [clocks/hello_48MHz](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_48MHz) | ✅ | ✅ |  |
-| [clocks/hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | ✅ | — |  |
-| [clocks/hello_resus](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_resus) | ✅ | — |  |
+| [clocks/hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | ✅ | ✅ |  |
+| [clocks/hello_resus](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_resus) | ✅ | ✅ |  |
 | [divider/hello_divider](https://github.com/raspberrypi/pico-examples/tree/master/divider) | ✅ | ✅ |  |
 | [dma/control_blocks](https://github.com/raspberrypi/pico-examples/tree/master/dma/control_blocks) | ✅ | — |  |
 | [dma/hello_dma](https://github.com/raspberrypi/pico-examples/tree/master/dma/hello_dma) | ✅ | — |  |

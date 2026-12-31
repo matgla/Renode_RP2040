@@ -25,6 +25,10 @@ ${GPIO4_EDGE_HIGH}     0x80000
 Prepare GPIO
     Execute Command    include @${CURDIR}/gpio_unit_tests.resc
 
+Enable Peri Clock
+    # clk_peri from clk_sys, ENABLE (0x40008048)
+    Execute Command    sysbus WriteDoubleWord 0x40008048 0x800
+
 GPIO Register Should Be
     [Arguments]    ${offset}    ${expected}
     ${value}=    Execute Command    sysbus.gpio ReadDoubleWord ${offset}
@@ -56,6 +60,7 @@ SPI0 Function Lands On The Datasheet Pins
     [Documentation]    GPIO18 is SPI0 SCK and GPIO19 is SPI0 TX. Sending 0x00 toggles only the clock, so only the
     ...                pin looped back from SCK (GPIO5) may see a rising edge, the one from TX (GPIO4) stays low.
     Prepare GPIO
+    Enable Peri Clock
     Execute Command    sysbus.gpio WriteDoubleWord 0x94 ${FUNC_SPI}
     Execute Command    sysbus.gpio WriteDoubleWord 0x9C ${FUNC_SPI}
     Execute Command    sysbus.gpio WriteDoubleWord ${INTR0} 0xFFFFFFFF
@@ -74,6 +79,7 @@ SPI0 Transfer Completes With Overridden Clock Pin
     FOR    ${outover}    IN    0    1    2    3
         Execute Command    Clear
         Prepare GPIO
+        Enable Peri Clock
         ${ctrl}=    Evaluate    hex(${FUNC_SPI} | (${outover} << 8))
         Execute Command    sysbus.gpio WriteDoubleWord 0x94 ${ctrl}
         Execute Command    sysbus.gpio WriteDoubleWord ${INTR0} 0xFFFFFFFF
