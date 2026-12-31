@@ -7,8 +7,8 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
-| RP2350 | DMA, PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
+| RP2040 | RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
+| RP2350 | DMA, PIO, SPI, I2C, ADC, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
 
@@ -24,7 +24,6 @@ Found while the pages of the models were written, checked in Renode:
 | [GPIO](peripherals/gpio.md) | A pin keeps its level after SIO turns its output off, instead of following its pull |
 | [DMA](peripherals/dma.md) | Writes to the channel registers through the XOR, SET and CLEAR aliases are lost |
 | [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
-| [Flash](peripherals/flash.md) | Erase of the whole chip fills the flash with 0 |
 
 ## pico-examples without a test
 
@@ -46,7 +45,7 @@ The list follows the `master` branch of pico-examples from September 2026. The t
 | OTP | [otp/hello_otp](https://github.com/raspberrypi/pico-examples/tree/master/otp/hello_otp) |
 | SHA-256 | [sha/sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/sha256), [sha/mbedtls_sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/mbedtls_sha256) |
 | Double coprocessor | [dcp/hello_dcp](https://github.com/raspberrypi/pico-examples/tree/master/dcp/hello_dcp) |
-| Start through the bootrom of RP2350 | [bootloaders/encrypted](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted), [bootloaders/uart](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/uart) \*, [encrypted/hello_encrypted](https://github.com/raspberrypi/pico-examples/tree/master/encrypted/hello_encrypted) \*, [flash/partition_info](https://github.com/raspberrypi/pico-examples/tree/master/flash/partition_info) \*, [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) |
+| Partitions, encrypted images and UART boot of RP2350 | [bootloaders/encrypted](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted), [bootloaders/uart](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/uart) \*, [encrypted/hello_encrypted](https://github.com/raspberrypi/pico-examples/tree/master/encrypted/hello_encrypted) \*, [flash/partition_info](https://github.com/raspberrypi/pico-examples/tree/master/flash/partition_info) \* |
 | Wireless chip of Pico W | [pico_w/wifi](https://github.com/raspberrypi/pico-examples/tree/master/pico_w/wifi), [bluetooth](https://github.com/raspberrypi/pico-examples/tree/master/bluetooth) (`pico_w/bt` in the version of the tests) |
 
 ### Not checked yet
@@ -59,7 +58,6 @@ Nobody has checked if they work. Those in the first row need a model of an exter
 | flash | [flash/runtime_flash_permissions](https://github.com/raspberrypi/pico-examples/tree/master/flash/runtime_flash_permissions) |
 | freertos | [freertos/hello_freertos](https://github.com/raspberrypi/pico-examples/tree/master/freertos/hello_freertos) |
 | pio | [pio/ir_nec](https://github.com/raspberrypi/pico-examples/tree/master/pio/ir_nec), [pio/logic_analyser](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser), [pio/pwm](https://github.com/raspberrypi/pico-examples/tree/master/pio/pwm), [pio/quadrature_encoder](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder), [pio/quadrature_encoder_substep](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder_substep), [pio/squarewave](https://github.com/raspberrypi/pico-examples/tree/master/pio/squarewave), [pio/uart_dma](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_dma) \*, [pio/uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx), [pio/uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx) |
-| reset | [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) |
 | spi | [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) |
 | system | [system/hello_double_tap](https://github.com/raspberrypi/pico-examples/tree/master/system/hello_double_tap), [system/narrow_io_write](https://github.com/raspberrypi/pico-examples/tree/master/system/narrow_io_write), [system/rand](https://github.com/raspberrypi/pico-examples/tree/master/system/rand), [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) |
 | timer | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) |

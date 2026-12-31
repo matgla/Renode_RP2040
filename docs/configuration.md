@@ -6,11 +6,12 @@ Set them before `include @run_firmware.resc`:
 
 | Variable | Default | Use |
 | :--- | :--- | :--- |
-| `$global.FIRMWARE` | none, required | ELF file to run |
+| `$global.FIRMWARE` | none, required | ELF or BIN file to run |
 | `$platform_file` | `boards/raspberry_pico.repl` | description of the board |
+| `$bootrom_file` | `bootroms/rp2040/b2.elf` | bootrom of the chip |
 | `$machine_name` | `rasbperry_pico` | name of the machine in the console |
 
-`run_firmware.resc` is for RP2040 boards only.
+For RP2350 set `$platform_file` and `$bootrom_file`, see [Raspberry Pico 2](#raspberry-pico-2).
 
 ## Your own board
 
@@ -37,21 +38,31 @@ include @run_firmware.resc
 
 More examples: [a clock with a 7-segment display](../boards/raspberry_clock.repl), [a button](../tests/testcases/button/raspberry_pico_with_button.repl), [I2C devices](../tests/testcases/i2c/bus_scan/raspberry_pico_with_i2c_devices.repl), [redirected SPI pins](../tests/testcases/pio/clocked_input/raspberry_pico_with_redirected_spi.repl).
 
-In your own scripts include `boards/initialize_custom_board.resc` instead of `run_firmware.resc`. It loads the board and the bootrom, but no firmware.
+In your own scripts include `boards/initialize_custom_board.resc` instead of `run_firmware.resc`. For RP2350 include `boards/initialize_custom_rp2350_board.resc`. They load the board and the bootrom, but no firmware: use `loadFirmware @my_firmware.elf` after them.
 
 ## Raspberry Pico 2
 
-Core 0 of RP2350 starts from the vector table in flash, the bootrom does not start the firmware yet:
+The firmware is started by the [bootrom](peripherals/boot.md), as on the chip:
 
 ```
 path add @path/to/Renode_RP2040
 include @boards/initialize_raspberry_pico2.resc
-sysbus LoadELF @my_firmware.elf
-sysbus.cpu0 InitVectorTableOffset 0x10000000
-sysbus.cpu0 VectorTableOffset 0x10000000
+loadFirmware @my_firmware.elf
 showAnalyzer sysbus.uart0
 start
 ```
+
+Or with `run_firmware.resc`:
+
+```
+$platform_file=@boards/raspberry_pico2.repl
+$bootrom_file=@bootroms/rp2350/bootrom-combined.bin
+$global.FIRMWARE=@my_firmware.elf
+include @run_firmware.resc
+start
+```
+
+Use `loadFirmware` and not `sysbus LoadELF`, which damages the block the bootrom looks for. The bootrom rejects firmware without an IMAGE_DEF. Enter `bootFromFlash true` after `loadFirmware` to start core 0 directly from the vector table in flash. Boot info and the flash functions of the bootrom do not work then.
 
 ## Accuracy
 
