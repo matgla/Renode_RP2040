@@ -1,0 +1,13 @@
+using "../../../boards/raspberry_pico.repl"
+
+// A flash without its own chip select, the controller watches GPIO17
+spi0:
+    chipSelectPin: 17
+
+flash_memory: Memory.MappedMemory @ sysbus 0x30000000 {
+    size: 0x100000
+}
+
+flash_device: SPI.W25QXX @ spi0 {
+    underlyingMemory: flash_memory
+}

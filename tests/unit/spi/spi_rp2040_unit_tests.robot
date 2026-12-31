@@ -1,0 +1,127 @@
+*** Settings ***
+Resource        spi_common.resource
+Resource        ../../common.resource
+Suite Setup     Setup
+Suite Teardown  Teardown
+Test Setup      Prepare SPI
+Test Teardown   Execute Command    Clear
+Test Timeout    120 seconds
+
+*** Variables ***
+${SETUP}        spi_rp2040_unit_tests.resc
+${CHIP_SELECT_REPL}    spi_rp2040_chip_select.repl
+${SPI_BASE}     0x4003c000
+${SPI1_BASE}    0x40040000
+${CLOCKS_BASE}  0x40008000
+${GPIO_BASE}    0x40014000
+${SIO_OE_SET}   0xd0000024
+${SPI_IRQ}      18
+${DREQ_TX}      16
+${DREQ_RX}      17
+${SPH0_MIN}     0.0029
+${SPH0_MAX}     0.0032
+${SPH1_MIN}     0.0025
+${SPH1_MAX}     0.0028
+
+*** Test Cases ***
+
+Reset Values Hold
+    Reset Values Should Hold
+
+Cpsr Reads Even And Zero Divides By 256
+    Cpsr Reads Even And Zero Divides By 256
+
+Dmacr Is Stored
+    Dmacr Is Stored
+
+Narrow Writes Are Replicated
+    Narrow Writes Are Replicated
+
+Bits Above Dss Are Dropped
+    Bits Above Dss Are Dropped
+
+Frame Sizes Loop Back
+    Frame Sizes Loop Back
+
+Sse Gates Frames And Bsy Follows The Fifo
+    Sse Gates Frames And Bsy Follows The Fifo
+
+Sse Cleared In A Frame Drops It
+    Sse Cleared In A Frame Drops It
+
+Idle Levels Follow Spo And Cs Stays High
+    Idle Levels Follow Spo And Cs Stays High
+
+Waveform Matches The Mode
+    Waveform Should Match The Mode
+
+Timing Does Not Depend On Pins Or Phase
+    Timing Should Not Depend On Pins Or Phase
+
+Rtris Comes 32 Periods After Bsy
+    Rtris Comes 32 Periods After Bsy
+
+Icr Aliases Clear Only Through Set And Xor
+    Icr Aliases Clear Only Through Set And Xor
+
+Dr Alias Takes A Word From The Rx Fifo
+    Dr Alias Takes A Word From The Rx Fifo
+
+Interrupt Reaches Both Cores
+    Interrupt Reaches Both Cores
+
+No Frame While Clk Peri Is Off
+    No Frame While Clk Peri Is Off
+
+Pin Moved Away Is Not Driven
+    Pin Moved Away Is Not Driven
+
+Dreq Follows Dmacr And Sse
+    Dreq Follows Dmacr And Sse
+
+Reset In The Middle Of A Frame
+    Reset In The Middle Of A Frame
+
+Slave Exchanges Frames In All Modes
+    Slave Exchanges Frames In All Modes
+
+Slave With Sph 1 Sends All Frames While Selected
+    Slave With Sph 1 Sends All Frames While Selected
+
+Slave With Sph 0 Sends One Frame While Selected
+    Slave With Sph 0 Sends One Frame While Selected
+
+Slave Drops A Frame When Cs Goes High
+    Slave Drops A Frame When Cs Goes High
+
+Slave Sends A Word Written After It Is Selected
+    Slave Sends A Word Written After It Is Selected
+
+Slave Raises The Interrupt Without A Register Access
+    Slave Raises The Interrupt Without A Register Access
+
+Master And Slave Exchange Frames In All Modes
+    Master And Slave Exchange Frames In All Modes
+
+Status Register Follows The Fifos
+    Status Register Follows The Fifos
+
+Full Tx Fifo Ignores Writes
+    Full Tx Fifo Ignores Writes
+
+Overrun Keeps The Fifo
+    Overrun Keeps The Fifo
+
+Mis Shows Only Enabled Interrupts
+    Mis Shows Only Enabled Interrupts
+
+Frame After The Fifo Ran Dry
+    Frame After The Fifo Ran Dry
+
+Tx Is Always Driven
+    Master Output Enable    False
+    Execute Command    machine Reset
+    Slave Output Enable    False
+
+Chip Select Pin Ends The Transmission
+    Chip Select Pin Ends The Transmission
