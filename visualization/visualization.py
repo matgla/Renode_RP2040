@@ -47,13 +47,6 @@ subscriptions = []
 layout = None
 
 
-def convert_to_array(o):
-    arr = []
-    for e in o:
-        arr.append(e)
-    return arr
-
-
 def led_state_change(led, state):
     sendMessage({
         "msg": "state_change",
@@ -63,13 +56,18 @@ def led_state_change(led, state):
     })
 
 
+# The page draws a display with a common cathode: a high segment is lit, a low cell is enabled
+def segment_display_levels(display, levels):
+    return [bool(level) != display.CommonAnode for level in levels]
+
+
 def segment_display_state_changed(display, cells, segments):
     sendMessage({
         "msg": "state_change",
         "peripheral_type": "segment_display",
         "name": machine.GetLocalName(display),
-        "cells": convert_to_array(cells),
-        "segments": convert_to_array(segments),
+        "cells": segment_display_levels(display, cells),
+        "segments": segment_display_levels(display, segments),
     })
 
 
@@ -181,8 +179,8 @@ def mc_startVisualization(port):
                 "msg": "register",
                 "peripheral_type": "segment_display",
                 "name": machine.GetLocalName(display),
-                "segments": convert_to_array(display.Segments),
-                "cells": convert_to_array(display.Cells),
+                "segments": segment_display_levels(display, display.Segments),
+                "cells": segment_display_levels(display, display.Cells),
                 "colon": display.Colon,
             })
             subscribe(display, segment_display_state_changed)

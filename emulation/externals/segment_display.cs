@@ -8,13 +8,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class SegmentDisplay : ISegmentDisplay, IGPIOReceiver
     {
-        public SegmentDisplay(IMachine machine, int segments = 7, int cells = 1, int colon = 0, float? filteringTime = null)
+        public SegmentDisplay(IMachine machine, int segments = 7, int cells = 1, int colon = 0, float? filteringTime = null, bool commonAnode = false)
         {
             sync = new object();
             NumberOfSegments = segments;
             NumberOfCells = cells;
             this.filteringTime = filteringTime;
             Colon = colon;
+            CommonAnode = commonAnode;
             this.segments = new bool[NumberOfSegments];
             this.cells = new bool[NumberOfCells];
             this.machine = machine;
@@ -107,6 +108,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public readonly int NumberOfSegments;
         public readonly int NumberOfCells;
         public readonly int Colon;
+        // Segments are lit by the low level, cells are enabled by the high one. Segments and Cells
+        // are always levels of the pins, the visualization uses this to draw them
+        public readonly bool CommonAnode;
 
         private void TriggerStateChange()
         {
