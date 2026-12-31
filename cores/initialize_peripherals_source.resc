@@ -7,6 +7,8 @@ include $ORIGIN/../emulation/externals/w25q16.cs
 
 include $ORIGIN/../emulation/peripherals/memory/memory_alias.cs
 include $ORIGIN/../emulation/peripherals/memory/rp2350_bootram_registers.cs
+include $ORIGIN/../emulation/peripherals/memory/rp2350_bootram.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350BootRam"
 
 include $ORIGIN/../emulation/peripherals/rp2040_peripheral_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.RP2040PeripheralBase"

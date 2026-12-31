@@ -616,9 +616,12 @@ Divider Reset
     SIO Register Should Be    0    ${DIV_QUOTIENT}    0
     SIO Register Should Be    0    ${DIV_REMAINDER}    0
 
-Hi In Is Zero
-    Write SIO As Core    0    ${HI_OUT}    0xffffffff
-    SIO Register Should Be    0    0x08    0
+Hi In Is Constant
+    # The value of hardware after reset: no pins are modelled, BOOTSEL is released
+    FOR    ${out}    IN    0xffffffff    0
+        Write SIO As Core    0    ${HI_OUT}    ${out}
+        SIO Register Should Be    0    0x08    0xc8000000
+    END
 
 Hi Oe Reserved Bits Masked
     Write SIO As Core    0    ${HI_OE}    0x00ff0000

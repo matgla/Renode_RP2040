@@ -15,6 +15,7 @@
     <Compile Include="peripherals/rp2040_peripheral_base.cs" />
     <Compile Include="peripherals/memory/memory_alias.cs" />
     <Compile Include="peripherals/memory/rp2350_bootram_registers.cs" />
+    <Compile Include="peripherals/memory/rp2350_bootram.cs" />
     
     <!-- Clocks -->
     <Compile Include="peripherals/clocks/rp2040_xosc.cs" />

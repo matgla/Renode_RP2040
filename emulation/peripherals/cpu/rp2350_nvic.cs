@@ -16,6 +16,11 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
     // Since stepping A3 the bootrom writes ones to the reserved bits of MPU_RNR, MPU_RLAR
     // and SAU_RBAR and checks that they read back as zeros. Renode keeps them. The check of
     // the MPU never ends then.
+    //
+    // The aliases MPU_RBAR_An and MPU_RLAR_An select region (MPU_RNR & ~3) + n. Renode uses
+    // them correctly only when MPU_RNR is 0, otherwise the write changes no region of the
+    // chip. The bootrom makes flash writable for the MPU through an alias when MPU_RNR is 3,
+    // so its cache maintenance ended with a MemManage fault.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350NVIC : NVIC, IDoubleWordPeripheral
     {
@@ -27,15 +32,21 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
         // The method of the base class is not virtual, the bus gets here through the interface
         public new void WriteDoubleWord(long offset, uint value)
         {
+            if(TryGetAliasedRegion(offset, out var region, out var register))
+            {
+                var selected = base.ReadDoubleWord(MpuRegionNumber);
+                base.WriteDoubleWord(MpuRegionNumber, region);
+                WriteDoubleWord(register, value);
+                base.WriteDoubleWord(MpuRegionNumber, selected);
+                return;
+            }
+
             switch(offset)
             {
             case MpuRegionNumber:
                 value &= MpuRegionNumberMask;
                 break;
             case MpuRegionLimitAddress:
-            case MpuRegionLimitAddressAlias1:
-            case MpuRegionLimitAddressAlias2:
-            case MpuRegionLimitAddressAlias3:
                 value &= ~PrivilegedExecuteNever;
                 break;
             case SauRegionBaseAddress:
@@ -45,11 +56,39 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
             base.WriteDoubleWord(offset, value);
         }
 
+        public new uint ReadDoubleWord(long offset)
+        {
+            if(TryGetAliasedRegion(offset, out var region, out var register))
+            {
+                var selected = base.ReadDoubleWord(MpuRegionNumber);
+                base.WriteDoubleWord(MpuRegionNumber, region);
+                var value = base.ReadDoubleWord(register);
+                base.WriteDoubleWord(MpuRegionNumber, selected);
+                return value;
+            }
+            return base.ReadDoubleWord(offset);
+        }
+
+        private bool TryGetAliasedRegion(long offset, out uint region, out long register)
+        {
+            region = 0;
+            register = 0;
+            if(offset < MpuFirstAlias || offset > MpuLastAlias || offset % 4 != 0)
+            {
+                return false;
+            }
+            var alias = (uint)(offset - MpuRegionBaseAddress) / 8;
+            region = (base.ReadDoubleWord(MpuRegionNumber) & ~3u) + alias;
+            register = offset - 8 * alias;
+            return true;
+        }
+
         private const long MpuRegionNumber = 0xD98;
+        private const long MpuRegionBaseAddress = 0xD9C;
         private const long MpuRegionLimitAddress = 0xDA0;
-        private const long MpuRegionLimitAddressAlias1 = 0xDA8;
-        private const long MpuRegionLimitAddressAlias2 = 0xDB0;
-        private const long MpuRegionLimitAddressAlias3 = 0xDB8;
+        // MPU_RBAR_A1 to MPU_RLAR_A3
+        private const long MpuFirstAlias = 0xDA4;
+        private const long MpuLastAlias = 0xDB8;
         private const long SauRegionBaseAddress = 0xDDC;
         // 8 regions
         private const uint MpuRegionNumberMask = 0x7;

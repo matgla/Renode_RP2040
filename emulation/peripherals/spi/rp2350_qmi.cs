@@ -21,10 +21,11 @@ namespace Antmicro.Renode.Peripherals.SPI
     // RP2040: the flash chip is a registered peripheral, memory-mapped reads
     // do not go through here (flash0 is mapped memory).
     //
-    // Immediate model (PLAN_boot.txt D5): a DIRECT_TX write transmits at once
-    // and puts the answer into the RX FIFO, BUSY is never seen, the clock
-    // divider is stored. The bootrom tries 16 combinations of command and
-    // divider, the first one works.
+    // Immediate model: a DIRECT_TX write transmits at once and puts the answer
+    // into the RX FIFO, the clock divider is stored. BUSY is seen only when a
+    // full RX FIFO stalls the interface, records wait in the TX FIFO then.
+    // AUTO_CS0N is not modelled: without time there is no end of BUSY that
+    // would deassert the chip select.
     public class RP2350QMI : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize
     {
         public long Size { get { return 0x1000; } }
@@ -34,7 +35,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         public const ulong setAliasOffset = 0x2000;
         public const ulong clearAliasOffset = 0x3000;
 
-        private const int RxFifoDepth = 16;
+        // The datasheet gives no depth. The levels have 3 bits, so it can't be 8.
+        private const int FifoDepth = 4;
 
         public RP2350QMI(IMachine machine, ulong address, IGPIOReceiver chipSelect) : base(machine)
         {
@@ -95,39 +97,39 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         public override void Reset()
         {
-            enabled.Value = false;
-            clkdiv.Value = 6;
-            rxdelay.Value = 0;
-            foreach (var stored in storedRegisters)
-            {
-                stored.field.Value = stored.resetValue;
-            }
+            registers.Reset();
+            txFifo.Clear();
             rxFifo.Clear();
             cs0Asserted = false;
-            cs1Asserted = false;
         }
 
         private void DefineRegisters()
         {
             Registers.DIRECT_CSR.Define(registers, resetValue: 0x01800000)
                 .WithFlag(0, out enabled, name: "EN")
-                .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => false, name: "BUSY")
+                .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txFifo.Count != 0, name: "BUSY")
                 .WithFlag(2, writeCallback: (_, value) => OnAssertCs0(value), name: "ASSERT_CS0N")
-                .WithFlag(3, writeCallback: (_, value) => cs1Asserted = value, name: "ASSERT_CS1N")
+                .WithFlag(3, name: "ASSERT_CS1N")
                 .WithReservedBits(4, 2)
-                .WithFlag(6, name: "AUTO_CS0N")
+                .WithFlag(6, writeCallback: (_, value) =>
+                {
+                    if (value)
+                    {
+                        this.Log(LogLevel.Warning, "AUTO_CS0N is not modelled, use ASSERT_CS0N");
+                    }
+                }, name: "AUTO_CS0N")
                 .WithFlag(7, name: "AUTO_CS1N")
                 .WithReservedBits(8, 2)
-                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => false, name: "TXFULL")
-                .WithFlag(11, FieldMode.Read, valueProviderCallback: _ => true, name: "TXEMPTY")
-                .WithValueField(12, 3, FieldMode.Read, valueProviderCallback: _ => 0u, name: "TXLEVEL")
+                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => txFifo.Count >= FifoDepth, name: "TXFULL")
+                .WithFlag(11, FieldMode.Read, valueProviderCallback: _ => txFifo.Count == 0, name: "TXEMPTY")
+                .WithValueField(12, 3, FieldMode.Read, valueProviderCallback: _ => (uint)txFifo.Count, name: "TXLEVEL")
                 .WithReservedBits(15, 1)
                 .WithFlag(16, FieldMode.Read, valueProviderCallback: _ => rxFifo.Count == 0, name: "RXEMPTY")
-                .WithFlag(17, FieldMode.Read, valueProviderCallback: _ => rxFifo.Count >= RxFifoDepth, name: "RXFULL")
+                .WithFlag(17, FieldMode.Read, valueProviderCallback: _ => rxFifo.Count >= FifoDepth, name: "RXFULL")
                 .WithValueField(18, 3, FieldMode.Read, valueProviderCallback: _ => (uint)rxFifo.Count, name: "RXLEVEL")
                 .WithReservedBits(21, 1)
-                .WithValueField(22, 8, out clkdiv, name: "CLKDIV")
-                .WithValueField(30, 2, out rxdelay, name: "RXDELAY");
+                .WithValueField(22, 8, name: "CLKDIV")
+                .WithValueField(30, 2, name: "RXDELAY");
 
             Registers.DIRECT_TX.Define(registers)
                 .WithValueField(0, 32, valueProviderCallback: _ => 0u,
@@ -164,7 +166,6 @@ namespace Antmicro.Renode.Peripherals.SPI
             registers.DefineRegister(offset, resetValue: resetValue)
                 .WithValueField(0, 32, out field, name: name)
                 .WithWriteCallback((_, __) => field.Value &= mask);
-            storedRegisters.Add(new StoredRegister { field = field, resetValue = resetValue });
         }
 
         private void DefineStoredRegister(Registers register, uint resetValue, uint mask, string name)
@@ -190,7 +191,9 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 return 0;
             }
-            return rxFifo.Dequeue();
+            var value = rxFifo.Dequeue();
+            TransmitPending();
+            return value;
         }
 
         private void DirectTxWrite(uint value)
@@ -199,14 +202,34 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 return;
             }
-            var data = (ushort)(value & 0xffff);
-            var dwidth = ((value >> 18) & 1) != 0;
-            var noPush = ((value >> 20) & 1) != 0;
+            if (txFifo.Count >= FifoDepth)
+            {
+                this.Log(LogLevel.Warning, "DIRECT_TX written when full, 0x{0:X} is ignored", value);
+                return;
+            }
+            txFifo.Enqueue(value);
+            TransmitPending();
+        }
+
+        private void TransmitPending()
+        {
+            // A full RX FIFO stalls the interface, no answer is dropped
+            while (txFifo.Count != 0 && rxFifo.Count < FifoDepth)
+            {
+                TransmitRecord(txFifo.Dequeue());
+            }
+        }
+
+        private void TransmitRecord(uint record)
+        {
+            var data = (ushort)(record & 0xffff);
+            var dwidth = ((record >> 18) & 1) != 0;
+            var noPush = ((record >> 20) & 1) != 0;
 
             uint response;
-            if (cs1Asserted && !cs0Asserted)
+            if (!cs0Asserted)
             {
-                // No chip on CS1N: reads return 0xff
+                // No chip is selected, or the missing one on CS1N: the lines are pulled up
                 response = dwidth ? 0xffffu : 0xffu;
             }
             else if (dwidth)
@@ -220,7 +243,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                 response = RegisteredPeripheral.Transmit((byte)(data & 0xff));
             }
 
-            if (!noPush && rxFifo.Count < RxFifoDepth)
+            if (!noPush)
             {
                 rxFifo.Enqueue(response);
             }
@@ -229,18 +252,9 @@ namespace Antmicro.Renode.Peripherals.SPI
         private DoubleWordRegisterCollection registers;
         private IGPIOReceiver chipSelect;
         private IFlagRegisterField enabled;
-        private IValueRegisterField clkdiv;
-        private IValueRegisterField rxdelay;
-        private readonly List<StoredRegister> storedRegisters = new List<StoredRegister>();
-
-        private struct StoredRegister
-        {
-            public IValueRegisterField field;
-            public uint resetValue;
-        }
+        private readonly Queue<uint> txFifo = new Queue<uint>();
         private readonly Queue<uint> rxFifo = new Queue<uint>();
         private bool cs0Asserted;
-        private bool cs1Asserted;
 
         private enum Registers
         {

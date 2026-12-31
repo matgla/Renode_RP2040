@@ -39,14 +39,13 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             this.underlyingMemory = underlyingMemory;
 
-            // JEDEC capacity byte: 0x00 for 16 Mbit (2 MB), 0x01 for 32 Mbit
-            // (4 MB), one more per doubling of the flash size
+            // JEDEC capacity byte: log2 of the size, 0x15 for 2 MB and 0x16 for 4 MB
             var capacityExponent = 0;
             while ((1 << capacityExponent) < underlyingMemory.Size)
             {
                 ++capacityExponent;
             }
-            capacityByte = (byte)(capacityExponent - 21);
+            capacityByte = (byte)capacityExponent;
 
             statusRegister = new ByteRegister(this)
                 .WithFlag(0, name: "WIP")
@@ -173,7 +172,6 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             switch (currentOperation.State)
             {
-                case DecodedOperation.OperationState.RecognizeOperation:
                 case DecodedOperation.OperationState.AccumulateCommandAddressBytes:
                 case DecodedOperation.OperationState.AccumulateNoDataCommandAddressBytes:
                     this.Log(LogLevel.Warning, "Transmission finished in unexpected state: {0}", currentOperation.State);
@@ -508,7 +506,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected Range? lockedRange;
 
         private const byte manufacturerId = 0xEF;
-        private const byte memoryType = 0x28;
+        private const byte memoryType = 0x40;
         private const byte EmptyByte = 0xff;
         private readonly byte capacityByte;
     }

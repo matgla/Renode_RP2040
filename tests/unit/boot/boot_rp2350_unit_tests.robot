@@ -94,9 +94,6 @@ Watchdog Vector Boot Clears Scratch 4
     Register Should Be    ${WATCHDOG_BASE}    0x1c    0
 
 Vector With Wrong Magic Is Ignored
-    # BT16: with QMI present the bootrom gets past the flash search and
-    # faults on the cache-maintenance write; fixed in step 5
-    [Tags]    BT16    robot:skip-on-failure
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
     Write Watchdog Vector    ${VECTOR_CODE}    0xdeadbeef
@@ -105,8 +102,6 @@ Vector With Wrong Magic Is Ignored
     Pc Should Not Be In Flash    cpu0
 
 Vector With Wrong Xor Is Ignored
-    # BT16: see Vector With Wrong Magic Is Ignored
-    [Tags]    BT16    robot:skip-on-failure
     Prepare Boot
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
     Write Watchdog Vector    ${VECTOR_CODE}    xor=0x12345678
@@ -183,7 +178,7 @@ QMI Reset Values
     Register Should Be    0x400d0000    0x50    0x04000c00
 
 QMI Jedec Id
-    # 4 MB flash: EF 28 01
+    # As W25Q32 on Pico 2, 4 MB: EF 40 16
     Prepare Boot
     Write Register    0x400d0000    0x00    0x01800005
     Write Register    0x400d0000    0x04    0x0010009f
@@ -191,8 +186,8 @@ QMI Jedec Id
     Write Register    0x400d0000    0x04    0x00000000
     Write Register    0x400d0000    0x04    0x00000000
     Register Should Be    0x400d0000    0x08    0x000000ef
-    Register Should Be    0x400d0000    0x08    0x00000028
-    Register Should Be    0x400d0000    0x08    0x00000001
+    Register Should Be    0x400d0000    0x08    0x00000040
+    Register Should Be    0x400d0000    0x08    0x00000016
     Write Register    0x400d0000    0x00    0x01800000
 
 QMI 16-Bit Frame And NoPush
@@ -202,9 +197,9 @@ QMI 16-Bit Frame And NoPush
     Write Register    0x400d0000    0x04    0x0010009f
     ${value}=         Read Register    0x400d0000    0x00
     Should Be True    int("${value}", 0) & 0x00010000 == 0x00010000    RXEMPTY is set after NOPUSH
-    # 16-bit frame: low byte first, EF then 28
+    # 16-bit frame: low byte first, EF then 40
     Write Register    0x400d0000    0x04    0x00040000
-    Register Should Be    0x400d0000    0x08    0x000028ef
+    Register Should Be    0x400d0000    0x08    0x000040ef
     Write Register    0x400d0000    0x00    0x01800000
 
 QMI Erase And Program Sector
@@ -253,38 +248,136 @@ QMI Aliases
     Execute Command    sysbus WriteDoubleWord 0x400d3000 1
     Register Should Be    0x400d0000    0x00    0x01810800
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+QMI Full RX Fifo Stalls The Interface
+    # Answers are never dropped: records wait in the TX FIFO until DIRECT_RX is read
+    Prepare Boot
+    Write Register    0x10000000    0x0    0x44332211
+    Write Register    0x10000000    0x4    0x88776655
+    Write Register    0x400d0000    0x00    0x01800005
+    Write Register    0x400d0000    0x04    0x00100003
+    Write Register    0x400d0000    0x04    0x00140000
+    Write Register    0x400d0000    0x04    0x00100000
+    FOR    ${_}    IN RANGE    6
+        Write Register    0x400d0000    0x04    0x00000000
+    END
+    # 2 records in the TX FIFO, BUSY, 4 answers in the RX FIFO, RXFULL
+    Register Should Be    0x400d0000    0x00    0x01922007
+    FOR    ${expected}    IN    0x11    0x22    0x33    0x44    0x55    0x66
+        Register Should Be    0x400d0000    0x08    ${expected}
+    END
+    Register Should Be    0x400d0000    0x00    0x01810805
+
+QMI Without Chip Select Reads 0xff
+    Prepare Boot
+    Write Register    0x400d0000    0x00    0x01800001
+    Write Register    0x400d0000    0x04    0x0000009f
+    Register Should Be    0x400d0000    0x08    0x000000ff
+
+QMI Machine Reset Restores Registers
+    Prepare Boot
+    Write Register    0x400d0000    0x00    0x3fc00005
+    Write Register    0x400d0000    0x04    0x00000005
+    Write Register    0x400d0000    0x34    0x00000001
+    Execute Command    machine Reset
+    Register Should Be    0x400d0000    0x00    0x01810800
+    Register Should Be    0x400d0000    0x34    0x04000000
 
 BT5 Core 0 From Address 0 Boots Flash
-    [Tags]    BT5    robot:skip-on-failure
     # The .bin file, because LoadELF damages the image (BT9)
     Prepare Boot
+    Create Log Tester  0
+    Create Terminal Tester    sysbus.uart0
     Execute Command    sysbus LoadBinary @${HELLO_SERIAL}.bin 0x10000000
     Start Core From Bootrom
-    Execute Command    emulation RunFor "0.005"
+    Execute Command    emulation RunFor "0.001"
+    Pc Should Be In Flash    cpu0
+    Wait For Line On Uart    Hello, world!    timeout=1
+    Should Not Be In Log    rcp_panic
+    # boot_diagnostic of the bootrom: image launched, the block loop is valid
+    ${diagnostic}=     Get Number    sysbus ReadWord 0x400e035c
+    Should Be Equal As Integers    ${diagnostic}    0x500d
+
+LoadFirmware Image Boots Through The Bootrom
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+    Execute Command    emulation RunFor "0.001"
     Pc Should Be In Flash    cpu0
 
-BT6 Gpio Hi In Bit 27 Is Set
-    [Tags]    BT6    robot:skip-on-failure
+BT6 Gpio Hi In Reads Released Bootsel
     Prepare Boot
-    ${value}=          Execute Command    sysbus ReadDoubleWord 0xd0000008 sysbus.cpu0
-    ${bit}=            Evaluate    (int("${value.strip()}", 0) >> 27) & 1
-    Should Be Equal As Integers    ${bit}    1
+    ${value}=          Get Number    sysbus ReadDoubleWord 0xd0000008 sysbus.cpu0
+    Should Be Equal As Integers    ${value}    0xc8000000
 
-BT7 Untranslated Flash Window Matches Flash
-    [Tags]    BT7    robot:skip-on-failure
+BT7 Windows Of The XIP Address Space
     Prepare Boot
-    Write Register     0x10000000    0x00000    0x12345678
-    ${value}=          Execute Command    sysbus ReadDoubleWord 0x1c000000
-    Should Be Equal As Integers    ${value.strip()}    0x12345678
+    Create Log Tester  0
+    # Flash without cache and translation
+    Write Register     0x10000000    0x0    0x12345678
+    Register Should Be    0x1c000000    0x0    0x12345678
+    # Cache used as SRAM
+    Write Register     0x13ffc000    0x3ffc    0x87654321
+    Register Should Be    0x13ffc000    0x3ffc    0x87654321
+    # Cache maintenance
+    Execute Command    sysbus WriteByte 0x1bffc000 3
+    Register Should Be    0x18000000    0x3ffc000    0
+    Should Not Be In Log    non existing peripheral
 
 BT8 Bootram Aliases
-    [Tags]    BT8    robot:skip-on-failure
     Prepare Boot
-    # write 1 as a halfword to the XOR alias of 0x400e035c, read it back
-    Execute Command    sysbus WriteWord 0x400e235c 1
-    ${value}=          Execute Command    sysbus ReadDoubleWord 0x400e035c
-    Should Be Equal As Integers    ${value.strip()}    1
+    # 32 bits: XOR, SET, CLEAR
+    Write Register     0x400e0000    0x100    0xff00ff00
+    Write Register     0x400e1000    0x100    0x0ff00ff0
+    Register Should Be    0x400e0000    0x100    0xf0f0f0f0
+    Write Register     0x400e2000    0x100    0x0000000f
+    Register Should Be    0x400e0000    0x100    0xf0f0f0ff
+    Write Register     0x400e3000    0x100    0xf0000000
+    Register Should Be    0x400e0000    0x100    0x00f0f0ff
+    # 16 and 8 bits change only their bytes, the bootrom writes its diagnostics so
+    Execute Command    sysbus WriteWord 0x400e2102 0x0f00
+    Register Should Be    0x400e0000    0x100    0x0ff0f0ff
+    Execute Command    sysbus WriteByte 0x400e3101 0xf0
+    Register Should Be    0x400e0000    0x100    0x0ff000ff
+    Execute Command    sysbus WriteByte 0x400e1103 0xff
+    Register Should Be    0x400e0000    0x100    0xf0f000ff
+    # Reads through an alias
+    Register Should Be    0x400e2000    0x100    0xf0f000ff
+
+Bootram Survives A Reboot
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     0x400e0000    0x100    0x12345678
+    Reboot By Watchdog
+    Register Should Be    0x400e0000    0x100    0x12345678
+
+BT16 Mpu Aliases Select The Region By MPU_RNR
+    # MPU_RBAR_An and MPU_RLAR_An belong to region (MPU_RNR & ~3) + n. The bootrom uses them
+    # with MPU_RNR = 3. Renode writes them to the right region only when MPU_RNR is 0.
+    Prepare Boot
+    FOR    ${selected}    ${first}    IN    0    0    3    0    4    4    6    4
+        Execute Command    sysbus WriteDoubleWord 0xe000ed98 ${selected} sysbus.cpu0
+        FOR    ${alias}    IN RANGE    1    4
+            ${rbar}=       Evaluate    hex(0xe000ed9c + 8 * ${alias})
+            ${rlar}=       Evaluate    hex(0xe000eda0 + 8 * ${alias})
+            ${value}=      Evaluate    hex(0x10000001 + 0x100000 * ${selected} + 0x1000 * ${alias})
+            Execute Command    sysbus WriteDoubleWord ${rbar} ${value} sysbus.cpu0
+            Execute Command    sysbus WriteDoubleWord ${rlar} ${value} sysbus.cpu0
+            ${read}=       Get Number    sysbus ReadDoubleWord ${rbar} sysbus.cpu0
+            Should Be Equal As Integers    ${read}    ${value}
+            # The alias does not change MPU_RNR
+            ${rnr}=        Get Number    sysbus ReadDoubleWord 0xe000ed98 sysbus.cpu0
+            Should Be Equal As Integers    ${rnr}    ${selected}
+            Execute Command    sysbus WriteDoubleWord 0xe000ed98 ${{ ${first} + ${alias} }} sysbus.cpu0
+            ${read}=       Get Number    sysbus ReadDoubleWord 0xe000ed9c sysbus.cpu0
+            Should Be Equal As Integers    ${read}    ${value}
+            ${read}=       Get Number    sysbus ReadDoubleWord 0xe000eda0 sysbus.cpu0
+            Should Be Equal As Integers    ${read}    ${value}
+            Execute Command    sysbus WriteDoubleWord 0xe000ed98 ${selected} sysbus.cpu0
+        END
+    END
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT11 Watchdog Vector Is Used With The Test Scripts
     # prepare_rp2350.resc starts core 0 from flash, so a reboot skips the bootrom

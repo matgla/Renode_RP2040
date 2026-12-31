@@ -71,9 +71,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override uint ReadGpioHiIn()
         {
-            // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI), so it reads 0
-            // instead of the written GPIO_HI_OUT.
-            return 0;
+            // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI). It reads the
+            // value measured on hardware after reset: QSPI CSn (bit 27), SD2 and SD3 are high.
+            // The bootrom takes a low CSn for a pressed BOOTSEL button.
+            return 0xc8000000;
         }
 
         // GPIO32-47, USB and QSPI pins: values are kept in the base but drive no pin
