@@ -7,7 +7,7 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC, interrupts of the [ADC](peripherals/adc.md), reset of peripherals one by one, DMA requests and slave mode of [I2C](peripherals/i2c.md) |
+| RP2040 | RTC, reset of peripherals one by one, DMA requests and slave mode of [I2C](peripherals/i2c.md) |
 | RP2350 | PIO, I2C, ADC, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
@@ -16,7 +16,6 @@ Found while the pages of the models were written, checked in Renode:
 
 | Model | Bug |
 | :--- | :--- |
-| [ADC](peripherals/adc.md) | The FIFO interrupt stops the whole Renode with an exception, its output is never created |
 | [Timer](peripherals/timers.md) | Cancelling one alarm with `ARMED` arms the others, so old alarms fire again |
 | [Timer](peripherals/timers.md) | A write to `INTE` enables all alarms, `INTS` and `INTR` do not show the state of the interrupts |
 | [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
