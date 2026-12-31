@@ -39,6 +39,15 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             this.underlyingMemory = underlyingMemory;
 
+            // JEDEC capacity byte: 0x00 for 16 Mbit (2 MB), 0x01 for 32 Mbit
+            // (4 MB), one more per doubling of the flash size
+            var capacityExponent = 0;
+            while ((1 << capacityExponent) < underlyingMemory.Size)
+            {
+                ++capacityExponent;
+            }
+            capacityByte = (byte)(capacityExponent - 21);
+
             statusRegister = new ByteRegister(this)
                 .WithFlag(0, name: "WIP")
                 .WithFlag(1, out writeEnable, name: "WE");
@@ -304,6 +313,12 @@ namespace Antmicro.Renode.Peripherals.SPI
                     currentOperation.Register = (uint)Register.Status3;
                     break;
 
+                case (Command)0xff:
+                    // XIP exit sequence: ignore silently, the next byte is a
+                    // command again
+                    currentOperation.State = DecodedOperation.OperationState.RecognizeOperation;
+                    return;
+
                 default:
                     this.Log(LogLevel.Warning, "Unhandled operation: 0x{0:X}", operation);
                     return;
@@ -314,7 +329,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected virtual byte ReadFromMemory()
         {
             var position = currentOperation.ExecutionAddress + currentOperation.CommandBytesHandled;
-            if (position > underlyingMemory.Size)
+            if (position >= underlyingMemory.Size)
             {
                 this.Log(LogLevel.Error, "Reading from address 0x{0:X} exceedes its size", position);
                 return 0;
@@ -325,7 +340,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         protected bool TryVerifyWriteToMemory(out long position)
         {
             position = currentOperation.ExecutionAddress + currentOperation.CommandBytesHandled;
-            if (position > underlyingMemory.Size)
+            if (position >= underlyingMemory.Size)
             {
                 this.Log(LogLevel.Error, "Writing to address 0x{0:X} exceedes its size", position);
                 return false;
@@ -384,7 +399,16 @@ namespace Antmicro.Renode.Peripherals.SPI
                     result = ReadFromMemory();
                     break;
                 case DecodedOperation.OperationType.ReadID:
-                    this.Log(LogLevel.Info, "TODO: implement READ ID");
+                    switch (currentOperation.CommandBytesHandled)
+                    {
+                        case 0: result = manufacturerId; break;
+                        case 1: result = memoryType; break;
+                        case 2: result = capacityByte; break;
+                        default: result = 0; break;
+                    }
+                    break;
+                case DecodedOperation.OperationType.ReadRegister:
+                    result = statusRegister.Value;
                     break;
                 case DecodedOperation.OperationType.ReadSerialFlashDiscoveryParameter:
                     this.Log(LogLevel.Info, "TODO: implement READ SFDP");
@@ -486,6 +510,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         private const byte manufacturerId = 0xEF;
         private const byte memoryType = 0x28;
         private const byte EmptyByte = 0xff;
+        private readonly byte capacityByte;
     }
 
 }

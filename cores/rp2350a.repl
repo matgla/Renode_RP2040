@@ -163,6 +163,15 @@ uart1: UART.RP2040Uart @ sysbus 0x40078000
 uart1:
     IRQ -> nvic0@34
 
+xip_flash: SPI.W25QXX @ qmi {
+    underlyingMemory: flash0
+}
+
+qmi: SPI.RP2350QMI @ sysbus 0x400d0000 {
+    address: 0x400d0000;
+    chipSelect: xip_flash
+}
+
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;
     clocks: clocks;

@@ -57,6 +57,7 @@
     <!-- SPI -->
     <Compile Include="peripherals/spi/rp2040_spi.cs" />
     <Compile Include="peripherals/spi/rp2040_xip_ssi.cs" />
+    <Compile Include="peripherals/spi/rp2350_qmi.cs" />
     
     <!-- SIO -->
     <Compile Include="peripherals/sio/sio_base.cs" />

@@ -68,6 +68,8 @@ include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
 include $ORIGIN/../emulation/peripherals/spi/rp2040_spi.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.PL022"
 include $ORIGIN/../emulation/peripherals/spi/rp2040_xip_ssi.cs
+include $ORIGIN/../emulation/peripherals/spi/rp2350_qmi.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RP2350QMI"
 
 include $ORIGIN/../emulation/peripherals/sio/sio_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.FifoStatus"
