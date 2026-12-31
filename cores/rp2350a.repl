@@ -188,6 +188,11 @@ psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
     watchdog: watchdog
 }
 
+powman: Miscellaneous.RP2350Powman @ sysbus 0x40100000 {
+    address: 0x40100000;
+    watchdog: watchdog
+}
+
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;
     clocks: clocks;
@@ -207,10 +212,9 @@ sysbus:
         SilenceRange <0x40030000 0x4000>
         SilenceRange <0x40040000 0x4000>
         SilenceRange <0x40060000 0x4000>
-        # TRNG, SHA256, POWMAN
+        # TRNG, SHA256
         SilenceRange <0x400f0000 0x4000>
         SilenceRange <0x400f8000 0x4000>
-        SilenceRange <0x40100000 0x4000>
         # OTP data
         SilenceRange <0x40124000 0x1c000>
 

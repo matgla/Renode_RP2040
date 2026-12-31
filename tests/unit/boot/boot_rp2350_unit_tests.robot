@@ -8,6 +8,7 @@ Test Timeout    60 seconds
 *** Variables ***
 ${WATCHDOG_BASE}     0x400d8000
 ${PSM_BASE}          0x40018000
+${POWMAN_BASE}       0x40100000
 ${PROC1}             24
 ${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
@@ -47,6 +48,14 @@ Reboot With Type
     Write Register     ${WATCHDOG_BASE}    0x24    ${type}
     Write Register     ${WATCHDOG_BASE}    0x28    0xb007c0d3
     Reboot By Watchdog
+
+Write Powman Vector
+    # BOOT0: magic, BOOT1: (handler | 1) ^ 0x4ff83f2d, BOOT2: SP, BOOT3: handler
+    [Arguments]        ${address}    ${magic}=0xb007c0d3    ${xor}=${{ (${address} | 1) ^ 0x4ff83f2d }}
+    Write Register     ${POWMAN_BASE}    0xd0    ${magic}
+    Write Register     ${POWMAN_BASE}    0xd4    ${xor}
+    Write Register     ${POWMAN_BASE}    0xd8    0x20040000
+    Write Register     ${POWMAN_BASE}    0xdc    ${{ ${address} | 1 }}
 
 Write Ram Image
     # Vector table, a block with IMAGE_DEF (Secure Arm executable), the code (b .) at 0x40
@@ -674,6 +683,155 @@ BT20 Coprocessor Instruction Written By Firmware Is Reported After Load
     Execute Command    sysbus WriteDoubleWord 0x20030100 0x47106008
     Save And Load Emulation
     Firmware Should Report A Written Coprocessor Instruction
+
+POWMAN Power-On Reason
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    # HAD_POR, VREG_CTRL and WDSEL at their reset values
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010000
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
+    Register Should Be    ${POWMAN_BASE}    0x30    0
+    Register Should Be    ${POWMAN_BASE}    0xb0    0
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+
+POWMAN Machine Reset Reason Clears AON
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0xb0    0x11111111
+    Write Register     ${POWMAN_BASE}    0xd0    0xb007c0d3
+    Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0001
+    Execute Command    machine Reset
+    # HAD_RUN_LOW, DOUBLE_TAP survives a RUN reset
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00040001
+    Register Should Be    ${POWMAN_BASE}    0xb0    0
+    Register Should Be    ${POWMAN_BASE}    0xd0    0
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
+
+POWMAN Watchdog Reboot Keeps AON
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0xb0    0x11111111
+    Write Register     ${POWMAN_BASE}    0xd0    0x22222222
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.0001"
+    # No WDSEL level selected: reported as a PSM reset, AON is kept
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x10000000
+    Register Should Be    ${POWMAN_BASE}    0xb0    0x11111111
+    Register Should Be    ${POWMAN_BASE}    0xd0    0x22222222
+
+POWMAN Wdsel Async Resets Powman Keeps AON
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0xb0    0x22222222
+    Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${POWMAN_BASE}    0x30    0x5afe0001
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.0001"
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00400000
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
+    Register Should Be    ${POWMAN_BASE}    0x30    0
+    Register Should Be    ${POWMAN_BASE}    0xb0    0x22222222
+
+POWMAN Wdsel Powman Keeps Wdsel
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0xb0    0x22222222
+    Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${POWMAN_BASE}    0x30    0x5afe0010
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.0001"
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00800000
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
+    Register Should Be    ${POWMAN_BASE}    0x30    0x10
+    Register Should Be    ${POWMAN_BASE}    0xb0    0x22222222
+
+POWMAN Wdsel Swcore Keeps Everything
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0x04    0x5afe8060
+    Write Register     ${POWMAN_BASE}    0x30    0x5afe0100
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.0001"
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x01000000
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008060
+    Register Should Be    ${POWMAN_BASE}    0x30    0x100
+
+POWMAN Password
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    # Without the password the write is ignored and BADPASSWD is set
+    Write Register     ${POWMAN_BASE}    0x04    0x00008060
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
+    Register Should Be    ${POWMAN_BASE}    0x00    1
+    Write Register     ${POWMAN_BASE}    0x04    0x5afe8060
+    Register Should Be    ${POWMAN_BASE}    0x04    0x00008060
+    Register Should Be    ${POWMAN_BASE}    0x00    1
+    Write Register     ${POWMAN_BASE}    0x00    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+    # WDSEL without the password is ignored too
+    Write Register     ${POWMAN_BASE}    0x30    0x10
+    Register Should Be    ${POWMAN_BASE}    0x30    0
+
+POWMAN Had Bits Are Read Only
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    # HAD_* sit in the password bits, so a write can only change DOUBLE_TAP
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010001
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0000
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010000
+    # Without the password nothing changes and BADPASSWD is set
+    Write Register     ${POWMAN_BASE}    0x2c    0x00000001
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010000
+    Register Should Be    ${POWMAN_BASE}    0x00    1
+
+POWMAN Aliases Carry Password
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    ${set_alias}=      Evaluate    hex(int("${POWMAN_BASE}", 0) + 0x202c)
+    ${clear_alias}=    Evaluate    hex(int("${POWMAN_BASE}", 0) + 0x302c)
+    Execute Command    sysbus WriteDoubleWord ${set_alias} 0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010001
+    Execute Command    sysbus WriteDoubleWord ${clear_alias} 0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010000
+
+POWMAN Scratch And Boot Are Unprotected
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0xb0    0xdeadbeef
+    Write Register     ${POWMAN_BASE}    0xd0    0x12345678
+    Register Should Be    ${POWMAN_BASE}    0xb0    0xdeadbeef
+    Register Should Be    ${POWMAN_BASE}    0xd0    0x12345678
+
+Powman Vector Boots
+    Prepare Boot
+    Create Log Tester  0
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Powman Vector    ${VECTOR_CODE}
+    Start Core From Bootrom
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    ${VECTOR_CODE}
+    Register Should Be    ${POWMAN_BASE}    0xd0    0
+    Should Not Be In Log    rcp_panic
+
+Powman Vector With Wrong Magic Is Ignored
+    Prepare Boot
+    Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
+    Write Powman Vector    ${VECTOR_CODE}    0xdeadbeef
+    Start Core From Bootrom
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Not Be In Flash    cpu0
 
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 

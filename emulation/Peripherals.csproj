@@ -36,6 +36,7 @@
 
     <!-- Power -->
     <Compile Include="peripherals/power/power.cs" />
+    <Compile Include="peripherals/power/rp2350_powman.cs" />
     
     <!-- GPIO -->
     <Compile Include="peripherals/gpio/rp_gpio_function.cs" />
