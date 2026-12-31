@@ -29,7 +29,7 @@ import Antmicro.Renode.Peripherals.Miscellaneous
 
 from Antmicro.Renode.Core import MachineStateChangedEventArgs
 
-from threading import Thread
+from threading import Lock, Thread
 from multiprocessing import Process, Pipe
 import subprocess
 import json
@@ -40,6 +40,10 @@ receiver = None
 machine = None
 buttons = {}
 process = None
+# State changes are sent from the threads of the CPUs, commands from the monitor
+process_lock = Lock()
+# Pairs of a peripheral and its handler, removed when the visualization stops
+subscriptions = []
 layout = None
 
 
@@ -88,6 +92,7 @@ def mc_stopVisualization():
     global close
     global receiver
     print("Closing visualization")
+    unsubscribe()
     if process is not None:
         sendMessage({"msg": "exit"})
         process.wait()
@@ -98,8 +103,20 @@ def mc_stopVisualization():
         receiver.join()
 
     print("Visualization was closed")
-    process = None
+    with process_lock:
+        process = None
     receiver = None
+
+
+def subscribe(source, handler):
+    source.StateChanged += handler
+    subscriptions.append((source, handler))
+
+
+def unsubscribe():
+    while subscriptions:
+        source, handler = subscriptions.pop()
+        source.StateChanged -= handler
 
 
 def machine_state_changed(machine, state):
@@ -134,10 +151,10 @@ def mc_startVisualization(port):
 
     emulation = Antmicro.Renode.Core.EmulationManager.Instance.CurrentEmulation
     machine = emulation.Machines[0]
-    machine.StateChanged += machine_state_changed
+    subscribe(machine, machine_state_changed)
     leds = machine.GetPeripheralsOfType[LED]()
     for led in leds:
-        led.StateChanged += led_state_change
+        subscribe(led, led_state_change)
         sendMessage({
             "msg": "register",
             "peripheral_type": "led",
@@ -168,7 +185,7 @@ def mc_startVisualization(port):
                 "cells": convert_to_array(display.Cells),
                 "colon": display.Colon,
             })
-            display.StateChanged += segment_display_state_changed
+            subscribe(display, segment_display_state_changed)
 
     if layout is not None:
         sendMessage({"msg": "load_layout", "file": layout})
@@ -196,10 +213,15 @@ def mc_visualizationSetBoardElement(name):
 
 
 def sendMessage(message):
-    global process
-    if process.poll() is None:
-        process.stdin.write(json.dumps(message) + "\n")
-        process.stdin.flush()
+    # An exception here would end Renode, handlers of peripherals run in the thread of a CPU
+    with process_lock:
+        if process is None or process.poll() is not None:
+            return
+        try:
+            process.stdin.write(json.dumps(message) + "\n")
+            process.stdin.flush()
+        except (IOError, OSError, ValueError) as e:
+            print("Visualization server doesn't respond: " + str(e))
 
 
 def getMessage():
