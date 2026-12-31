@@ -222,6 +222,12 @@ i2c1: I2C.RP2040I2C @ sysbus 0x40048000 {
 i2c1:
     IRQ -> nvic0@24
 
+pwm: Miscellaneous.RP2040PWM @ sysbus 0x40050000 {
+    address: 0x40050000;
+    gpio: gpio;
+    clocks: clocks
+}
+
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
     address: 0x40010000;
     cpu0: cpu0;

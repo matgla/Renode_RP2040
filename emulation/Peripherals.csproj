@@ -50,6 +50,10 @@
     <Compile Include="peripherals/timer/rp2040_timer.cs" />
     <Compile Include="peripherals/timer/rp2350_ticks.cs" />
     
+    <!-- PWM -->
+    <Compile Include="peripherals/pwm/rp_pwm_base.cs" />
+    <Compile Include="peripherals/pwm/rp2040_pwm.cs" />
+
     <!-- PIO -->
     <Compile Include="peripherals/pio/pio_interfaces.cs" />
     <Compile Include="peripherals/pio/pio_block.cs" />

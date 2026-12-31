@@ -1,0 +1,26 @@
+/**
+ * rp2040_pwm.cs
+ *
+ * Copyright (c) 2026 Mateusz Stadnik <matgla@live.com>
+ *
+ * Distributed under the terms of the MIT License.
+ */
+
+using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals.GPIOPort;
+
+namespace Antmicro.Renode.Peripherals.Miscellaneous
+{
+    // PWM of RP2040 (datasheet 4.5): 8 slices, the global registers at
+    // 0xa0-0xb0, one IRQ line. The registers are in RpPwmBase; the IRQ
+    // line comes with the counter.
+    public class RP2040PWM : RpPwmBase
+    {
+        public RP2040PWM(Machine machine, ulong address, RpGpioBase gpio, IRPClocks clocks)
+            : base(machine, address, sliceCount: 8, gpio: gpio, clocks: clocks, enOffset: 0xa0, intrOffset: 0xa4, interruptGroups: 1)
+        {
+            DefineInterruptGroup(0, inteOffset: 0xa8, intfOffset: 0xac, intsOffset: 0xb0);
+            Reset();
+        }
+    }
+}
