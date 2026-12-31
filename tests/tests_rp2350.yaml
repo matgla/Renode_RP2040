@@ -16,4 +16,7 @@
 - testcases/rp2350/system/boot_info/boot_info.robot
 - testcases/rp2350/timer/hello_timer/hello_timer.robot
 - testcases/rp2350/timer/timer_lowlevel/timer_lowlevel.robot
+- testcases/rp2350/pwm/hello_pwm/hello_pwm.robot
+- testcases/rp2350/pwm/led_fade/led_fade.robot
+- testcases/rp2350/pwm/measure_duty_cycle/measure_duty_cycle.robot
 - testcases/rp2350/watchdog/hello_watchdog/hello_watchdog.robot

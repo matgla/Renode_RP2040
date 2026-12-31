@@ -1,0 +1,4 @@
+using "../../../../../cores/rp2350a.repl"
+
+gpio:
+    2 -> gpio@5

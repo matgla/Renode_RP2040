@@ -23,7 +23,8 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Voltages are set by commands. The FIFO interrupt stops Renode |
 | **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
-| **USB, PWM** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
+| **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no pins of slices 8-11, no DMA requests |
+| **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo, SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only the Cortex-M33 cores are simulated |

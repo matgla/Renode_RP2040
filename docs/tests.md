@@ -58,6 +58,9 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [pio/manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | ✅ | — |  |
 | [pio/pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | ✅ | — |  |
 | [pio/spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | ✅ | — | loopback only |
+| [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm) | ✅ | ✅ | |
+| [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | ✅ | ✅ | |
+| [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | ✅ | ✅ | GPIO2 connected to GPIO5 |
 | [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) | — | ✅ |  |
 | [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |

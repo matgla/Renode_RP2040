@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/pwm/hello_pwm/hello_pwm.elf
+
+include $ORIGIN/../../../prepare.resc
+include $ORIGIN/../pwm_waveform.py

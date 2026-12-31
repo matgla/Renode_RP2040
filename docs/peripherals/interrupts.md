@@ -16,6 +16,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | UART | 20 | 33, 34 | only core 0 |
 | I2C | 23, 24 | — | only core 0 |
 | PLL lost lock | — | 42, 43 | both |
+| PWM wrap | 4 | 8 (`IRQ0`), 9 (`IRQ1`) | both |
 
 ## Limitations
 
@@ -23,7 +24,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 
 - Interrupts of the [DMA](dma.md) and of the [ADC](adc.md)
 - GPIO of the QSPI pins, XIP and SSI on RP2040
-- Everything that has no model: USB, PWM, RTC
+- Everything that has no model: USB, RTC
 
 **Differ from the hardware**
 

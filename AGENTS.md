@@ -28,7 +28,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **UART** | 🟡 Partial | 🟡 Partial | PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
 | **SPI** | 🟡 Partial | 🔴 None | Master in mode 0 on the pins, no DMA, no `ISPIPeripheral` devices |
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
-| **PWM** | 🔴 None | 🔴 None | Not implemented |
+| **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, RP2040 DREQ. RP2350: slices 8-11 have no pins (GPIO32-47), no DREQ (no DMA) |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator (RP2040-E1 doubling in the counter only). RP2350: TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |

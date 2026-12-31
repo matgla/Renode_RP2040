@@ -19,7 +19,8 @@ Transfer requests (DREQ) of RP2040:
 | ADC (36) | ✅ |
 | SSI (38, 39) | ✅ |
 | Permanent (`0x3f`) | ✅ |
-| SPI, I2C, PWM, XIP stream | ❌, the transfer never ends |
+| PWM wrap (24-31) | ✅ |
+| SPI, I2C, XIP stream | ❌, the transfer never ends |
 | Timers of the DMA (`0x3b`-`0x3e`) | ❌, the transfer never ends |
 
 ## What works
