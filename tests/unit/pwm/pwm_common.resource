@@ -714,3 +714,77 @@ DREQ Should Pace The DMA
     Write Slice    ${slice}    ${CSR}    0
     Run For    0.0001
     Transfers Should Be Near    40    30
+
+Every Slice Should Drive Its Pins
+    # GPIO0-29: slice (pin / 2) % 8, channel A on even pins and B on odd ones. The compare levels of all channels
+    # are different, a stopped counter at the level of a channel separates it from the next one
+    ${mask}=    Evaluate    hex((1 << ${SLICES}) - 1)
+    FOR    ${pin}    IN RANGE    30
+        Select PWM On Pin    ${pin}
+    END
+    FOR    ${slice}    IN RANGE    8
+        ${levels}=    Evaluate    hex((1000 * (2 * ${slice} + 2)) << 16 | (1000 * (2 * ${slice} + 1)))
+        Write Slice    ${slice}    ${CC}    ${levels}
+    END
+    Write PWM    ${EN}    ${mask}
+    # Cycles 600, 1600, ... 15600
+    Run For    0.00005
+    FOR    ${passed}    IN RANGE    16
+        FOR    ${pin}    IN RANGE    30
+            ${expected}=    Evaluate    str(${pin} % 16 >= ${passed})
+            Pin Should Be    ${pin}    ${expected}
+        END
+        Execute Command    emulation RunFor "0.000083333"
+    END
+
+Every Slice Should Wrap
+    # Also the width of EN and INTR
+    ${mask}=    Evaluate    hex((1 << ${SLICES}) - 1)
+    Write PWM    ${EN}    0xffffffff
+    PWM Should Be    ${EN}    ${mask}
+    PWM Should Be    ${INTR}    0
+    # 65536 cycles are 5.5 ms
+    Run For    0.006
+    PWM Should Be    ${INTR}    ${mask}
+    FOR    ${slice}    IN RANGE    ${SLICES}
+        ${bit}=    Evaluate    hex(1 << ${slice})
+        ${mask}=    Evaluate    hex(${mask} & ~${bit})
+        Write PWM    ${INTR}    ${bit}
+        PWM Should Be    ${INTR}    ${mask}
+    END
+
+Record Waveform
+    # All edges of an output, of an input slice that divides them and of a phase-correct slice, with their cycles
+    # counted from the first one
+    [Arguments]    ${quantum}    ${list}
+    Execute Command    Clear
+    Execute Command    include @${CURDIR}/${SETUP}
+    Write    ${XOSC_BASE}    0x00    0xfabaa0
+    Write    ${CLOCKS_BASE}    0x30    2
+    Write    ${CLOCKS_BASE}    0x3c    0
+    Set Quantum    ${quantum}
+    Connect Pins    8    5
+    Select PWM On Pin    4
+    Select PWM On Pin    12
+    Write Slice    4    ${TOP}    36
+    Write Slice    4    ${CC}    11
+    Write Slice    4    ${DIV}    0x1b
+    Write Slice    2    ${TOP}    4
+    Write Slice    2    ${CC}    2
+    Write Slice    2    ${DIV}    0x18
+    Write Slice    2    ${CSR}    0x20
+    Write Slice    6    ${TOP}    50
+    Write Slice    6    ${CC}    20
+    Write Slice    6    ${CSR}    0x02
+    Execute Command    python "${list} = []; monitor.Machine['sysbus.pwm'].Driven += lambda pin, level, cycle: ${list}.append((int(cycle), int(pin), bool(level)))"
+    Write PWM    ${EN}    0x54
+    Run For    0.002
+    Write PWM    ${EN}    0
+
+Waveforms Should Not Depend On The Quantum
+    Record Waveform    0.000001    short
+    Record Waveform    0.0001    long
+    # Slices are reported one after another, only the order in time matters
+    ${result}=    Execute Command    python "a, b = [[(c - w[0][0], p, l) for c, p, l in sorted(w)] for w in (short, long)]; print(len(a), len(set(p for _, p, _ in a)), a == b, [x for x in zip(a, b) if x[0] != x[1]][:3])"
+    Log    ${result}
+    Should Contain    ${result}    3, True, []

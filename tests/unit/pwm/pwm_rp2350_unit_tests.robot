@@ -224,8 +224,9 @@ Interrupts Are Independent
 
 DREQ Paces The DMA Once Per Wrap
     [Tags]    P4
-    DREQ Should Pace The DMA    0
-    DREQ Should Pace The DMA    11
+    FOR    ${slice}    IN RANGE    ${SLICES}
+        DREQ Should Pace The DMA    ${slice}
+    END
 
 Edge Modes Use The Divider
     [Tags]    P5
@@ -265,3 +266,15 @@ Top Follows The DMA With A Short Quantum
 Top Follows The DMA With A Long Quantum
     [Tags]    P4
     Top Should Follow The DMA    0.0001
+
+Every Slice Drives Its Pins
+    [Tags]    P2
+    Every Slice Should Drive Its Pins
+
+Every Slice Wraps
+    [Tags]    P3
+    Every Slice Should Wrap
+
+Waveforms Do Not Depend On The Quantum
+    [Tags]    P2    P5
+    Waveforms Should Not Depend On The Quantum

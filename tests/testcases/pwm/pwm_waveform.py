@@ -30,9 +30,10 @@ def mc_pwm_pin_edge_count(pin):
     print(len(_pin_edges(pin)))
 
 
-def mc_pwm_pin_first_last(pin):
-    edges = _pin_edges(pin)
-    print(edges[:3], edges[-3:] if edges else [])
+def mc_pwm_pin_periods(pin):
+    # All different distances between rising edges, in cycles of clk_sys
+    rises = [cycle for level, cycle in _pin_edges(pin) if level]
+    print(' '.join(str(p) for p in sorted(set(b - a for a, b in zip(rises, rises[1:])))))
 
 
 def mc_pwm_pin_duty(pin):
