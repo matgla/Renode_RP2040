@@ -64,7 +64,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             // the bootrom can vector boot and firmware can read the reason. A reset
             // by the RUN pin ("machine Reset") clears them, a reset of chip level selected in
             // POWMAN of RP2350 does it, too. SRAM is kept in all cases.
-            if (!IsRebooting || chipLevelReboot)
+            if (!IsRebooting || IsChipLevelReboot)
             {
                 forced = false;
                 rebootedByTimer = false;
@@ -77,6 +77,10 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         // True while the machine is reset by the watchdog, for registers that such a reset keeps
         public bool IsRebooting { get; private set; }
+
+        // The reboot resets the whole chip. Fixed before the reset, which changes the registers
+        // that select the level
+        public bool IsChipLevelReboot => IsRebooting && chipLevelReboot;
 
         // Set by POWMAN of RP2350, RP2040 has no levels
         public IWatchdogResetLevel ResetLevel { get; set; }

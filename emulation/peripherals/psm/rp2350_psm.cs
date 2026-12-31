@@ -17,7 +17,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     //
     // The bootrom reads WDSEL after a reboot by the watchdog. Without ROSC or an earlier
     // stage in it the clocks may be dirty, so it reboots once more before it enters BOOTSEL.
-    // That is why WDSEL has to survive a reboot by the watchdog.
+    // That is why WDSEL has to survive a reboot by the watchdog. A chip-level reset (POWMAN
+    // WDSEL) clears it, measured with tests/hardware/reset_questions.
     public class RP2350PSM : RP2040PeripheralBase
     {
         public RP2350PSM(IMachine machine, ulong address, RP2040Watchdog watchdog) : base(machine, address)
@@ -29,7 +30,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public override void Reset()
         {
-            var keptWdsel = watchdog.IsRebooting ? wdsel.Value : 0;
+            var keptWdsel = watchdog.IsRebooting && !watchdog.IsChipLevelReboot ? wdsel.Value : 0;
             base.Reset();
             wdsel.Value = keptWdsel;
         }

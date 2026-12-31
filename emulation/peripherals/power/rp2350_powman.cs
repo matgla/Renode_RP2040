@@ -20,15 +20,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // other registers are stored with their reset values and writable bits.
     //
     // The reset source is recorded in CHIP_RESET. The first reset is a
-    // power-on reset, "machine Reset" is the RUN pin. A watchdog reboot
-    // reports the level selected by WDSEL. Such a reset is of chip level: it
-    // resets the watchdog, too (7.3.3). SCRATCH and BOOT survive a watchdog
-    // reboot, a RUN reset clears them. DOUBLE_TAP survives a RUN reset,
-    // RESCUE_FLAG does not. Nothing sets RESCUE_FLAG yet.
+    // power-on reset, "machine Reset" is the RUN pin. DOUBLE_TAP survives a
+    // RUN reset, RESCUE_FLAG does not. Nothing sets RESCUE_FLAG yet.
     //
-    // Assumptions, not measured:
-    // - a watchdog reboot without a level in WDSEL is reported as a PSM reset
-    // - a soft reset of POWMAN (WDSEL.RESET_POWMAN) keeps WDSEL
+    // A reboot by the watchdog, measured with tests/hardware/reset_questions:
+    // - without a level in WDSEL nothing changes here, CHIP_RESET included
+    // - a level is of chip level and replaces HAD_*, DOUBLE_TAP is kept. It
+    //   resets the watchdog and PSM WDSEL, too
+    // - RESET_POWMAN and RESET_POWMAN_ASYNC restore all other registers, also
+    //   WDSEL, SCRATCH and BOOT (the datasheet says that the last two are kept)
+    // - RESET_SWCORE and RESET_PSM keep everything, only BOOTDIS changes
     public class RP2350Powman : RP2040PeripheralBase, IWatchdogResetLevel
     {
         public RP2350Powman(IMachine machine, ulong address, RP2040Watchdog watchdog, RP2350PSM psm) : base(machine, address)
@@ -65,33 +66,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             firstReset = false;
         }
 
-        // SCRATCH and BOOT survive every reset by the watchdog (datasheet 7.3.1)
         private void ResetByWatchdog()
         {
-            var levels = SelectedLevels;
+            if (!watchdog.IsChipLevelReboot)
+            {
+                return;
+            }
+
+            // Not SelectedLevels, PSM can be reset already
+            var levels = stored[WdselIndex];
             var flags = stored[ChipResetIndex] & (RescueFlagBit | DoubleTapBit);
-            var wdsel = stored[WdselIndex];
             var bootdis = stored[BootdisIndex];
             var had = HadWatchdogResetPsm;
 
             if ((levels & (WdselResetPowmanAsync | WdselResetPowman)) != 0)
             {
-                var async = (levels & WdselResetPowmanAsync) != 0;
-                had = async ? HadWatchdogResetPowmanAsync : HadWatchdogResetPowman;
-                Restore(0, Scratch0Index);
-                Restore(Boot3Index + 1, RegisterCount);
-                stored[WdselIndex] = async ? 0 : wdsel;
+                had = (levels & WdselResetPowmanAsync) != 0 ? HadWatchdogResetPowmanAsync : HadWatchdogResetPowman;
+                Restore(0, RegisterCount);
             }
             else if ((levels & WdselResetSwcore) != 0)
             {
                 had = HadWatchdogResetSwcore;
             }
 
-            if (levels != 0)
-            {
-                // The next boot ignores BOOT0-3 when NEXT was set
-                stored[BootdisIndex] = (bootdis & BootdisNow) | ((bootdis & BootdisNext) != 0 ? BootdisNow : 0);
-            }
+            // The next boot ignores BOOT0-3 when NEXT was set
+            stored[BootdisIndex] = (bootdis & BootdisNow) | ((bootdis & BootdisNext) != 0 ? BootdisNow : 0);
             stored[ChipResetIndex] = had | flags;
         }
 
@@ -191,8 +190,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const int ChipResetIndex = 11;
         private const int WdselIndex = 12;
         private const int BootdisIndex = 42;
-        private const int Scratch0Index = 44;
-        private const int Boot3Index = 55;
 
         private const uint DoubleTapBit = 0x1;
         private const uint RescueFlagBit = 0x10;

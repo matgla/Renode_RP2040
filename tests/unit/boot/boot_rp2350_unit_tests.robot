@@ -733,54 +733,70 @@ POWMAN Machine Reset Reason Clears AON
     Register Should Be    ${POWMAN_BASE}    0xd0    0
     Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
 
-POWMAN Watchdog Reboot Keeps AON
+POWMAN Watchdog Reboot Without A Level Changes Nothing
+    # Measured with tests/hardware/reset_questions, as the other levels below
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0xb0    0x11111111
     Write Register     ${POWMAN_BASE}    0xd0    0x22222222
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0001
+    Write Register     ${POWMAN_BASE}    0xa8    0x5afe0002
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
-    # No WDSEL level selected: reported as a PSM reset, AON is kept
-    Register Should Be    ${POWMAN_BASE}    0x2c    0x10000000
+    # The reason of the last chip-level reset (power-on) stays
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00010001
+    Register Should Be    ${POWMAN_BASE}    0xa8    2
+    Register Should Be    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Register Should Be    ${POWMAN_BASE}    0xb0    0x11111111
     Register Should Be    ${POWMAN_BASE}    0xd0    0x22222222
 
-POWMAN Wdsel Async Resets Powman Keeps AON
+POWMAN Wdsel Async Resets Powman
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0xb0    0x22222222
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${POWMAN_BASE}    0xdc    0x33333333
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0001
     Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0001
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
-    Register Should Be    ${POWMAN_BASE}    0x2c    0x00400000
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00400001
     Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
     Register Should Be    ${POWMAN_BASE}    0x30    0
-    Register Should Be    ${POWMAN_BASE}    0xb0    0x22222222
+    Register Should Be    ${POWMAN_BASE}    0xb0    0
+    Register Should Be    ${POWMAN_BASE}    0xdc    0
+    Register Should Be    ${PSM_BASE}    0x08    0
 
-POWMAN Wdsel Powman Keeps Wdsel
+POWMAN Wdsel Powman Resets Powman
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0xb0    0x22222222
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${POWMAN_BASE}    0xdc    0x33333333
+    Write Register     ${POWMAN_BASE}    0x2c    0x5afe0001
     Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0010
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
-    Register Should Be    ${POWMAN_BASE}    0x2c    0x00800000
+    Register Should Be    ${POWMAN_BASE}    0x2c    0x00800001
     Register Should Be    ${POWMAN_BASE}    0x04    0x00008050
-    Register Should Be    ${POWMAN_BASE}    0x30    0x10
-    Register Should Be    ${POWMAN_BASE}    0xb0    0x22222222
+    Register Should Be    ${POWMAN_BASE}    0x30    0
+    Register Should Be    ${POWMAN_BASE}    0xb0    0
+    Register Should Be    ${POWMAN_BASE}    0xdc    0
+    Register Should Be    ${PSM_BASE}    0x08    0
 
 POWMAN Wdsel Swcore Keeps Everything
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8060
+    Write Register     ${POWMAN_BASE}    0xb0    0x22222222
+    Write Register     ${POWMAN_BASE}    0xdc    0x33333333
     Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0100
     Reboot By Watchdog
@@ -788,6 +804,9 @@ POWMAN Wdsel Swcore Keeps Everything
     Register Should Be    ${POWMAN_BASE}    0x2c    0x01000000
     Register Should Be    ${POWMAN_BASE}    0x04    0x00008060
     Register Should Be    ${POWMAN_BASE}    0x30    0x100
+    Register Should Be    ${POWMAN_BASE}    0xb0    0x22222222
+    Register Should Be    ${POWMAN_BASE}    0xdc    0x33333333
+    Register Should Be    ${PSM_BASE}    0x08    0
 
 POWMAN Password
     Prepare Boot
@@ -866,10 +885,10 @@ Firmware Reads The Reset Reason
     Write Flash Image Reporting Chip Reset
     Start Core From Bootrom
     Firmware Should Report Chip Reset    0x00010000
-    # As watchdog_reboot of the SDK, without a level in POWMAN WDSEL
+    # As watchdog_reboot of the SDK, without a level in POWMAN WDSEL: the reason does not change
     Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Reboot By Watchdog
-    Firmware Should Report Chip Reset    0x10000000
+    Firmware Should Report Chip Reset    0x00010000
     Execute Command    machine Reset
     Firmware Should Report Chip Reset    0x00040000
     Write Register     ${PSM_BASE}    0x08    0x01ffffff
@@ -967,8 +986,8 @@ POWMAN Chip Level Reset Clears The Watchdog
 POWMAN Wdsel Needs Clocks In Psm Wdsel
     # Without CLOCKS or an earlier stage in PSM WDSEL a level in POWMAN has no effect
     FOR    ${stages}    ${reason}    ${scratch}    IN
-    ...    0x00000000    0x10000000    0x77777777
-    ...    0x01ffffc0    0x10000000    0x77777777
+    ...    0x00000000    0x00010000    0x77777777
+    ...    0x01ffffc0    0x00010000    0x77777777
     ...    0x00000020    0x00800000    0
     ...    0x00000001    0x00800000    0
         Prepare Boot
