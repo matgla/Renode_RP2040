@@ -42,6 +42,7 @@ Transfer requests (DREQ):
 
 **Differ from the hardware**
 
+- When transfers don't lower the level of the FIFO that requests them, 1024 of them are done at once and the next ones wait for that time
 - A transfer takes one clock, there is no bus contention. Transfers without a request are done up to 1024 clocks ahead, so addresses and `TRANS_COUNT` may be ahead of the chip. The end comes at the right time, or at once if it is at most 128 clocks away
 - An abort takes effect at once: `BUSY` and `CHAN_ABORT` read 0 right after it
 - Channels take turns after every word, `HIGH_PRIORITY` is only stored

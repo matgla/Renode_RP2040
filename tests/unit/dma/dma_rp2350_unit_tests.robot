@@ -96,6 +96,31 @@ Endless Channel Doesn't Count
     Write DMA                  ${CHAN_ABORT}     1
     DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
 
+Request That Stays Active Doesn't Stop The Emulation
+    [Documentation]            The channel waits for UART0 RX, but doesn't read UARTDR. One word in a clock is moved, until the abort
+    Fill Memory                1
+    Execute Command            sysbus WriteDoubleWord 0x40070030 0x301
+    Execute Command            sysbus WriteDoubleWord 0x40070048 1
+    Execute Command            sysbus.uart0 WriteChar 65
+    # ENDLESS, 32-bit, fixed addresses, TREQ_SEL = 29
+    Set Channel                0    ${SOURCE}    ${DESTINATION}    0xF0000001    0x3A0009
+    Write DMA                  ${CTRL_TRIG}      0x3A0009
+    Execute Command            emulation RunFor "0.0001"
+    DMA Should Be              ${AL1_CTRL}       ${BUSY}    ${BUSY}
+    Destination Should Be      1    ${UNTOUCHED}
+    Execute Command            sysbus WriteDoubleWord ${DESTINATION} 0
+    Execute Command            emulation RunFor "0.0001"
+    Destination Should Be      1
+    Write DMA                  ${CHAN_ABORT}     1
+    DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
+    # A normal count ends, 15000 clocks are enough for 10000 words
+    Set Channel                0    ${SOURCE}    ${DESTINATION}    10000    0x3A0009
+    Write DMA                  ${CTRL_TRIG}      0x3A0009
+    DMA Should Be              ${AL1_CTRL}       ${BUSY}    ${BUSY}
+    Execute Command            emulation RunFor "0.0001"
+    DMA Should Be              ${AL1_CTRL}       0    ${BUSY}
+    DMA Should Be              ${INTR}           1
+
 Abort Doesn't Raise The Interrupt
     [Documentation]            Measured on a Pico 2 H, RP2040 raises it. The chained channel is started after at least one transfer
     Fill Memory                1    2    3
