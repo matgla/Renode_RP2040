@@ -5,7 +5,8 @@ Measures PWM behaviour that the datasheets do not settle:
 - whether `TOP` and `CC` written while a slice is disabled wait for a wrap,
 - how `INTR`, `INTE` and `INTF` make `INTS` and the interrupt,
 - the phase of the clock divider and the two ends of the phase-correct mode,
-- `PH_ADV` and `PH_RET` of a disabled slice, the aliases of `INTR`, narrow writes.
+- `PH_ADV` and `PH_RET` of a disabled slice, the aliases of `INTR`, narrow writes,
+- the clock divider in the edge modes of the B input.
 
 RP2350 was measured on a Pico Plus 2 (`CPUID` 0x411fd210), twice with the same result, each time
 after a rescue reset. RP2040 is not measured.
@@ -22,14 +23,16 @@ after a rescue reset. RP2040 is not measured.
 | `PH_ADV` with `EN` = 0 | every write moves `CTR` by one, the bit reads 0 afterwards. The output takes the level of the count that is left, `CC` is latched when that is 0 |
 | `PH_RET` with `EN` = 0 | reads 1, it waits for a count |
 | Clock divider | the first count comes at once after a start, a stop clears the phase |
+| Clock divider and edges of B | the edges are divided too. The first one counts at once, then the divider is `FRAC` + 15 sixteenths ahead: with 2.5 the edges 0, 2, 4, 7, 9, 12, 14 count. B high at the start is not an edge |
 | Phase-correct mode | two counts at `TOP` and two at 0. `INTR` is set by the second count at 0. It works with `TOP` = 0 |
 | 8- and 16-bit writes | the value is replicated over the register. At `+0x4000` the other lanes are 0 |
 
 GPIO16 (PWM0 A) gets the PWM function with its output disabled by `OEOVER`, so nothing is driven.
-The level is read from `OUTTOPAD`.
+The level is read from `OUTTOPAD`. GPIO17 (PWM0 B) gets its input from `INOVER`.
 
-The model gives the same results, apart from a few cycles in the measured times and `+0x4000`,
-which it does not have.
+The model gives the same results, apart from a few cycles in the measured times, `+0x4000`,
+which it does not have, and the edges of B: the model of GPIO only stores `INOVER`. The unit tests
+repeat them with pins driven from outside.
 
 ## On a board without a debugger
 

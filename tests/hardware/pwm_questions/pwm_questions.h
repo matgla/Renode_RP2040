@@ -82,7 +82,16 @@
     X(stopped_ctr_out, "  A_INV = 0, CTR = 10: output A")                                   \
     X(stopped_adv_out, "  CTR = 1, then PH_ADV: output A")                                  \
     X(stopped_adv_ctr, "  CTR")                                                             \
-    X(ret_csr, "PH_RET with EN = 0: CSR")
+    X(ret_csr, "PH_RET with EN = 0: CSR")                                                   \
+    X(rise_started_high, "rising edges, DIV = 2.5, started with B high: CTR")               \
+    X(edges_2_0, "rising edges that count, bit n is edge n, DIV = 2 0/16")                  \
+    X(edges_1_1, "  1 1/16")                                                                \
+    X(edges_1_8, "  1 8/16")                                                                \
+    X(edges_1_15, "  1 15/16")                                                              \
+    X(edges_2_8, "  2 8/16")                                                                \
+    X(edges_3_4, "  3 4/16")                                                                \
+    X(edges_3_13, "  3 13/16")                                                              \
+    X(edges_fall_2_8, "falling edges, 2 8/16")
 
 struct pwm_results
 {
