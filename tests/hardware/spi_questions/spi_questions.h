@@ -71,7 +71,19 @@
     X(slave_empty_next, "  again, TX is empty: sent")                                       \
     X(slave_cut, "slave, SPH = 1, CSn high after 4 of 8 bits: RX words")                    \
     X(slave_cut_next, "  then a whole frame 0xa5: RX words")                                \
-    X(slave_cut_value, "  first word")
+    X(slave_cut_value, "  first word") \
+    X(pick0_full, "slave, SPH = 0, 8 words in TX (0x96 0x69 0 ...), CSn high: SR") \
+    X(pick0_low, "  CSn low without a clock: SR") \
+    X(pick0_high, "  CSn high again: SR") \
+    X(pick0_sent, "  CSn low, a frame: sent") \
+    X(pick0_after, "  SR after it") \
+    X(cut0_sent, "  the same with CSn high after 4 bits, then a whole frame: sent") \
+    X(pick1_full, "slave, SPH = 1, 8 words in TX (0x96 0x69 0 ...), CSn high: SR") \
+    X(pick1_low, "  CSn low without a clock: SR") \
+    X(pick1_high, "  CSn high again: SR") \
+    X(pick1_sent, "  CSn low, a frame: sent") \
+    X(pick1_after, "  SR after it") \
+    X(cut1_sent, "  the same with CSn high after 4 bits, then a whole frame: sent")
 
 // Changes seen by polling. One trace is the number of changes, then pairs: time in cycles of clk_peri from the start, state.
 // State: CSn, SCK, TX, output enable of TX | SR << 4 | RIS << 12

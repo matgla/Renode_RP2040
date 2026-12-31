@@ -15,4 +15,4 @@ trap restore EXIT
 rescue
 ocd -c init -c halt -c 'mww 0x20020000 0 1800' -c "load_image $ELF" -c 'mww 0xe000ed94 0' \
     -c 'reg msplim_s 0' -c 'reg xpsr 0x01000000' -c 'reg pc 0x20010000' -c resume -c 'sleep 2500' \
-    -c halt -c 'mdw 0x20020000 1756' -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'
+    -c halt -c 'mdw 0x20020000 1768' -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'

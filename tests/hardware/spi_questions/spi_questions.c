@@ -307,6 +307,44 @@ static void slave_frames(uint32_t phase, uint32_t held, volatile uint32_t *resul
     result[3] = sent;
 }
 
+// Is a word taken from the TX FIFO when CSn goes low, before the first clock?
+static void slave_pick(uint32_t phase, volatile uint32_t *result)
+{
+    for (uint32_t bits = 0; bits <= 4; bits += 4)
+    {
+        slave(phase ? SPH : 0);
+        DR = 0x96;
+        DR = 0x69;
+        for (uint32_t i = 0; i < 6; ++i)
+        {
+            DR = 0;
+        }
+        wait(BIT_PERIOD);
+        uint32_t full = SR;
+        select_slave(1);
+        uint32_t low = SR;
+        clock_bits(0, bits, phase);
+        select_slave(0);
+        uint32_t high = SR;
+        select_slave(1);
+        uint32_t sent = clock_bits(0xa5, 8, phase);
+        wait(BIT_PERIOD);
+        if (bits)
+        {
+            result[5] = sent;
+        }
+        else
+        {
+            result[0] = full;
+            result[1] = low;
+            result[2] = high;
+            result[3] = sent;
+            result[4] = SR;
+        }
+        select_slave(0);
+    }
+}
+
 void spi_measure(volatile struct spi_results *r)
 {
     r->done = 0;
@@ -473,6 +511,8 @@ void spi_measure(volatile struct spi_results *r)
     select_slave(0);
     r->slave_cut_value = 0xffffffff;
     r->slave_cut_next = drain(&r->slave_cut_value);
+    slave_pick(0, &r->pick0_full);
+    slave_pick(1, &r->pick1_full);
 
     trace_frames(&r->trace[0], 3, 1);
     trace_frames(&r->trace[1], 3 | SPH, 1);

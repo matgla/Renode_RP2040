@@ -34,6 +34,7 @@ measured.
 | Slave, `SPH` = 1, CSn held low | all frames |
 | Slave, empty TX FIFO | sends zeros |
 | Slave, CSn high in the middle of a frame | the frame is lost, the next one is right |
+| Slave, CSn low without a clock | takes a word from the TX FIFO at once. The word is lost when CSn goes high, also in the middle of a frame |
 | Slave, output enable of TX | only while CSn is low and `SOD` = 0 |
 
 SPI0 is on GPIO16-19. The pads are isolated and their outputs disabled, so nothing outside of the
