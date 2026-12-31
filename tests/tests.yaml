@@ -44,6 +44,8 @@
 - testcases/pio/differential_manchester/differential_manchester.robot
 - testcases/pio/clocked_input/clocked_input.robot
 - testcases/pio/examples/examples.robot
+- testcases/spi/spi_dma/spi_dma.robot
+- testcases/spi/spi_flash/spi_flash.robot
 - testcases/pwm/hello_pwm/hello_pwm.robot
 - testcases/pwm/led_fade/led_fade.robot
 - testcases/pwm/measure_duty_cycle/measure_duty_cycle.robot

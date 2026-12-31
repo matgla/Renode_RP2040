@@ -1,0 +1,6 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/spi/spi_flash/spi_flash.elf
+$platform_file=$ORIGIN/raspberry_pico_with_spi_flash.repl
+
+include $ORIGIN/../../../prepare.resc
+
+showAnalyzer sysbus.uart0
