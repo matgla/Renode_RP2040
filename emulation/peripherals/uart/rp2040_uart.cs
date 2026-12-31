@@ -13,12 +13,15 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Extensions;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Core.Structure.Registers;
+using System.Collections.Generic;
 using System.Linq;
+
+using Antmicro.Renode.Peripherals.Miscellaneous;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord | AllowedTranslation.DoubleWordToByte)]
-    public class RP2040Uart : UARTBase, IRP2040Peripheral, IBytePeripheral, IWordPeripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>
+    public class RP2040Uart : UARTBase, IRP2040Peripheral, IBytePeripheral, IWordPeripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>, IDataRequestSource
     {
         public RP2040Uart(IMachine machine, ulong address, uint fifoSize = 1, uint frequency = 24000000) : base(machine)
         {
@@ -34,9 +37,7 @@ namespace Antmicro.Renode.Peripherals.UART
             RegistersCollection = new DoubleWordRegisterCollection(this);
             dreqGenerator = machine.ObtainManagedThread(TriggerTxDreq, 1000);
             dreqGenerator.Stop();
-            // Requests again as long as characters wait, the DMA channel may be started after they arrived.
-            receiveDreqGenerator = machine.ObtainManagedThread(TriggerRxDreq, 1000);
-            receiveDreqGenerator.Stop();
+            Connections = new Dictionary<int, IGPIO> { { TransmitRequestLine, DMATransmitRequest }, { ReceiveRequestLine, DMAReceiveRequest } };
 
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
@@ -106,46 +107,36 @@ namespace Antmicro.Renode.Peripherals.UART
         public const ulong clearAliasOffset = 0x3000;
         private void TriggerRxDreq()
         {
-            if (Count > 0 && dmaRxEnable.Value)
+            if (GetRequestLevel(ReceiveRequestLine) > 0)
             {
-                DMAReceiveRequest.Toggle();
+                DMAReceiveRequest.Blink();
             }
-            UpdateRxDreqGenerator();
         }
 
         private void UpdateDreqFrequency()
         {
             dreqGenerator.Stop();
-            receiveDreqGenerator.Stop();
             dreqGenerator.Frequency = BaudRate / 8;
-            receiveDreqGenerator.Frequency = BaudRate / 8;
             if (dreqGeneratorEnabled)
             {
                 dreqGenerator.Start();
             }
-            if (receiveDreqGeneratorEnabled)
-            {
-                receiveDreqGenerator.Start();
-            }
         }
 
-        // The request stays active as long as there are characters in the receive FIFO.
-        private void UpdateRxDreqGenerator()
+        // The DMA asks for the level when a request comes and when a channel is started, so characters that already wait are not lost
+        // and there are never more transfers than characters.
+        public int GetRequestLevel(int line)
         {
-            var active = Count > 0 && dmaRxEnable.Value;
-            if (active == receiveDreqGeneratorEnabled)
+            if (line == ReceiveRequestLine)
             {
-                return;
+                return dmaRxEnable.Value ? waitingCharacters : 0;
             }
-            receiveDreqGeneratorEnabled = active;
-            if (active)
-            {
-                receiveDreqGenerator.Start();
-            }
-            else
-            {
-                receiveDreqGenerator.Stop();
-            }
+            return dreqGeneratorEnabled && transmitRequested ? 1 : 0;
+        }
+
+        public ulong GetRequestTotal(int line)
+        {
+            return line == ReceiveRequestLine ? receivedCharacters : transmitRequests;
         }
 
         public byte ReadByte(long offset)
@@ -202,8 +193,8 @@ namespace Antmicro.Renode.Peripherals.UART
             integerBaudRate = 1;
             dreqGenerator.Stop();
             dreqGeneratorEnabled = false;
-            receiveDreqGenerator.Stop();
-            receiveDreqGeneratorEnabled = false;
+            transmitRequested = false;
+            waitingCharacters = 0;
             // receiveFifoSize and receiveInterruptTriggerPoint depend on register values.
             UpdateReceiveFifoSize();
             UpdateReceiveInterruptTriggerPoint();
@@ -230,6 +221,7 @@ namespace Antmicro.Renode.Peripherals.UART
         public GPIO IRQ { get; }
         public GPIO DMAReceiveRequest { get; }
         public GPIO DMATransmitRequest { get; }
+        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
         public override Parity ParityBit
         {
@@ -259,10 +251,15 @@ namespace Antmicro.Renode.Peripherals.UART
 
         protected void TriggerTxDreq()
         {
-            DMATransmitRequest.Toggle();
+            transmitRequested = true;
+            ++transmitRequests;
+            DMATransmitRequest.Blink();
         }
+
         protected override void CharWritten()
         {
+            waitingCharacters = Count;
+            ++receivedCharacters;
             UpdateInterrupts();
             TriggerRxDreq();
         }
@@ -278,6 +275,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         protected override void QueueEmptied()
         {
+            waitingCharacters = 0;
             UpdateInterrupts();
         }
 
@@ -464,8 +462,8 @@ namespace Antmicro.Renode.Peripherals.UART
             if (TryGetCharacter(out byte character))
             {
                 WarnIfWordLengthIncorrect();
+                waitingCharacters = Count;
                 UpdateInterrupts();
-                UpdateRxDreqGenerator();
             }
             return character;
         }
@@ -524,6 +522,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         private void WriteDataRegister(uint value)
         {
+            transmitRequested = false;
             if (!AssertFlagEnabled(uartEnable, "DATA register cannot be written to; UARTEN is disabled!")
                 || !AssertFlagEnabled(transmitEnable, "DATA register cannot be written to; TXE is disabled!"))
             {
@@ -574,8 +573,13 @@ namespace Antmicro.Renode.Peripherals.UART
         private const uint InterruptsCount = 11;
         private IManagedThread dreqGenerator;
         private bool dreqGeneratorEnabled;
-        private readonly IManagedThread receiveDreqGenerator;
-        private bool receiveDreqGeneratorEnabled;
+        // Read by the DMA without the lock of UART
+        private volatile bool transmitRequested;
+        private volatile int waitingCharacters;
+        private ulong transmitRequests;
+        private ulong receivedCharacters;
+        private const int TransmitRequestLine = 0;
+        private const int ReceiveRequestLine = 1;
         private enum Interrupts
         {
             ModemRingIndicator,

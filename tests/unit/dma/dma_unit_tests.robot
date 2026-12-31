@@ -20,14 +20,14 @@ ${INTR}                 0x400
 ${MULTI_CHAN_TRIGGER}   0x430
 ${CHAN_ABORT}           0x444
 
-# EN, 32-bit transfers, increment both addresses, TREQ_SEL = 4 (PIO0_RX0, not driven by any model here)
-${DREQ}                 4
-${CTRL_CH0}             0x00020039
-${CTRL_CH1}             0x00020839
+# EN, 32-bit transfers, increment both addresses, TREQ_SEL = 24 (PWM_WRAP0, not driven by any model here)
+${DREQ}                 24
+${CTRL_CH0}             0x000C0039
+${CTRL_CH1}             0x000C0839
 # Channel 0 chained to channel 1
-${CTRL_CH0_CHAIN}       0x00020839
+${CTRL_CH0_CHAIN}       0x000C0839
 # The same, but writes wrap at 8 bytes
-${CTRL_CH0_RING}        0x000204F9
+${CTRL_CH0_RING}        0x000C04F9
 ${BUSY}                 0x01000000
 
 ${SOURCE}               0x20010000
@@ -140,22 +140,33 @@ Abort Stops A Channel Waiting For DREQ
     Destination Should Be      1    0
 
 Abort Starts The Chained Channel
-    [Documentation]    RP2040 handles an abort like a completion, so CHAIN_TO still works
+    [Documentation]    After at least one transfer an abort starts CHAIN_TO, measured on a Pico H and a Pico 2 H
     Prepare Channel            0    4
     Write DMA Register         ${CH1} + ${READ_ADDR}      ${SOURCE}
     Write DMA Register         ${CH1} + ${WRITE_ADDR}     ${DESTINATION}
     Write DMA Register         ${CH1} + ${TRANS_COUNT}    2
     Write DMA Register         ${CH1} + ${AL1_CTRL}       ${CTRL_CH1}
     Write DMA Register         ${CTRL_TRIG}    ${CTRL_CH0_CHAIN}
+    Send DREQ                  1
     Channel Should Be Busy     ${CH1}    ${False}
     Write DMA Register         ${CHAN_ABORT}    1
-    # The chained trigger is run in the next synced state
-    Execute Command            emulation RunFor "0.00001"
     Channel Should Be Busy     0    ${False}
     Channel Should Be Busy     ${CH1}    ${True}
     Send DREQ                  2
     Channel Should Be Busy     ${CH1}    ${False}
     Destination Should Be      1    2    0
+
+Abort Before The First Transfer Does Not Start The Chained Channel
+    [Documentation]    Measured on a Pico H and a Pico 2 H
+    Prepare Channel            0    4
+    Write DMA Register         ${CH1} + ${READ_ADDR}      ${SOURCE}
+    Write DMA Register         ${CH1} + ${WRITE_ADDR}     ${DESTINATION}
+    Write DMA Register         ${CH1} + ${TRANS_COUNT}    2
+    Write DMA Register         ${CH1} + ${AL1_CTRL}       ${CTRL_CH1}
+    Write DMA Register         ${CTRL_TRIG}    ${CTRL_CH0_CHAIN}
+    Write DMA Register         ${CHAN_ABORT}    1
+    Channel Should Be Busy     0    ${False}
+    Channel Should Be Busy     ${CH1}    ${False}
 
 Multi Channel Trigger Starts Channel 1
     Prepare Channel            ${CH1}    2

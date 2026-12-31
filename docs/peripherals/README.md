@@ -7,10 +7,10 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | Peripheral | RP2040 | RP2350 | Main limitations |
 | :--- | :---: | :---: | :--- |
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: core 0 starts from flash, its bootrom does not start the firmware. No cache or wait states, constant speed of the cores |
-| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: DMA, ADC. Timers, UART, SPI and I2C reach only core 0 |
+| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: ADC. Timers, UART, SPI and I2C reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
-| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No interrupts, timers or byte swap. No requests from SPI and I2C |
+| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from SPI, I2C and PWM. RP2350: no effect of the security registers |
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No `OUT_STICKY` |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No pause and setting of the time, `ARMED` and the interrupt registers are simplified |
@@ -30,7 +30,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 
 ## Common to all models
 
-- Registers have the XOR, SET and CLEAR aliases, except [I2C](i2c.md) and the channels of the [DMA](dma.md). SIO has none in the chip either
+- Registers have the XOR, SET and CLEAR aliases, except [I2C](i2c.md). SIO has none in the chip either
 - An access to a register that is not modelled logs a warning. Start here when firmware does not work
 - `ACCESSCTRL` of RP2350 is not modelled, registers are not protected
 - Peripherals work without a release from reset by `RESETS`

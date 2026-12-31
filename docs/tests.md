@@ -23,9 +23,10 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [clocks/hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | ✅ | ✅ |  |
 | [clocks/hello_resus](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_resus) | ✅ | ✅ |  |
 | [divider/hello_divider](https://github.com/raspberrypi/pico-examples/tree/master/divider) | ✅ | ✅ |  |
-| [dma/control_blocks](https://github.com/raspberrypi/pico-examples/tree/master/dma/control_blocks) | ✅ | — |  |
-| [dma/hello_dma](https://github.com/raspberrypi/pico-examples/tree/master/dma/hello_dma) | ✅ | — |  |
-| [dma/sniff_crc](https://github.com/raspberrypi/pico-examples/tree/master/dma/sniff_crc) | ✅ | — |  |
+| [dma/channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) | ✅ | — |  |
+| [dma/control_blocks](https://github.com/raspberrypi/pico-examples/tree/master/dma/control_blocks) | ✅ | ✅ |  |
+| [dma/hello_dma](https://github.com/raspberrypi/pico-examples/tree/master/dma/hello_dma) | ✅ | ✅ |  |
+| [dma/sniff_crc](https://github.com/raspberrypi/pico-examples/tree/master/dma/sniff_crc) | ✅ | ✅ |  |
 | [flash/nuke](https://github.com/raspberrypi/pico-examples/tree/master/flash/nuke) | ✅ | — |  |
 | [flash/program](https://github.com/raspberrypi/pico-examples/tree/master/flash/program) | ✅ | — |  |
 | [flash/ssi_dma](https://github.com/raspberrypi/pico-examples/tree/master/flash/ssi_dma) | ✅ | — |  |
