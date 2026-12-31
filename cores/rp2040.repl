@@ -227,6 +227,8 @@ pwm: Miscellaneous.RP2040PWM @ sysbus 0x40050000 {
     gpio: gpio;
     clocks: clocks
 }
+pwm:
+    IRQ -> nvic0@4 | nvic1@4
 
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
     address: 0x40010000;

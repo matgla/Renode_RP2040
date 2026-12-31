@@ -216,6 +216,46 @@ Phase Correct Should Count Down
     Counter Should Be Near    0    2000
     PWM Should Be    ${INTR}    1
 
+Phase Correct Should Stay At Both Ends
+    # The period is 2 * (TOP + 1). INTR is set by the 8th count, the one that starts the next period
+    Write PWM    ${TOP}    3
+    Write PWM    ${DIV}    0x640
+    Write PWM    ${CSR}    3
+    Run For    0.00005
+    PWM Should Be    ${INTR}    0
+    Run For    0.00001
+    PWM Should Be    ${INTR}    1
+    PWM Should Be    ${CTR}    0
+
+Phase Correct Period Should Be Exact
+    [Arguments]    ${quantum}
+    Set Quantum    ${quantum}
+    Select PWM On Pin    0
+    Count Edges    0
+    Write PWM    ${TOP}    3
+    Write PWM    ${CC}    2
+    Write PWM    ${CSR}    3
+    Run For    0.001
+    # 1500 periods of 8 cycles
+    Edges Should Be Near    0    3000    2
+
+Phase Correct Should Work With Top Zero
+    Write PWM    ${TOP}    0
+    Write PWM    ${CSR}    3
+    Run For    0.0001
+    PWM Should Be    ${CTR}    0
+    PWM Should Be    ${INTR}    1
+
+First Count Should Come At Once
+    # Also after a stop in the middle of a count
+    Write PWM    ${DIV}    0xff0
+    FOR    ${expected}    IN    1    2    3
+        Write PWM    ${CSR}    1
+        Run For    0.00001
+        PWM Should Be    ${CTR}    ${expected}
+        Write PWM    ${CSR}    0
+    END
+
 Counter Should Follow Clk Sys
     Write PWM    ${CSR}    1
     Run For    0.001
@@ -370,6 +410,14 @@ Counter Above Top Should Count On
     Run For    0.001
     Counter Should Be Near    0    12100
     PWM Should Be    ${INTR}    0
+    # Over 0xffff it starts from 0
+    Write PWM    ${CSR}    0
+    Write PWM    ${CTR}    60000
+    Write PWM    ${TOP}    4999
+    Write PWM    ${CSR}    1
+    Run For    0.001
+    Counter Should Be Near    0    1464
+    PWM Should Be    ${INTR}    1
 
 Disabled Output Should Follow Inversion Only
     Select PWM On Pin    0
@@ -377,7 +425,16 @@ Disabled Output Should Follow Inversion Only
     Run For    0.0001
     Pin Should Be    0    False
     Write PWM    ${CSR}    4
-    Run For    0.0001
+    Pin Should Be    0    True
+    # The same after a stop with the output high. A write to CTR does not change it
+    Write PWM    ${CSR}    1
+    Run For    0.000002
+    Write PWM    ${CSR}    0
+    Pin Should Be    0    True
+    Write PWM    ${CSR}    4
+    Pin Should Be    0    False
+    Write PWM    ${CSR}    0
+    Write PWM    ${CTR}    1000
     Pin Should Be    0    True
 
 Phase Bits Should Move The Counter By One
@@ -406,15 +463,27 @@ Slices Should Differ By
 
 Phase Advance Should Move A Disabled Slice
     # Described by pwm_set_enabled of the SDK
+    # The output takes the level of the count that is left, measured on RP2350
     Select PWM On Pin    0
     Write PWM    ${CC}    1
-    FOR    ${expected}    IN    1    2    3
+    FOR    ${expected}    ${level}    IN    1    True    2    False    3    False
         Write PWM    ${CSR}    0x80
         Run For    0.0001
         PWM Should Be    ${CTR}    ${expected}
         PWM Should Be    ${CSR}    0
-        Pin Should Be    0    False
+        Pin Should Be    0    ${level}
     END
+
+Phase Retard Should Wait For A Running Slice
+    Write PWM    ${DIV}    0x100
+    Write PWM    ${CSR}    0x40
+    Run For    0.0001
+    PWM Should Be    ${CSR}    0x40
+    PWM Should Be    ${CTR}    0
+    Write PWM    ${CSR}    1
+    Run For    0.0001
+    PWM Should Be    ${CSR}    1
+    Counter Should Be Near    0    74    1
 
 Intr Should Be Cleared By Writing One
     Latch Wrap    0
@@ -466,6 +535,19 @@ Wrap Should Raise The Interrupt
     Clear Pending Interrupt    ${irq}
     Run For    0.0002
     Interrupt Should Be Pending    ${irq}    0
+
+Every Wrap Should Raise The Interrupt
+    # A period of 10 us, 10 of them in a quantum. The hook clears INTR as a handler does
+    [Arguments]    ${line}    ${inte}
+    Set Quantum    0.0001
+    ${address}=    Evaluate    hex(${PWM_BASE} + ${INTR})
+    Execute Command    python "wraps = []; bus = monitor.Machine.SystemBus; monitor.Machine['sysbus.pwm'].${line}.AddStateChangedHook(lambda state: (wraps.append(1), bus.WriteDoubleWord(${address}, 1)) if state else None)"
+    Write PWM    ${TOP}    119
+    Write PWM    ${inte}    1
+    Write PWM    ${CSR}    1
+    Run For    0.001
+    ${count}=    Execute Command    python "print(len(wraps))"
+    Should Be True    99 <= ${count.strip()} <= 101    ${count.strip()} interrupts, expected 100
 
 Level Mode Should Count While B Is High
     Select PWM On Pin    1

@@ -6,7 +6,6 @@ Suite Teardown  Teardown
 Test Setup      Prepare PWM
 Test Teardown   Execute Command    Clear
 Test Timeout    120 seconds
-Test Tags       robot:skip-on-failure
 
 *** Variables ***
 ${SETUP}            pwm_rp2040_unit_tests.resc
@@ -27,8 +26,7 @@ ${INTS}             0xb0
 
 *** Test Cases ***
 
-# PWM has no model yet: every test is a reproduction. Px are the gaps of the plan. The commit that fixes one
-# replaces the suite-wide robot:skip-on-failure with a tag on the tests that still fail.
+# Px are the gaps of the plan. The B input (P5) and the DMA requests (P4) are not modelled yet.
 
 Registers Keep Written Values And Reset
     [Tags]    P1
@@ -61,6 +59,26 @@ Counter Wraps After TOP
 Phase Correct Counts Down
     [Tags]    P2
     Phase Correct Should Count Down
+
+Phase Correct Stays At Both Ends
+    [Tags]    P2
+    Phase Correct Should Stay At Both Ends
+
+Phase Correct Period Is Exact
+    [Tags]    P2
+    Phase Correct Period Should Be Exact    0.00001
+
+Phase Correct Period Is Exact With A Long Quantum
+    [Tags]    P2
+    Phase Correct Period Should Be Exact    0.0001
+
+Phase Correct Works With TOP Zero
+    [Tags]    P2
+    Phase Correct Should Work With Top Zero
+
+First Count Comes At Once
+    [Tags]    P2
+    First Count Should Come At Once
 
 Counter Follows Clk Sys
     [Tags]    P2
@@ -129,6 +147,10 @@ Phase Advance Moves A Disabled Slice
     [Tags]    P2
     Phase Advance Should Move A Disabled Slice
 
+Phase Retard Waits For A Running Slice
+    [Tags]    P2
+    Phase Retard Should Wait For A Running Slice
+
 INTR Is Cleared By Writing One
     [Tags]    P3
     Intr Should Be Cleared By Writing One
@@ -141,32 +163,36 @@ Wrap Raises The Interrupt
     [Tags]    P3
     Wrap Should Raise The Interrupt    0    ${PWM_IRQ}    ${INTE}
 
+Every Wrap Raises The Interrupt
+    [Tags]    P3
+    Every Wrap Should Raise The Interrupt    IRQ    ${INTE}
+
 Level Mode Counts While B Is High
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Level Mode Should Count While B Is High
 
 Rise Mode Counts Rising Edges
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Edge Mode Should Count Edges Of B    0x21    1
 
 Fall Mode Counts Falling Edges
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Edge Mode Should Count Edges Of B    0x31    0
 
 B Input Is The Or Of Its Pins
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     B Input Should Be The Or Of Its Pins
 
 Slice Measures Duty Cycle Of Another Slice
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Slice Should Measure Another Slice    0x11    3000    0.0001
 
 Slice Measures Frequency Of Another Slice
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Slice Should Measure Another Slice    0x21    120    0.0001
 
 DREQ Paces The DMA Once Per Wrap
-    [Tags]    P4
+    [Tags]    P4    robot:skip-on-failure
     # 10 periods in a quantum. EN, 32 bits, INCR_WRITE, TREQ_SEL = 24 (PWM_WRAP0), 40 words
     Set Quantum    0.0001
     Execute Command    sysbus WriteDoubleWord 0x20010000 0xa5

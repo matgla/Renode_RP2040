@@ -28,13 +28,18 @@
 #define CTR REG(pwm + 0x08)
 #define CC REG(pwm + 0x0c)
 #define TOP REG(pwm + 0x10)
+// Slice 1 counts cycles for the measurements of time
+#define TIME REG(pwm + 0x14 + 0x08)
+#define ENABLES REG(global)
 #define INTR REG(global + 0x04)
 #define INTE REG(global + 0x08)
 #define INTF REG(global + 0x0c)
 #define INTS REG(global + 0x10)
 
 #define EN 1u
+#define PH_CORRECT 2u
 #define A_INV 4u
+#define PH_RET 0x40u
 #define PH_ADV 0x80u
 #define SLOWEST (255u << 4)
 
@@ -303,6 +308,86 @@ void pwm_measure(volatile struct pwm_results *r)
         REG16(pwm + 0x4000 + 0x0c) = 0x1234;
     }
     r->narrow_4000 = CC;
+
+    // The clock divider
+    reset();
+    DIV = SLOWEST;
+    ENABLES = 3;
+    while (CTR == 0)
+    {
+    }
+    r->first_count_time = TIME;
+    while (CTR == 1)
+    {
+    }
+    r->second_count_time = TIME;
+    while (CTR == 2)
+    {
+    }
+    wait(10);
+    ENABLES = 0;
+    TIME = 0;
+    ENABLES = 3;
+    while (CTR == 3)
+    {
+    }
+    r->restart_time = TIME;
+
+    reset();
+    DIV = SLOWEST;
+    TOP = 3;
+    CSR = PH_CORRECT;
+    ENABLES = 3;
+    while (!(INTR & 1))
+    {
+    }
+    r->correct_intr_1 = TIME;
+    INTR = 1;
+    while (!(INTR & 1))
+    {
+    }
+    r->correct_intr_2 = TIME;
+    while (CTR == 0)
+    {
+    }
+    r->correct_leaves_0 = TIME;
+
+    reset();
+    TOP = 0;
+    CSR = PH_CORRECT | EN;
+    wait(200);
+    r->correct_top_0_ctr = CTR;
+    r->correct_top_0_intr = INTR;
+
+    // Output of a slice that is not running
+    reset();
+    CC = 0x100;
+    CSR = PH_ADV;
+    r->adv_reset_out = output();
+
+    reset();
+    CC = 2;
+    DIV = SLOWEST;
+    CSR = EN;
+    while (CTR != 1)
+    {
+    }
+    CSR = 0;
+    r->stopped_out = output();
+    CSR = A_INV;
+    r->stopped_inv_out = output();
+    CSR = 0;
+    CTR = 10;
+    r->stopped_ctr_out = output();
+    CTR = 1;
+    CSR = PH_ADV;
+    r->stopped_adv_out = output();
+    r->stopped_adv_ctr = CTR;
+
+    reset();
+    CSR = PH_RET;
+    wait(20);
+    r->ret_csr = CSR;
 
     reset();
     REG(gpio + 8 * PIN + 4) = 0x1f;

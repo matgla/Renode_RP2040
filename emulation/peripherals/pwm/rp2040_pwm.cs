@@ -12,8 +12,8 @@ using Antmicro.Renode.Peripherals.GPIOPort;
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // PWM of RP2040 (datasheet 4.5): 8 slices, the global registers at
-    // 0xa0-0xb0, one IRQ line. The registers are in RpPwmBase; the IRQ
-    // line comes with the counter.
+    // 0xa0-0xb0, one IRQ line (IRQ 4). The registers, counter and IRQ
+    // line are in RpPwmBase.
     public class RP2040PWM : RpPwmBase
     {
         public RP2040PWM(Machine machine, ulong address, RpGpioBase gpio, IRPClocks clocks)
@@ -22,5 +22,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             DefineInterruptGroup(0, inteOffset: 0xa8, intfOffset: 0xac, intsOffset: 0xb0);
             Reset();
         }
+
+        public GPIO IRQ => irqLines[0];
     }
 }

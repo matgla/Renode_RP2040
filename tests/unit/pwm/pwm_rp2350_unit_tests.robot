@@ -31,7 +31,7 @@ ${IRQ1_INTS}        0x10c
 
 *** Test Cases ***
 
-# PWM has no model yet: every test is a reproduction. Px are the gaps of the plan. The commit that fixes one
+# PWM of RP2350 has no model yet: every test is a reproduction. Px are the gaps of the plan. The commit that fixes one
 # replaces the suite-wide robot:skip-on-failure with a tag on the tests that still fail.
 
 Registers Keep Written Values And Reset
@@ -65,6 +65,26 @@ Counter Wraps After TOP
 Phase Correct Counts Down
     [Tags]    P2
     Phase Correct Should Count Down
+
+Phase Correct Stays At Both Ends
+    [Tags]    P2
+    Phase Correct Should Stay At Both Ends
+
+Phase Correct Period Is Exact
+    [Tags]    P2
+    Phase Correct Period Should Be Exact    0.00001
+
+Phase Correct Period Is Exact With A Long Quantum
+    [Tags]    P2
+    Phase Correct Period Should Be Exact    0.0001
+
+Phase Correct Works With TOP Zero
+    [Tags]    P2
+    Phase Correct Should Work With Top Zero
+
+First Count Comes At Once
+    [Tags]    P2
+    First Count Should Come At Once
 
 Counter Follows Clk Sys
     [Tags]    P2
@@ -133,6 +153,10 @@ Phase Advance Moves A Disabled Slice
     [Tags]    P2
     Phase Advance Should Move A Disabled Slice
 
+Phase Retard Waits For A Running Slice
+    [Tags]    P2
+    Phase Retard Should Wait For A Running Slice
+
 INTR Is Cleared By Writing One
     [Tags]    P3
     Intr Should Be Cleared By Writing One
@@ -144,6 +168,10 @@ Interrupt Follows All Combinations
 Wrap Raises The Interrupt
     [Tags]    P3
     Wrap Should Raise The Interrupt    0    ${PWM_IRQ}    ${INTE}
+
+Every Wrap Raises The Interrupt
+    [Tags]    P3
+    Every Wrap Should Raise The Interrupt    IRQ0    ${INTE}
 
 Level Mode Counts While B Is High
     [Tags]    P5

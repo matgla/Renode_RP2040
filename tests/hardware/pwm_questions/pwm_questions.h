@@ -67,7 +67,22 @@
     X(narrow_word, "CC = 0, 16-bit write of 0x1234 to CC: CC")                              \
     X(narrow_high, "  16-bit write of 0x5678 to CC + 2: CC")                                \
     X(narrow_byte, "  8-bit write of 0xab to CC: CC")                                       \
-    X(narrow_4000, "  RP2350, 16-bit write of 0x1234 at +0x4000: CC")
+    X(narrow_4000, "  RP2350, 16-bit write of 0x1234 at +0x4000: CC")                       \
+    X(first_count_time, "DIV = 255 after a reset, cycles from the start: first count")      \
+    X(second_count_time, "  second count")                                                  \
+    X(restart_time, "stopped about 70 cycles after a count, cycles from the restart: next count")\
+    X(correct_intr_1, "phase-correct, TOP = 3, DIV = 255, cycles from the start: INTR")     \
+    X(correct_intr_2, "  INTR again")                                                       \
+    X(correct_leaves_0, "  CTR leaves 0")                                                   \
+    X(correct_top_0_ctr, "phase-correct, TOP = 0, later: CTR")                              \
+    X(correct_top_0_intr, "  INTR")                                                         \
+    X(adv_reset_out, "after a reset CC_A = 0x100, PH_ADV with EN = 0: output A")            \
+    X(stopped_out, "CC_A = 2, stopped at CTR = 1: output A")                                \
+    X(stopped_inv_out, "  A_INV = 1: output A")                                             \
+    X(stopped_ctr_out, "  A_INV = 0, CTR = 10: output A")                                   \
+    X(stopped_adv_out, "  CTR = 1, then PH_ADV: output A")                                  \
+    X(stopped_adv_ctr, "  CTR")                                                             \
+    X(ret_csr, "PH_RET with EN = 0: CSR")
 
 struct pwm_results
 {
