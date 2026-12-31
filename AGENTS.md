@@ -12,7 +12,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 
 | Peripheral | RP2040 | RP2350 | Notes |
 |------------|--------|--------|-------|
-| **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
+| **Boot** | 🟢 Full | 🟡 Partial | RP2350 boots a flash image through its real bootrom. No USB boot, partition tables, OTP or secure boot |
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
 | **DMA** | 🟡 Partial | 🔴 None | Rings, chaining, control blocks and checksums; no interrupts, timers or BSWAP, no aliases of channel registers |
@@ -40,7 +40,8 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
 | **RISC-V cores (Hazard3)** | — | 🔴 None |  |
-| **QMI, OTP, POWMAN, HSTX, TRNG, SHA256** | — | 🔴 None |  |
+| **QMI** | — | 🟡 Partial | Direct mode over the flash chip, immediate. XIP reads do not use it, address translation is only stored, no AUTO_CS0N, nothing on CS1 |
+| **OTP, POWMAN, HSTX, TRNG, SHA256** | — | 🔴 None |  |
 
 ## Technology Stack
 
@@ -370,7 +371,7 @@ emulation SetGlobalQuantum "0.000001"
 - Peripherals shared with RP2040 are parametrized instead of duplicated (e.g. `RpGpioBase` with `RP2040GPIO`/`RP2350GPIO`, timer/XOSC register offsets, pads count).
 - GPIO function tables in `rp_gpio_function.cs` are generated from pico-sdk headers by `generate_gpio_functions.py`, do not edit them by hand.
 - Renode raises NOCP UsageFault for unknown coprocessors. `RP2350Coprocessors` scans memories on start and emulates RCP (p7), GPIO (p0) and DCP (p4) instructions with address hooks; pre-opcode hooks can't skip instructions.
-- Core 0 starts from the flash image vector table (`InitVectorTableOffset`/`VectorTableOffset 0x10000000`, so watchdog reboots also start from flash), bootrom flash boot is not modelled. Core 1 waits in the bootrom until RCP salt is reported initialised (`mrc p7, #1, APSR_nzcv` returns RCP boolean true, N and C set), then follows the SDK FIFO launch sequence.
+- Both cores start in the bootrom. Core 0 boots the flash image, which needs an IMAGE_DEF: load it with `loadFirmware`, because `sysbus LoadELF` damages the last block. `bootFromFlash true` after it (`$boot_from_flash=true` before `tests/prepare_rp2350.resc`) starts core 0 from the vector table in flash. Boot RAM is not initialised then, so boot info and the flash functions of the bootrom do not work. Core 1 waits in the bootrom until RCP salt is reported initialised (`mrc p7, #1, APSR_nzcv` returns RCP boolean true, N and C set), then follows the SDK FIFO launch sequence.
 - The bootrom is stepping A4 (`bootroms/rp2350`, version byte 4 at `0x13`). Since A3 it checks its SAU, IDAU and MPU setup on both cores before anything else, so the cores are `RP2350CortexM` (IDAU of datasheet Table 943, configured again after every reset) with `RP2350NVIC` (reserved bits of `MPU_RNR`, `MPU_RLAR` and `SAU_RBAR` read as zeros, `MPU_RBAR_An`/`MPU_RLAR_An` select the region by `MPU_RNR`). With plain `CortexM`/`NVIC` core 1 spins in the bootrom forever. A failed check is logged as `rcp_panic at 0x...` and execution continues, hardware would stop.
 - Peripherals shared between chips take `IRPClocks` (implemented by `RP2040Clocks` and `RP2350Clocks`) instead of a concrete clocks class. RP2350 watchdog is `RP2040Watchdog` with `ticks: ticks` (`RP2350Ticks`, no TICK register, no RP2040-E1 doubling).
 - Examples are built by `scripts/build_pico_examples.sh pico2` into `tests/pico-examples/build_pico2`, tests live in `tests/testcases/rp2350`, include `tests/prepare_rp2350.resc` and are listed in `tests/tests_rp2350.yaml`.

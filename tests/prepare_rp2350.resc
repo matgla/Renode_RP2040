@@ -1,4 +1,5 @@
 $machine_name?="pico2_tests"
+$boot_from_flash?=false
 $board_initialization_file?=$ORIGIN/../boards/initialize_raspberry_pico2.resc
 
 path add $ORIGIN/..
@@ -17,12 +18,9 @@ include $ORIGIN/../cores/load_firmware.py
 log "Loading firmware file"
 loadFirmware $global.TEST_FILE
 
-# Bootrom flash boot path (OTP, QMI, image verification) is not modelled, so core 0
-# starts from the vector table of the flash image, also after a reset (e.g. by watchdog).
-# Core 1 starts in the bootrom and waits there to be launched, as it does on hardware.
-sysbus.cpu0 InitVectorTableOffset 0x10000000
-sysbus.cpu0 VectorTableOffset 0x10000000
-sysbus.cpu1 VectorTableOffset 0x00000000
+# Both cores start in the bootrom, as on hardware: core 0 boots the image, core 1 waits to
+# be launched. Set $boot_from_flash=true to skip the bootrom on core 0.
+bootFromFlash $boot_from_flash
 
 # machine StartGdbServer 3333 true sysbus.cpu0
 # machine StartGdbServer 3333 true sysbus.cpu1

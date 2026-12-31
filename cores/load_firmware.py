@@ -22,7 +22,11 @@
 # An error stops the calling script.
 # After loading both cores start from the bootrom (VectorTableOffset 0),
 # because LoadELF guesses a vector table. Scripts that want a different
-# start (prepare_rp2350.resc, flash/nuke) set it after loadFirmware.
+# start (bootFromFlash, flash/nuke) set it after loadFirmware.
+#
+# bootFromFlash true|false - RP2350 only. true: core 0 skips the bootrom and
+# starts from the vector table at the beginning of flash, also after a reset.
+# For firmware without IMAGE_DEF, which the bootrom rejects.
 
 import clr
 import struct
@@ -90,3 +94,11 @@ def mc_loadFirmware(path):
         _rewrite_load_segments(data)
     for cpu in ("cpu0", "cpu1"):
         _parse("sysbus.%s VectorTableOffset 0x0" % cpu)
+
+
+def mc_bootFromFlash(enabled):
+    if str(enabled).lower() not in ("true", "false"):
+        raise Exception("Use true or false, not: %s" % enabled)
+    if str(enabled).lower() == "true":
+        _parse("sysbus.cpu0 InitVectorTableOffset 0x%x" % FLASH_BASE)
+        _parse("sysbus.cpu0 VectorTableOffset 0x%x" % FLASH_BASE)

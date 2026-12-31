@@ -267,6 +267,17 @@ QMI Full RX Fifo Stalls The Interface
     END
     Register Should Be    0x400d0000    0x00    0x01810805
 
+QMI Preloaded Command Runs When Enabled
+    # The bootrom writes a command to the TX FIFO first and sets EN with the chip select later
+    Prepare Boot
+    Write Register    0x400d0000    0x04    0x0010009f
+    Write Register    0x400d0000    0x04    0x00000000
+    # TXLEVEL 2, not BUSY
+    Register Should Be    0x400d0000    0x00    0x01812000
+    Write Register    0x400d0000    0x00    0x01800005
+    Register Should Be    0x400d0000    0x00    0x01840805
+    Register Should Be    0x400d0000    0x08    0x000000ef
+
 QMI Without Chip Select Reads 0xff
     Prepare Boot
     Write Register    0x400d0000    0x00    0x01800001
@@ -377,11 +388,8 @@ BT16 Mpu Aliases Select The Region By MPU_RNR
         END
     END
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
-
 BT11 Watchdog Vector Is Used With The Test Scripts
-    # prepare_rp2350.resc starts core 0 from flash, so a reboot skips the bootrom
-    [Tags]    BT11    robot:skip-on-failure
+    # A reboot has to go through the bootrom, prepare_rp2350.resc must not skip it
     Execute Command    $global.TEST_FILE=@${HELLO_SERIAL}.elf
     Execute Command    include @${CURDIR}/../../prepare_rp2350.resc
     Execute Command    sysbus WriteDoubleWord ${VECTOR_CODE} 0xe7fee7fe
@@ -390,6 +398,19 @@ BT11 Watchdog Vector Is Used With The Test Scripts
     Execute Command    emulation RunFor "0.005"
     Register Should Be    ${WATCHDOG_BASE}    0x1c    0
     Pc Should Be      cpu0    ${VECTOR_CODE}
+
+Test Scripts Can Start Core 0 From Flash
+    # With $boot_from_flash the vector is ignored, a reset starts from flash, too
+    Execute Command    $global.TEST_FILE=@${HELLO_SERIAL}.elf
+    Execute Command    $boot_from_flash=true
+    Execute Command    include @${CURDIR}/../../prepare_rp2350.resc
+    Vector Table Should Be    cpu0    0x10000000
+    Vector Table Should Be    cpu1    0
+    Execute Command    machine Reset
+    Execute Command    emulation RunFor "0.00001"
+    Pc Should Be In Flash    cpu0
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT14 Psm Reset Of Core 1
     [Tags]    BT14    robot:skip-on-failure

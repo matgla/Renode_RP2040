@@ -107,7 +107,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
             Registers.DIRECT_CSR.Define(registers, resetValue: 0x01800000)
                 .WithFlag(0, out enabled, name: "EN")
-                .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txFifo.Count != 0, name: "BUSY")
+                .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => enabled.Value && txFifo.Count != 0, name: "BUSY")
                 .WithFlag(2, writeCallback: (_, value) => OnAssertCs0(value), name: "ASSERT_CS0N")
                 .WithFlag(3, name: "ASSERT_CS1N")
                 .WithReservedBits(4, 2)
@@ -129,7 +129,9 @@ namespace Antmicro.Renode.Peripherals.SPI
                 .WithValueField(18, 3, FieldMode.Read, valueProviderCallback: _ => (uint)rxFifo.Count, name: "RXLEVEL")
                 .WithReservedBits(21, 1)
                 .WithValueField(22, 8, name: "CLKDIV")
-                .WithValueField(30, 2, name: "RXDELAY");
+                .WithValueField(30, 2, name: "RXDELAY")
+                // After the chip selects of the same write
+                .WithWriteCallback((_, __) => TransmitPending());
 
             Registers.DIRECT_TX.Define(registers)
                 .WithValueField(0, 32, valueProviderCallback: _ => 0u,
@@ -198,10 +200,6 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private void DirectTxWrite(uint value)
         {
-            if (!enabled.Value)
-            {
-                return;
-            }
             if (txFifo.Count >= FifoDepth)
             {
                 this.Log(LogLevel.Warning, "DIRECT_TX written when full, 0x{0:X} is ignored", value);
@@ -213,8 +211,9 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private void TransmitPending()
         {
+            // Records written with EN = 0 wait for it, the bootrom loads its commands so.
             // A full RX FIFO stalls the interface, no answer is dropped
-            while (txFifo.Count != 0 && rxFifo.Count < FifoDepth)
+            while (enabled.Value && txFifo.Count != 0 && rxFifo.Count < FifoDepth)
             {
                 TransmitRecord(txFifo.Dequeue());
             }

@@ -312,8 +312,9 @@ namespace Antmicro.Renode.Peripherals.SPI
                     break;
 
                 case (Command)0xff:
-                    // XIP exit sequence: ignore silently, the next byte is a
-                    // command again
+                case (Command)0xf5:
+                    // Exit sequence of XIP and QPI, a no-operation in SPI mode: ignore
+                    // silently, the next byte is a command again
                     currentOperation.State = DecodedOperation.OperationState.RecognizeOperation;
                     return;
 

@@ -16,7 +16,8 @@ Run successfully 'hello_48MHz' example on RP2350
     Wait For Line On Uart       Hello, world!           timeout=1
     Wait For Line On Uart       pll_sys${SPACE} = 150000kHz    timeout=1
     Wait For Line On Uart       pll_usb${SPACE} = 48000kHz     timeout=1
-    Uart Next Numeric Value Should Be In Range    1000    13000    1
+    # ROSC: the bootrom sets its divider to 2, 44 MHz in the model. 11 MHz without the bootrom
+    Uart Next Numeric Value Should Be In Range    10000    60000    1
     Wait For Line On Uart       clk_sys${SPACE} = 150000kHz    timeout=1
     Wait For Line On Uart       clk_peri = 150000kHz    timeout=1
     Wait For Line On Uart       clk_usb${SPACE} = 48000kHz     timeout=1
@@ -25,7 +26,7 @@ Run successfully 'hello_48MHz' example on RP2350
     # pll_deinit powers PLL_SYS down, so its frequency counter reads 0 now
     Wait For Line On Uart       pll_sys${SPACE} = 0kHz    timeout=1
     Wait For Line On Uart       pll_usb${SPACE} = 48000kHz     timeout=1
-    Uart Next Numeric Value Should Be In Range    1000    13000    1
+    Uart Next Numeric Value Should Be In Range    10000    60000    1
     Wait For Line On Uart       clk_sys${SPACE} = 48000kHz     timeout=1
     Wait For Line On Uart       clk_peri = 48000kHz     timeout=1
     Wait For Line On Uart       clk_usb${SPACE} = 48000kHz     timeout=1
