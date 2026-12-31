@@ -24,7 +24,7 @@ Run successfully 'dreq_with_ring' example
     Wait For Line On Uart       Ring on peripheral write     timeout=1
     ${l}    Wait For Next Line On Uart      timeout=1
     LOG   ${l['Line']}
-    Should Be Equal As Strings   ${l['Line']}   ac
+    Should Be Equal As Strings   ${l['Line']}   abcd
     Wait For Line On Uart       Ring to data from peripheral read     timeout=1
     Write To Uart               abcdefgh    
     Wait For Line On Uart       Received data from uart: [101(e), 102(f), 103(g), 104(h), 0()         timeout=1

@@ -10,6 +10,7 @@
 using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Core.Extensions;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Core.Structure.Registers;
 using System.Linq;
@@ -17,7 +18,7 @@ using System.Linq;
 namespace Antmicro.Renode.Peripherals.UART
 {
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord | AllowedTranslation.DoubleWordToByte)]
-    public class RP2040Uart : UARTBase, IRP2040Peripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>
+    public class RP2040Uart : UARTBase, IRP2040Peripheral, IBytePeripheral, IWordPeripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>
     {
         public RP2040Uart(IMachine machine, ulong address, uint fifoSize = 1, uint frequency = 24000000) : base(machine)
         {
@@ -33,6 +34,9 @@ namespace Antmicro.Renode.Peripherals.UART
             RegistersCollection = new DoubleWordRegisterCollection(this);
             dreqGenerator = machine.ObtainManagedThread(TriggerTxDreq, 1000);
             dreqGenerator.Stop();
+            // Requests again as long as characters wait, the DMA channel may be started after they arrived.
+            receiveDreqGenerator = machine.ObtainManagedThread(TriggerRxDreq, 1000);
+            receiveDreqGenerator.Stop();
 
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
             machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
@@ -100,13 +104,78 @@ namespace Antmicro.Renode.Peripherals.UART
         public const ulong xorAliasOffset = 0x1000;
         public const ulong setAliasOffset = 0x2000;
         public const ulong clearAliasOffset = 0x3000;
-        private void TriggerDREQ()
+        private void TriggerRxDreq()
         {
             if (Count > 0 && dmaRxEnable.Value)
             {
                 DMAReceiveRequest.Toggle();
             }
+            UpdateRxDreqGenerator();
         }
+
+        private void UpdateDreqFrequency()
+        {
+            dreqGenerator.Stop();
+            receiveDreqGenerator.Stop();
+            dreqGenerator.Frequency = BaudRate / 8;
+            receiveDreqGenerator.Frequency = BaudRate / 8;
+            if (dreqGeneratorEnabled)
+            {
+                dreqGenerator.Start();
+            }
+            if (receiveDreqGeneratorEnabled)
+            {
+                receiveDreqGenerator.Start();
+            }
+        }
+
+        // The request stays active as long as there are characters in the receive FIFO.
+        private void UpdateRxDreqGenerator()
+        {
+            var active = Count > 0 && dmaRxEnable.Value;
+            if (active == receiveDreqGeneratorEnabled)
+            {
+                return;
+            }
+            receiveDreqGeneratorEnabled = active;
+            if (active)
+            {
+                receiveDreqGenerator.Start();
+            }
+            else
+            {
+                receiveDreqGenerator.Stop();
+            }
+        }
+
+        public byte ReadByte(long offset)
+        {
+            return this.ReadByteUsingDoubleWord(offset);
+        }
+
+        public ushort ReadWord(long offset)
+        {
+            return this.ReadWordUsingDoubleWord(offset);
+        }
+
+        public void WriteByte(long offset, byte value)
+        {
+            WriteNarrow(offset, value * 0x01010101u);
+        }
+
+        public void WriteWord(long offset, ushort value)
+        {
+            WriteNarrow(offset, value * 0x00010001u);
+        }
+
+        // Narrow writes are copied to all byte lanes and write the whole register. There is no read before the write,
+        // it would take a character from the receive FIFO.
+        private void WriteNarrow(long offset, uint value)
+        {
+            var register = offset & ~3L;
+            WriteDoubleWord(register, register == (long)Registers.Data ? (byte)value : value);
+        }
+
         public uint ReadDoubleWord(long offset)
         {
             lock (innerLock)
@@ -153,6 +222,8 @@ namespace Antmicro.Renode.Peripherals.UART
             System.Array.ForEach(interruptMasks, mask => mask = false);
             UpdateInterrupts();
             dreqGeneratorEnabled = false;
+            receiveDreqGenerator.Stop();
+            receiveDreqGeneratorEnabled = false;
         }
 
         public void WriteDoubleWord(long offset, uint value)
@@ -209,7 +280,7 @@ namespace Antmicro.Renode.Peripherals.UART
         protected override void CharWritten()
         {
             UpdateInterrupts();
-            TriggerDREQ();
+            TriggerRxDreq();
         }
 
         protected override bool IsReceiveEnabled
@@ -328,13 +399,7 @@ namespace Antmicro.Renode.Peripherals.UART
                     writeCallback: (_, value) =>
                     {
                         integerBaudRate = value;
-                        dreqGenerator.Stop();
-                        dreqGenerator.Frequency = BaudRate / 8;
-                        if (dreqGeneratorEnabled)
-                        {
-                            dreqGenerator.Start();
-                        }
-
+                        UpdateDreqFrequency();
                     }, name: "BAUD DIVINT - The integer baud rate divisor.")
                 ;
 
@@ -343,18 +408,14 @@ namespace Antmicro.Renode.Peripherals.UART
                     writeCallback: (_, value) =>
                     {
                         fractionalBaudRate = value;
-                        dreqGenerator.Stop();
-                        dreqGenerator.Frequency = BaudRate / 8;
-                        if (dreqGeneratorEnabled)
-                        {
-                            dreqGenerator.Start();
-                        }
+                        UpdateDreqFrequency();
                     }, name: "BAUD DIVFRAC - The fractional baud rate divisor")
                 .WithReservedBits(6, 10)
                 ;
 
             Registers.DMAControl.Define(this)
-                .WithFlag(0, out dmaRxEnable, name: "RXDMAE - Receive DMA enable")
+                .WithFlag(0, out dmaRxEnable, name: "RXDMAE - Receive DMA enable",
+                    changeCallback: (_, __) => TriggerRxDreq())
                 .WithFlag(1, FieldMode.Read | FieldMode.Write,
                     valueProviderCallback: _ => dreqGeneratorEnabled,
                     writeCallback: (_, value) =>
@@ -420,6 +481,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 WarnIfWordLengthIncorrect();
                 UpdateInterrupts();
+                UpdateRxDreqGenerator();
             }
             return character;
         }
@@ -528,6 +590,8 @@ namespace Antmicro.Renode.Peripherals.UART
         private const uint InterruptsCount = 11;
         private IManagedThread dreqGenerator;
         private bool dreqGeneratorEnabled;
+        private readonly IManagedThread receiveDreqGenerator;
+        private bool receiveDreqGeneratorEnabled;
         private enum Interrupts
         {
             ModemRingIndicator,
