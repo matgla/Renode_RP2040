@@ -5,23 +5,31 @@ import { Box, Container } from '@mui/material';
 import Grid from '@mui/material/Grid2';
 import LayoutWidget from './LayoutWidget';
 import EditWidget from './EditWidget'
+import { saveLayoutFile } from './saveLayoutFile';
 
 const App = () => {
   const breadboardRef = useRef({});
   const editWidgetRef = useRef();
 
   const onSaveLayoutHandler = () => {
-    console.log("Saving layout: ", breadboardRef);
-    breadboardRef.current.saveLayout();
+    saveLayoutFile(breadboardRef.current.getLayout()).catch((error) => {
+      window.alert("Layout was not saved: " + error.message);
+    });
   }
 
   const openLayout = (event) => {
     console.log("Opening layout: ", event);
+    const file = event.target.files[0];
+    if (!file) {
+      return;
+    }
     const reader = new FileReader();
     reader.onload = (e) => {
       breadboardRef.current.loadLayout(JSON.parse(e.target.result));
     }
-    reader.readAsText(event.target.files[0]);
+    reader.readAsText(file);
+    // Without this, the same file can't be loaded again after a change
+    event.target.value = "";
   }
 
   return (
