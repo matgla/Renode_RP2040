@@ -83,6 +83,34 @@ Bootrom Should Wait For Usb
     Register Should Be    ${OTP_BASE}    0xfc    0xc
     Should Not Be In Log    rcp_panic
 
+Start Loop In Sram
+    # nop and a branch to it, so a test can move PC. Renode puts a core in "b ." to sleep
+    Execute Command    sysbus WriteDoubleWord ${SRAM_CODE} 0xe7fdbf00
+    Write Watchdog Vector    ${SRAM_CODE}
+    Start Core From Bootrom
+    Execute Command    emulation RunFor "0.005"
+    ${pc}=             Get Number    cpu0 PC
+    Should Be True     ${SRAM_CODE} <= ${pc} <= ${SRAM_CODE} + 2    core 0 is at ${pc}
+
+Save And Load Emulation
+    ${path}=           Evaluate    tempfile.mkdtemp() + "/boot.save"    modules=tempfile
+    Execute Command    Save @${path}
+    Execute Command    Clear
+    Execute Command    Load @${path}
+    Execute Command    mach set 0
+    Evaluate           shutil.rmtree(os.path.dirname($path))    modules=shutil,os
+
+Firmware Should Report A Written Coprocessor Instruction
+    # Memories are scanned at every start of the machine, so the core itself has to write
+    # mrc p7, #1, r0, c0, c0, #0 to 0x20030000: str r0, [r1], then bx r2
+    Create Log Tester  0
+    Execute Command    cpu0 SetRegister 0 0x0710ee30
+    Execute Command    cpu0 SetRegister 1 0x20030000
+    Execute Command    cpu0 SetRegister 2 0x20030001
+    Execute Command    cpu0 PC 0x20030100
+    Execute Command    emulation RunFor "0.0001"
+    Wait For Log Entry    at 0x20030000 was not found by memory scan
+
 *** Test Cases ***
 # --- Behaviour that is already right ---
 
@@ -600,6 +628,52 @@ Reset Restores The Bootrom
     Prepare Boot
     Bootrom Should Be Restored By    Execute Command    machine Reset
     Bootrom Should Be Restored By    Reboot By Watchdog
+
+BT20 Loaded Emulation Boots After Machine Reset
+    # A snapshot has no hooks of the cores, without them RCP instructions of the bootrom fault
+    Prepare Boot
+    Load Hello Serial
+    Execute Command    emulation RunFor "0.01"
+    Save And Load Emulation
+    Create Log Tester  0
+    Execute Command    machine Reset
+    Create Terminal Tester    sysbus.uart0
+    Execute Command    emulation RunFor "0.001"
+    Pc Should Be In Flash    cpu0
+    Core 1 Should Wait In The Bootrom
+    Wait For Line On Uart    Hello, world!    timeout=1
+    # The scan of memories found everything
+    Should Not Be In Log    was not found by memory scan
+
+BT20 Coprocessor Instruction Runs Once After Load
+    # mcr p0, #1, r0, c0, c0 (gpioc_lo_out_xor) and b . in SRAM. The memories were scanned before
+    # and after the snapshot, with two hooks at the address the bit would change twice
+    Prepare Boot
+    Start Loop In Sram
+    Execute Command    sysbus WriteDoubleWord 0x20030000 0x0010ee20
+    Execute Command    sysbus WriteDoubleWord 0x20030004 0xe7fee7fe
+    Execute Command    emulation RunFor "0.0001"
+    Save And Load Emulation
+    Execute Command    sysbus WriteDoubleWord 0xd0000010 0 sysbus.cpu0
+    Execute Command    cpu0 SetRegister 0 0x4
+    Execute Command    cpu0 PC 0x20030000
+    Execute Command    emulation RunFor "0.0001"
+    Pc Should Be       cpu0    0x20030004
+    ${out}=            Get Number    sysbus ReadDoubleWord 0xd0000010 sysbus.cpu0
+    Should Be Equal As Integers    ${out}    0x4
+
+BT21 Coprocessor Instruction Written By Firmware Is Reported
+    Prepare Boot
+    Start Loop In Sram
+    Execute Command    sysbus WriteDoubleWord 0x20030100 0x47106008
+    Firmware Should Report A Written Coprocessor Instruction
+
+BT20 Coprocessor Instruction Written By Firmware Is Reported After Load
+    Prepare Boot
+    Start Loop In Sram
+    Execute Command    sysbus WriteDoubleWord 0x20030100 0x47106008
+    Save And Load Emulation
+    Firmware Should Report A Written Coprocessor Instruction
 
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
