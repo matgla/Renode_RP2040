@@ -190,7 +190,8 @@ psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
 
 powman: Miscellaneous.RP2350Powman @ sysbus 0x40100000 {
     address: 0x40100000;
-    watchdog: watchdog
+    watchdog: watchdog;
+    psm: psm
 }
 
 watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {

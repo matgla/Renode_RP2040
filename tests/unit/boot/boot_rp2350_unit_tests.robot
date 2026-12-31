@@ -9,6 +9,8 @@ Test Timeout    60 seconds
 ${WATCHDOG_BASE}     0x400d8000
 ${PSM_BASE}          0x40018000
 ${POWMAN_BASE}       0x40100000
+# Everything except ROSC and XOSC
+${PSM_WDSEL_OF_SDK}  0x01fffff3
 ${PROC1}             24
 ${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
@@ -56,6 +58,27 @@ Write Powman Vector
     Write Register     ${POWMAN_BASE}    0xd4    ${xor}
     Write Register     ${POWMAN_BASE}    0xd8    0x20040000
     Write Register     ${POWMAN_BASE}    0xdc    ${{ ${address} | 1 }}
+
+Write Flash Image Reporting Chip Reset
+    # A vector table, a block with IMAGE_DEF and code that copies CHIP_RESET to 0x20040000:
+    # ldr r0, [pc, #8]; ldr r1, [r0]; ldr r2, [pc, #8]; str r1, [r2]; nop; b to the nop
+    ${offset}=         Set Variable    ${0}
+    FOR    ${word}    IN    0x20042000    0x10000041    0xffffded3    0x10210142    0x000001ff    0    0xab123579
+        Write Register     0x10000000    ${offset}    ${word}
+        ${offset}=         Evaluate    ${offset} + 4
+    END
+    Write Register     0x10000000    0x40    0x68014802
+    Write Register     0x10000000    0x44    0x60114a02
+    Write Register     0x10000000    0x48    0xe7fdbf00
+    Write Register     0x10000000    0x4c    0x4010002c
+    Write Register     0x10000000    0x50    0x20040000
+
+Firmware Should Report Chip Reset
+    [Arguments]        ${expected}
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be In Flash    cpu0
+    Register Should Be    0x20040000    0x0    ${expected}
+    Write Register     0x20040000    0x0    0
 
 Write Ram Image
     # Vector table, a block with IMAGE_DEF (Secure Arm executable), the code (b .) at 0x40
@@ -591,17 +614,17 @@ PSM Registers
     Register Should Be    ${PSM_BASE}    0x04    0
     Register Should Be    ${PSM_BASE}    0x08    0
     # Every stage is on
-    Register Should Be    ${PSM_BASE}    0x0c    0x01fffffe
-    # SET, CLEAR and XOR aliases of WDSEL, bits 0 and 25-31 are reserved
+    Register Should Be    ${PSM_BASE}    0x0c    0x01ffffff
+    # SET, CLEAR and XOR aliases of WDSEL, bits 25-31 are reserved
     Write Register     ${PSM_BASE}    0x2008    0xffffffff
-    Register Should Be    ${PSM_BASE}    0x08    0x01fffffe
+    Register Should Be    ${PSM_BASE}    0x08    0x01ffffff
     Write Register     ${PSM_BASE}    0x3008    0x0000000e
-    Register Should Be    ${PSM_BASE}    0x08    0x01fffff0
-    Write Register     ${PSM_BASE}    0x1008    0x01fffff2
+    Register Should Be    ${PSM_BASE}    0x08    0x01fffff1
+    Write Register     ${PSM_BASE}    0x1008    0x01fffff3
     Register Should Be    ${PSM_BASE}    0x08    0x00000002
     # A stage that is forced off is not done
     Write Register     ${PSM_BASE}    0x04    0x00000100
-    Register Should Be    ${PSM_BASE}    0x0c    0x01fffefe
+    Register Should Be    ${PSM_BASE}    0x0c    0x01fffeff
 
 PSM Wdsel Survives Only A Watchdog Reboot
     Prepare Boot
@@ -729,6 +752,7 @@ POWMAN Wdsel Async Resets Powman Keeps AON
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0xb0    0x22222222
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0001
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
@@ -743,6 +767,7 @@ POWMAN Wdsel Powman Keeps Wdsel
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0xb0    0x22222222
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8051
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0010
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
@@ -756,6 +781,7 @@ POWMAN Wdsel Swcore Keeps Everything
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0x04    0x5afe8060
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Write Register     ${POWMAN_BASE}    0x30    0x5afe0100
     Reboot By Watchdog
     Execute Command    emulation RunFor "0.0001"
@@ -832,6 +858,143 @@ Powman Vector With Wrong Magic Is Ignored
     Start Core From Bootrom
     Execute Command    emulation RunFor "0.005"
     Pc Should Not Be In Flash    cpu0
+
+Firmware Reads The Reset Reason
+    # hello_reset of pico-examples does not print the reason, this image reads it after a boot
+    # through the bootrom
+    Prepare Boot
+    Write Flash Image Reporting Chip Reset
+    Start Core From Bootrom
+    Firmware Should Report Chip Reset    0x00010000
+    # As watchdog_reboot of the SDK, without a level in POWMAN WDSEL
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
+    Reboot By Watchdog
+    Firmware Should Report Chip Reset    0x10000000
+    Execute Command    machine Reset
+    Firmware Should Report Chip Reset    0x00040000
+    Write Register     ${PSM_BASE}    0x08    0x01ffffff
+    Write Register     ${POWMAN_BASE}    0x30    0x5afe0100
+    Reboot By Watchdog
+    Firmware Should Report Chip Reset    0x01000000
+
+POWMAN Aliases Of Unprotected Registers Have 32 Bits
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    FOR    ${offset}    IN    0xb0    0xcc    0xd0    0xdc
+        ${xor}=            Evaluate    hex(${offset} + 0x1000)
+        ${set}=            Evaluate    hex(${offset} + 0x2000)
+        ${clear}=          Evaluate    hex(${offset} + 0x3000)
+        Write Register     ${POWMAN_BASE}    ${set}    0x12345678
+        Register Should Be    ${POWMAN_BASE}    ${offset}    0x12345678
+        Write Register     ${POWMAN_BASE}    ${xor}    0xff0000ff
+        Register Should Be    ${POWMAN_BASE}    ${offset}    0xed345687
+        Write Register     ${POWMAN_BASE}    ${clear}    0x0f00000f
+        Register Should Be    ${POWMAN_BASE}    ${offset}    0xe0345680
+    END
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+
+POWMAN Aliases Of Protected Registers
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    # VREG_CTRL, reset value 0x8050
+    Write Register     ${POWMAN_BASE}    0x2004    0x5afe0020
+    Register Should Be    ${POWMAN_BASE}    0x04    0x8070
+    Write Register     ${POWMAN_BASE}    0x1004    0x5afe0030
+    Register Should Be    ${POWMAN_BASE}    0x04    0x8040
+    Write Register     ${POWMAN_BASE}    0x3004    0x5afe0040
+    Register Should Be    ${POWMAN_BASE}    0x04    0x8000
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+    # Without the password
+    Write Register     ${POWMAN_BASE}    0x2004    0x00000020
+    Register Should Be    ${POWMAN_BASE}    0x04    0x8000
+    Register Should Be    ${POWMAN_BASE}    0x00    1
+    # BADPASSWD is write-one-to-clear: SET leaves it, CLEAR and XOR clear it
+    Write Register     ${POWMAN_BASE}    0x2000    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x00    1
+    Write Register     ${POWMAN_BASE}    0x3000    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+    Write Register     ${POWMAN_BASE}    0x04    0
+    Write Register     ${POWMAN_BASE}    0x1000    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0x00    0
+
+POWMAN Timer Self-Clearing Bits Read Zero
+    # RUN and ALARM_ENAB stay, CLEAR, USE_LPOSC, USE_XOSC and USE_GPIO_1KHZ do not
+    Prepare Boot
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Write Register     ${POWMAN_BASE}    0x88    0x5afe0716
+    Register Should Be    ${POWMAN_BASE}    0x88    0x12
+
+POWMAN Bootdis Next Blocks The Vector After A Chip Level Reset
+    Prepare Boot
+    Write Register     ${POWMAN_BASE}    0xa8    0x5afe0002
+    # Software can not clear NEXT, the bootrom clears NOW with such a write
+    Write Register     ${POWMAN_BASE}    0xa8    0x5afe0001
+    Register Should Be    ${POWMAN_BASE}    0xa8    2
+    Write Register     ${POWMAN_BASE}    0x30a8    0x5afe0002
+    Register Should Be    ${POWMAN_BASE}    0xa8    2
+    Execute Command    sysbus WriteDoubleWord ${SRAM_CODE} 0xe7fee7fe
+    Write Powman Vector    ${SRAM_CODE}
+    Write Register     ${PSM_BASE}    0x08    0x01ffffff
+    Write Register     ${POWMAN_BASE}    0x30    0x5afe0100
+    Reboot By Watchdog
+    # NEXT has moved to NOW
+    Execute Command    emulation RunFor "0.000001"
+    Register Should Be    ${POWMAN_BASE}    0xa8    1
+    # The bootrom ignores the vector and clears NOW
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be In Bootrom    cpu0
+    Register Should Be    ${POWMAN_BASE}    0xa8    0
+
+POWMAN Chip Level Reset Clears The Watchdog
+    # Datasheet 7.3.3: such a reset resets the watchdog with its scratch registers
+    FOR    ${level}    IN    0x0001    0x0010    0x0100    0x1000
+        Prepare Boot
+        Execute Command    cpu0 IsHalted true
+        Execute Command    cpu1 IsHalted true
+        Write Register     ${WATCHDOG_BASE}    0x0c    0x77777777
+        Write Register     ${PSM_BASE}    0x08    0x01ffffff
+        Write Register     ${POWMAN_BASE}    0x30    ${{ 0x5afe0000 | ${level} }}
+        Reboot By Watchdog
+        Execute Command    emulation RunFor "0.000001"
+        Register Should Be    ${WATCHDOG_BASE}    0x0c    0
+        Register Should Be    ${WATCHDOG_BASE}    0x08    0
+        Execute Command    Clear
+    END
+
+POWMAN Wdsel Needs Clocks In Psm Wdsel
+    # Without CLOCKS or an earlier stage in PSM WDSEL a level in POWMAN has no effect
+    FOR    ${stages}    ${reason}    ${scratch}    IN
+    ...    0x00000000    0x10000000    0x77777777
+    ...    0x01ffffc0    0x10000000    0x77777777
+    ...    0x00000020    0x00800000    0
+    ...    0x00000001    0x00800000    0
+        Prepare Boot
+        Execute Command    cpu0 IsHalted true
+        Execute Command    cpu1 IsHalted true
+        Write Register     ${WATCHDOG_BASE}    0x0c    0x77777777
+        Write Register     ${PSM_BASE}    0x08    ${stages}
+        Write Register     ${POWMAN_BASE}    0x30    0x5afe0010
+        Reboot By Watchdog
+        Execute Command    emulation RunFor "0.000001"
+        Register Should Be    ${POWMAN_BASE}    0x2c    ${reason}
+        Register Should Be    ${WATCHDOG_BASE}    0x0c    ${scratch}
+        Execute Command    Clear
+    END
+
+Powman Vector Boots After Watchdog Reboot
+    Prepare Boot
+    Create Log Tester  0
+    Execute Command    sysbus WriteDoubleWord ${SRAM_CODE} 0xe7fee7fe
+    Write Powman Vector    ${SRAM_CODE}
+    Write Register     ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
+    Reboot By Watchdog
+    Execute Command    emulation RunFor "0.005"
+    Pc Should Be      cpu0    ${SRAM_CODE}
+    Register Should Be    ${POWMAN_BASE}    0xd0    0
+    Should Not Be In Log    rcp_panic
 
 # --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 

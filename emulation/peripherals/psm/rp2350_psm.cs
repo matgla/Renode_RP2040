@@ -34,26 +34,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             wdsel.Value = keptWdsel;
         }
 
+        // Stages reset by the watchdog
+        public uint Wdsel => (uint)wdsel.Value;
+
         private void DefineRegisters()
         {
             Registers.FRCE_ON.Define(this)
-                .WithReservedBits(0, 1)
-                .WithValueField(1, NumberOfStages, name: "FRCE_ON")
+                .WithValueField(0, NumberOfStages, name: "FRCE_ON")
                 .WithReservedBits(25, 7);
 
             Registers.FRCE_OFF.Define(this)
-                .WithReservedBits(0, 1)
-                .WithValueField(1, NumberOfStages, out frceOff, name: "FRCE_OFF")
+                .WithValueField(0, NumberOfStages, out frceOff, name: "FRCE_OFF")
                 .WithReservedBits(25, 7);
 
             Registers.WDSEL.Define(this)
-                .WithReservedBits(0, 1)
-                .WithValueField(1, NumberOfStages, out wdsel, name: "WDSEL")
+                .WithValueField(0, NumberOfStages, out wdsel, name: "WDSEL")
                 .WithReservedBits(25, 7);
 
             Registers.DONE.Define(this)
-                .WithReservedBits(0, 1)
-                .WithValueField(1, NumberOfStages, FieldMode.Read,
+                .WithValueField(0, NumberOfStages, FieldMode.Read,
                     valueProviderCallback: _ => ~frceOff.Value & AllStages, name: "DONE")
                 .WithReservedBits(25, 7);
         }
@@ -62,8 +61,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private IValueRegisterField frceOff;
         private IValueRegisterField wdsel;
 
-        // OTP (bit 1) to PROC1 (bit 24)
-        private const int NumberOfStages = 24;
+        // PROC_COLD (bit 0) to PROC1 (bit 24)
+        private const int NumberOfStages = 25;
         private const ulong AllStages = (1ul << NumberOfStages) - 1;
 
         private enum Registers

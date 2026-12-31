@@ -108,9 +108,9 @@ include $ORIGIN/../emulation/externals/segment_display.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.SegmentDisplay"
 
 
-include $ORIGIN/../emulation/peripherals/power/rp2350_powman.cs
-EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350Powman"
 include $ORIGIN/../emulation/peripherals/memory/rp_bootrom.cs
 include $ORIGIN/../emulation/peripherals/otp/rp2350_otp.cs
 include $ORIGIN/../emulation/peripherals/psm/rp2040_psm.cs
 include $ORIGIN/../emulation/peripherals/psm/rp2350_psm.cs
+include $ORIGIN/../emulation/peripherals/power/rp2350_powman.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350Powman"

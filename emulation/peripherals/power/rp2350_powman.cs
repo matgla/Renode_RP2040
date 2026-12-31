@@ -10,197 +10,125 @@ using System;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
-using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Power manager of RP2350 (datasheet 6.4). Only what the bootrom and the
-    // reset reasons need is modelled: CHIP_RESET, SCRATCH0-7, BOOT0-3 and
-    // WDSEL, with the 0x5afe password of protected writes. All other
-    // registers are stored with their reset values and writable bits.
+    // reset reasons need is modelled: CHIP_RESET, SCRATCH0-7, BOOT0-3,
+    // BOOTDIS and WDSEL, with the 0x5afe password of protected writes. All
+    // other registers are stored with their reset values and writable bits.
     //
     // The reset source is recorded in CHIP_RESET. The first reset is a
     // power-on reset, "machine Reset" is the RUN pin. A watchdog reboot
-    // reports the level selected by POWMAN WDSEL, or a PSM reset when no
-    // level is selected: the model resets everything on a watchdog reboot
-    // (PLAN_boot 1.3, M7), as the SDK does with PSM WDSEL. SCRATCH and
-    // BOOT survive a watchdog reboot, a RUN reset clears them. DOUBLE_TAP
-    // survives a RUN reset, RESCUE_FLAG does not.
-    public class RP2350Powman : RP2040PeripheralBase
+    // reports the level selected by WDSEL. Such a reset is of chip level: it
+    // resets the watchdog, too (7.3.3). SCRATCH and BOOT survive a watchdog
+    // reboot, a RUN reset clears them. DOUBLE_TAP survives a RUN reset,
+    // RESCUE_FLAG does not. Nothing sets RESCUE_FLAG yet.
+    //
+    // Assumptions, not measured:
+    // - a watchdog reboot without a level in WDSEL is reported as a PSM reset
+    // - a soft reset of POWMAN (WDSEL.RESET_POWMAN) keeps WDSEL
+    public class RP2350Powman : RP2040PeripheralBase, IWatchdogResetLevel
     {
-        public RP2350Powman(IMachine machine, ulong address, RP2040Watchdog watchdog) : base(machine, address)
+        public RP2350Powman(IMachine machine, ulong address, RP2040Watchdog watchdog, RP2350PSM psm) : base(machine, address)
         {
             this.watchdog = watchdog;
+            this.psm = psm;
             stored = new uint[RegisterCount];
             DefineRegisters();
             Reset();
+            watchdog.ResetLevel = this;
         }
+
+        // A reboot by the watchdog resets the whole chip, not only the stages selected in PSM
+        public bool IsChipLevel => SelectedLevels != 0;
 
         public override void Reset()
         {
-            var keptWdsel = stored[WdselIndex];
             base.Reset();
-            badPasswd = false;
+            var doubleTap = stored[ChipResetIndex] & DoubleTapBit;
             if (firstReset)
             {
-                hadFlags = HadPor;
-                rescueFlag = false;
-                doubleTap = false;
-                ResetStored();
+                Restore(0, RegisterCount);
+                stored[ChipResetIndex] = HadPor;
             }
             else if (watchdog.IsRebooting)
             {
-                if ((keptWdsel & WdselResetPowmanAsync) != 0)
-                {
-                    // Hard reset of POWMAN: everything returns to its reset
-                    // value, except the AON scratch and BOOT registers
-                    hadFlags = HadWatchdogResetPowmanAsync;
-                    ResetStoredKeepingAon();
-                }
-                else if ((keptWdsel & WdselResetPowman) != 0)
-                {
-                    // Soft reset of POWMAN: WDSEL itself is kept, so the
-                    // level can be selected again
-                    hadFlags = HadWatchdogResetPowman;
-                    ResetStoredKeepingAon();
-                    stored[WdselIndex] = keptWdsel;
-                }
-                else if ((keptWdsel & WdselResetSwcore) != 0)
-                {
-                    hadFlags = HadWatchdogResetSwcore;
-                }
-                else if ((keptWdsel & WdselResetPsm) != 0)
-                {
-                    hadFlags = HadWatchdogResetPsm;
-                }
-                else
-                {
-                    hadFlags = HadWatchdogResetPsm;
-                }
+                ResetByWatchdog();
             }
             else
             {
-                // RUN pin: hard reset of POWMAN, AON scratch and BOOT are
-                // cleared, DOUBLE_TAP is kept
-                hadFlags = HadRunLow;
-                rescueFlag = false;
-                ResetStored();
+                Restore(0, RegisterCount);
+                stored[ChipResetIndex] = HadRunLow | doubleTap;
             }
             firstReset = false;
         }
 
-        private void ResetStored()
+        // SCRATCH and BOOT survive every reset by the watchdog (datasheet 7.3.1)
+        private void ResetByWatchdog()
         {
-            for (var i = 0; i < RegisterCount; ++i)
+            var levels = SelectedLevels;
+            var flags = stored[ChipResetIndex] & (RescueFlagBit | DoubleTapBit);
+            var wdsel = stored[WdselIndex];
+            var bootdis = stored[BootdisIndex];
+            var had = HadWatchdogResetPsm;
+
+            if ((levels & (WdselResetPowmanAsync | WdselResetPowman)) != 0)
             {
-                stored[i] = ResetValues[i];
+                var async = (levels & WdselResetPowmanAsync) != 0;
+                had = async ? HadWatchdogResetPowmanAsync : HadWatchdogResetPowman;
+                Restore(0, Scratch0Index);
+                Restore(Boot3Index + 1, RegisterCount);
+                stored[WdselIndex] = async ? 0 : wdsel;
             }
-        }
-
-        // A watchdog reset of POWMAN does not reset the AON scratch and
-        // BOOT registers (datasheet 7.3.1)
-        private void ResetStoredKeepingAon()
-        {
-            var kept = new uint[Boot3Index - Scratch0Index + 1];
-            Array.Copy(stored, Scratch0Index, kept, 0, kept.Length);
-            ResetStored();
-            Array.Copy(kept, 0, stored, Scratch0Index, kept.Length);
-        }
-
-        public override void WriteDoubleWord(long offset, uint value)
-        {
-            if (offset == ChipResetOffset)
+            else if ((levels & WdselResetSwcore) != 0)
             {
-                if (((value >> 16) & 0xffff) != Password)
-                {
-                    badPasswd = true;
-                    return;
-                }
-                // HAD_* are read-only, only DOUBLE_TAP and RESCUE_FLAG are written
-                doubleTap = (value & 1) != 0;
-                if ((value & RescueFlagBit) != 0)
-                {
-                    rescueFlag = false;
-                }
-                return;
+                had = HadWatchdogResetSwcore;
             }
-            base.WriteDoubleWord(offset, value);
+
+            if (levels != 0)
+            {
+                // The next boot ignores BOOT0-3 when NEXT was set
+                stored[BootdisIndex] = (bootdis & BootdisNow) | ((bootdis & BootdisNext) != 0 ? BootdisNow : 0);
+            }
+            stored[ChipResetIndex] = had | flags;
         }
 
-        // The alias value carries the password in its top bits, which the
-        // computed write to the base register does not. Check it here and
-        // write only the low bits, with the check bypassed in the callback.
+        // POWMAN ignores the watchdog when PSM does not reset CLOCKS or an earlier stage
+        private uint SelectedLevels => (psm.Wdsel & PsmStagesUpToClocks) != 0 ? stored[WdselIndex] : 0;
+
+        private void Restore(int first, int end)
+        {
+            Array.Copy(ResetValues, first, stored, first, end - first);
+        }
+
         public override void WriteDoubleWordXor(long offset, uint value)
         {
-            if (!CheckAliasPassword(offset, value))
-            {
-                return;
-            }
-            if (offset == ChipResetOffset && (value & 1) != 0)
-            {
-                doubleTap = !doubleTap;
-                return;
-            }
-            bypassPasswordCheck = true;
-            base.WriteDoubleWordXor(offset, value & 0xffff);
-            bypassPasswordCheck = false;
+            WriteAlias(offset, value, (current, bits) => current ^ bits, true);
         }
 
         public override void WriteDoubleWordSet(long offset, uint value)
         {
-            if (!CheckAliasPassword(offset, value))
-            {
-                return;
-            }
-            if (offset == ChipResetOffset)
-            {
-                if ((value & 1) != 0)
-                {
-                    doubleTap = true;
-                }
-                if ((value & RescueFlagBit) != 0)
-                {
-                    rescueFlag = false;
-                }
-                return;
-            }
-            bypassPasswordCheck = true;
-            base.WriteDoubleWordSet(offset, value & 0xffff);
-            bypassPasswordCheck = false;
+            WriteAlias(offset, value, (current, bits) => current | bits, false);
         }
 
         public override void WriteDoubleWordClear(long offset, uint value)
         {
-            if (!CheckAliasPassword(offset, value))
-            {
-                return;
-            }
-            if (offset == ChipResetOffset)
-            {
-                if ((value & 1) != 0)
-                {
-                    doubleTap = false;
-                }
-                if ((value & RescueFlagBit) != 0)
-                {
-                    rescueFlag = false;
-                }
-                return;
-            }
-            bypassPasswordCheck = true;
-            base.WriteDoubleWordClear(offset, value & 0xffff);
-            bypassPasswordCheck = false;
+            WriteAlias(offset, value, (current, bits) => current & ~bits, true);
         }
 
-        private bool CheckAliasPassword(long offset, uint value)
+        // The password is in the value written to the alias. As in the other peripherals the XOR
+        // and CLEAR aliases clear a write-one-to-clear bit, SET does not.
+        private void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation, bool clears)
         {
-            if (offset > LastProtectedOffset || ((value >> 16) & 0xffff) == Password)
+            var index = (int)(offset / 4);
+            if (index >= RegisterCount || !RemovePassword(index, ref value))
             {
-                return true;
+                return;
             }
-            badPasswd = true;
-            return false;
+            var mask = WriteClearMasks[index];
+            Store(index, (operation(stored[index], value) & ~mask) | (clears ? value & mask : 0));
         }
 
         private void DefineRegisters()
@@ -208,99 +136,82 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             for (var i = 0; i < RegisterCount; ++i)
             {
                 var index = i;
-                if (index == BadPasswdIndex)
-                {
-                    RegistersCollection.DefineRegister(0)
-                        .WithValueField(0, 32,
-                            valueProviderCallback: _ => badPasswd ? 1ul : 0ul,
-                            writeCallback: (_, value) =>
+                RegistersCollection.DefineRegister(index * 4)
+                    .WithValueField(0, 32,
+                        valueProviderCallback: _ => stored[index],
+                        writeCallback: (_, value) =>
+                        {
+                            var bits = (uint)value;
+                            if (RemovePassword(index, ref bits))
                             {
-                                if (!bypassPasswordCheck && ((value >> 16) & 0xffff) != Password)
-                                {
-                                    badPasswd = true;
-                                    return;
-                                }
-                                // WC: writing 1 clears it
-                                if ((value & 1) != 0)
-                                {
-                                    badPasswd = false;
-                                }
-                            }, name: "BADPASSWD");
-                }
-                else if (index == ChipResetIndex)
-                {
-                    // HAD_* are read-only, DOUBLE_TAP and RESCUE_FLAG are
-                    // written. Writes are handled in WriteDoubleWord, which
-                    // sees the whole value and the password
-                    RegistersCollection.DefineRegister(ChipResetOffset)
-                        .WithValueField(0, 32,
-                            valueProviderCallback: _ => hadFlags | (rescueFlag ? RescueFlagBit : 0u) | (doubleTap ? 1u : 0u),
-                            writeCallback: (_, __) => { },
-                            name: "CHIP_RESET");
-                }
-                else
-                {
-                    RegistersCollection.DefineRegister(index * 4)
-                        .WithValueField(0, 32,
-                            valueProviderCallback: _ => (ulong)stored[index],
-                            writeCallback: (_, value) => WriteStored(index, (uint)value),
-                            name: Names[index]);
-                }
+                                Store(index, bits);
+                            }
+                        },
+                        name: Names[index]);
             }
         }
 
-        private void WriteStored(int index, uint value)
+        // Protected registers ignore a write without the password. The unprotected ones have 32 bits
+        private bool RemovePassword(int index, ref uint value)
         {
-            if (!bypassPasswordCheck && index * 4 <= LastProtectedOffset && ((value >> 16) & 0xffff) != Password)
+            if (index > LastProtectedIndex)
             {
-                // Protected registers ignore a write without the password
-                badPasswd = true;
-                return;
+                return true;
             }
-            // RW bits take the written value, WC bits are cleared by a 1,
-            // RO bits keep their reset value
+            if (value >> 16 != Password)
+            {
+                stored[BadPasswdIndex] = 1;
+                return false;
+            }
+            value &= 0xffff;
+            return true;
+        }
+
+        // RW bits take the written value, WC bits are cleared by a 1, RO bits do not change
+        private void Store(int index, uint value)
+        {
+            if (index == BootdisIndex)
+            {
+                // NEXT can be set, but not cleared by software
+                value |= stored[index] & BootdisNext;
+            }
             stored[index] = (stored[index] & ~WritableMasks[index]) | (value & WritableMasks[index]);
             stored[index] &= ~(value & WriteClearMasks[index]);
         }
 
         private readonly RP2040Watchdog watchdog;
-        private uint[] stored;
-        private uint hadFlags;
-        private bool rescueFlag;
-        private bool doubleTap;
-        private bool badPasswd;
-        private bool bypassPasswordCheck;
+        private readonly RP2350PSM psm;
+        private readonly uint[] stored;
         private bool firstReset = true;
 
         private const uint Password = 0x5afe;
-        private const long LastProtectedOffset = 0xac;
+        private const int LastProtectedIndex = 0xac / 4;
 
         private const int BadPasswdIndex = 0;
         private const int ChipResetIndex = 11;
         private const int WdselIndex = 12;
+        private const int BootdisIndex = 42;
         private const int Scratch0Index = 44;
         private const int Boot3Index = 55;
-        private const long ChipResetOffset = 0x2c;
 
+        private const uint DoubleTapBit = 0x1;
         private const uint RescueFlagBit = 0x10;
+        private const uint BootdisNow = 0x1;
+        private const uint BootdisNext = 0x2;
+
+        // PROC_COLD, OTP, ROSC, XOSC, RESETS, CLOCKS
+        private const uint PsmStagesUpToClocks = 0x3f;
 
         private const uint HadPor = 1u << 16;
-        private const uint HadBor = 1u << 17;
         private const uint HadRunLow = 1u << 18;
-        private const uint HadDpResetReq = 1u << 19;
-        private const uint HadRescue = 1u << 21;
         private const uint HadWatchdogResetPowmanAsync = 1u << 22;
         private const uint HadWatchdogResetPowman = 1u << 23;
         private const uint HadWatchdogResetSwcore = 1u << 24;
-        private const uint HadSwcorePd = 1u << 25;
-        private const uint HadGlitchDetect = 1u << 26;
-        private const uint HadHzdSysResetReq = 1u << 27;
         private const uint HadWatchdogResetPsm = 1u << 28;
 
         private const uint WdselResetPowmanAsync = 1u << 0;
         private const uint WdselResetPowman = 1u << 4;
         private const uint WdselResetSwcore = 1u << 8;
-        private const uint WdselResetPsm = 1u << 12;
 
         private const int RegisterCount = 60;
 
@@ -318,6 +229,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
         };
 
+        // Self-clearing bits (TIMER) are left out, they read 0
         private static readonly uint[] WritableMasks =
         {
             0x00000000, 0x0000b170, 0x00000000, 0x000001f2, 0x000001f6, 0x000001f6,
@@ -325,7 +237,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             0x00001111, 0x000011f3, 0x000000f0, 0x000007ff, 0x0000ffff, 0x0000713f,
             0x0000713f, 0x00000013, 0x0000003f, 0x0000ffff, 0x0000ffff, 0x0000ffff,
             0x0000ffff, 0x0000ffff, 0x0000ffff, 0x0000ffff, 0x00000000, 0x00000000,
-            0x0000ffff, 0x0000ffff, 0x0000ffff, 0x0000ffff, 0x00002737, 0x000001ff,
+            0x0000ffff, 0x0000ffff, 0x0000ffff, 0x0000ffff, 0x00002033, 0x000001ff,
             0x000001ff, 0x000001ff, 0x000001ff, 0x00000000, 0x00000000, 0x00000001,
             0x00000002, 0x0000000f, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,
             0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff, 0xffffffff,

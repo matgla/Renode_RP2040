@@ -19,6 +19,12 @@ using System;
 namespace Antmicro.Renode.Peripherals.Timers
 {
 
+    // Tells whether a reboot by the watchdog is a reset of chip level
+    public interface IWatchdogResetLevel
+    {
+        bool IsChipLevel { get; }
+    }
+
     // RP2040 watchdog with its own tick generator (TICK register). RP2350 watchdog is the
     // same except the tick comes from the TICKS block, which is passed as ticks.
     public class RP2040Watchdog : RP2040PeripheralBase
@@ -56,8 +62,9 @@ namespace Antmicro.Renode.Peripherals.Timers
             enabled = false;
             // A reset by the watchdog keeps REASON and the scratch registers, so that
             // the bootrom can vector boot and firmware can read the reason. A reset
-            // by the RUN pin ("machine Reset") clears them. SRAM is kept in both cases.
-            if (!IsRebooting)
+            // by the RUN pin ("machine Reset") clears them, a reset of chip level selected in
+            // POWMAN of RP2350 does it, too. SRAM is kept in all cases.
+            if (!IsRebooting || chipLevelReboot)
             {
                 forced = false;
                 rebootedByTimer = false;
@@ -70,6 +77,9 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         // True while the machine is reset by the watchdog, for registers that such a reset keeps
         public bool IsRebooting { get; private set; }
+
+        // Set by POWMAN of RP2350, RP2040 has no levels
+        public IWatchdogResetLevel ResetLevel { get; set; }
 
         // Tick output for the system timer (RP2040): clk_ref / CYCLES while
         // the tick generator is enabled, 0 otherwise. One tick per count;
@@ -235,6 +245,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 rebootPending = false;
                 IsRebooting = true;
+                // Before the reset, it changes the registers which select the level
+                chipLevelReboot = ResetLevel?.IsChipLevel ?? false;
                 try
                 {
                     machine.Reset();
@@ -253,6 +265,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         private bool tickStopped;
         private bool enabled;
         private bool rebootPending;
+        private bool chipLevelReboot;
 
         private IFlagRegisterField pauseJtag;
         private IFlagRegisterField pauseDbg0;

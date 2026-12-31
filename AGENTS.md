@@ -36,13 +36,13 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
 | **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
-| **PSM** | 🟡 Partial | 🟡 Partial | Registers stored, `DONE` is `FRCE_ON & ~FRCE_OFF`; RP2350 keeps `WDSEL` over a watchdog reboot. `FRCE_OFF` does not halt or reset a core, and `Reset()` does nothing (RP2040 `DONE` reads 0 after reset) |
+| **PSM** | 🟡 Partial | 🟡 Partial | Registers stored. RP2040: `DONE` is `FRCE_ON & ~FRCE_OFF` (0 after reset), `Reset()` does nothing. RP2350: `DONE` is all stages except `FRCE_OFF`, `WDSEL` is kept over a watchdog reboot. `FRCE_OFF` does not halt or reset a core |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
 | **RISC-V cores (Hazard3)** | — | 🔴 None |  |
 | **QMI** | — | 🟡 Partial | Direct mode over the flash chip, immediate. XIP reads do not use it, M0/M1 and address translation are only stored, no AUTO_CS0N, nothing on CS1 |
 | **OTP** | — | 🟡 Partial | Only `SW_LOCK0-63`, without an effect. OTP data reads 0 (blank chip) |
-| **POWMAN** | — | 🟡 Partial | RP2350: `CHIP_RESET`, `SCRATCH0-7`, `BOOT0-3`, `WDSEL` with the `0x5afe` password; reset reasons in `CHIP_RESET`, other registers stored. Rescue/double-tap/brownout resets not modelled as sources |
+| **POWMAN** | — | 🟡 Partial | RP2350: `CHIP_RESET`, `SCRATCH0-7`, `BOOT0-3`, `WDSEL` with the `0x5afe` password; reset reasons in `CHIP_RESET`, `BOOTDIS`, other registers stored. A level selected in `WDSEL` is a chip-level reset: it also clears the watchdog scratch registers and REASON, and it needs CLOCKS or an earlier stage in PSM `WDSEL`. A watchdog reboot without a level is reported as a PSM reset, which is an assumption. Rescue/double-tap/brownout resets not modelled as sources |
 | **HSTX, TRNG, SHA256** | — | 🔴 None |  |
 
 ## Technology Stack
