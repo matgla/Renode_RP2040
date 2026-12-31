@@ -187,6 +187,8 @@ namespace Antmicro.Renode.Peripherals.UART
         public override void Reset()
         {
             base.Reset();
+            // Interrupt masks are changed by a callback of IMSC, which isn't called when the same value is written again.
+            RegistersCollection.Reset();
             IRQ.Unset();
             DMAReceiveRequest.Unset();
             DMATransmitRequest.Unset();
@@ -196,34 +198,16 @@ namespace Antmicro.Renode.Peripherals.UART
                 interruptRawStatuses[i] = false;
                 interruptMasks[i] = false;
             }
-            enableFifoBuffers.Value = false;
-            evenParitySelect.Value = false;
             fractionalBaudRate = 0;
             integerBaudRate = 1;
-            loopbackEnable.Value = false;
-            parityEnable.Value = false;
-            receiveEnable.Value = false;
-            receiveInterruptFifoLevelSelect.Value = 0;
-            stickParitySelect.Value = false;
-            transmitEnable.Value = false;
-            twoStopBitsSelect.Value = false;
-            uartEnable.Value = false;
-            dmaRxEnable.Value = false;
-            wordLength.Value = WordLength.FiveBits;
-            receiveFifoSize = 0;
-            receiveInterruptTriggerPoint = 0;
             dreqGenerator.Stop();
-            dreqGeneratorEnabled = false;
-            // receiveFifoSize and receiveInterruptTriggerPoint depend on register values.
-            UpdateReceiveFifoSize();
-            UpdateReceiveInterruptTriggerPoint();
-
-            System.Array.ForEach(interruptRawStatuses, status => status = false);
-            System.Array.ForEach(interruptMasks, mask => mask = false);
-            UpdateInterrupts();
             dreqGeneratorEnabled = false;
             receiveDreqGenerator.Stop();
             receiveDreqGeneratorEnabled = false;
+            // receiveFifoSize and receiveInterruptTriggerPoint depend on register values.
+            UpdateReceiveFifoSize();
+            UpdateReceiveInterruptTriggerPoint();
+            UpdateInterrupts();
         }
 
         public void WriteDoubleWord(long offset, uint value)

@@ -52,6 +52,14 @@ uart0:
     DMATransmitRequest -> dma@20
     DMAReceiveRequest -> dma@21
 
+uart1: UART.RP2040Uart @ sysbus 0x40038000
+    address: 0x40038000
+
+uart1:
+    IRQ -> nvic0@21
+    DMATransmitRequest -> dma@22
+    DMAReceiveRequest -> dma@23
+
 // raspberrypi,rp2040 overlay
 
 sysbus:

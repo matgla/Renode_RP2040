@@ -15,11 +15,11 @@ Transfer requests (DREQ) of RP2040:
 | Request | State |
 | :--- | :--- |
 | PIO0, PIO1 (0-15) | ✅ |
-| UART0 (20, 21) | ✅ |
+| UART0 (20, 21), UART1 (22, 23) | ✅ |
 | ADC (36) | ✅ |
 | SSI (38, 39) | ✅ |
 | Permanent (`0x3f`) | ✅ |
-| SPI, UART1, I2C, PWM, XIP stream | ❌, the transfer never ends |
+| SPI, I2C, PWM, XIP stream | ❌, the transfer never ends |
 | Timers of the DMA (`0x3b`-`0x3e`) | ❌, the transfer never ends |
 
 ## What works

@@ -7,7 +7,7 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | UART1, RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
+| RP2040 | RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
 | RP2350 | DMA, PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
 
 ## Known bugs
