@@ -138,8 +138,6 @@ LoadFirmware Matches Bin
     ${offset}=        Evaluate    hex(len(open($HELLO_SERIAL + ".bin", "rb").read()) + 4096)
     Register Should Be    0x10000000    ${offset}    0xffffffff
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
-
 BT3 Machine Reset Clears Scratch
     Prepare Boot
     Write Register     ${WATCHDOG_BASE}    0x18    0x20040000
@@ -155,6 +153,20 @@ BT3 Machine Reset After Watchdog Reboot Clears Reason And Scratch
     Execute Command    machine Reset
     Register Should Be    ${WATCHDOG_BASE}    0x08    0
     Register Should Be    ${WATCHDOG_BASE}    0x18    0
+
+BT9 LoadFirmware Keeps Flash End
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+    # .flash_end, the last IMAGE_DEF, is the last 20 bytes of the .bin file. The .bss
+    # segment has the same physical address and file size 0
+    ${image}=          Evaluate    open($HELLO_SERIAL + ".bin", "rb").read()
+    ${offset}=         Evaluate    hex(len($image) - 20)
+    ${expected}=       Evaluate    int.from_bytes($image[-20:-16], "little")
+    Should Be Equal As Integers    ${expected}    0xffffded3
+    Register Should Be    0x10000000    ${offset}    ${expected}
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT5 Core 0 From Address 0 Boots Flash
     [Tags]    BT5    robot:skip-on-failure
@@ -186,18 +198,6 @@ BT8 Bootram Aliases
     Execute Command    sysbus WriteWord 0x400e235c 1
     ${value}=          Execute Command    sysbus ReadDoubleWord 0x400e035c
     Should Be Equal As Integers    ${value.strip()}    1
-
-BT9 LoadFirmware Keeps Flash End
-    Prepare Boot
-    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
-    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
-    # .flash_end, the last IMAGE_DEF, is the last 20 bytes of the .bin file. The .bss
-    # segment has the same physical address and file size 0
-    ${image}=          Evaluate    open($HELLO_SERIAL + ".bin", "rb").read()
-    ${offset}=         Evaluate    hex(len($image) - 20)
-    ${expected}=       Evaluate    int.from_bytes($image[-20:-16], "little")
-    Should Be Equal As Integers    ${expected}    0xffffded3
-    Register Should Be    0x10000000    ${offset}    ${expected}
 
 BT11 Watchdog Vector Is Used With The Test Scripts
     # prepare_rp2350.resc starts core 0 from flash, so a reboot skips the bootrom

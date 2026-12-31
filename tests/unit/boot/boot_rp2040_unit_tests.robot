@@ -150,7 +150,36 @@ LoadFirmware Matches Bin
     ${offset}=        Evaluate    hex(len(open($HELLO_SERIAL + ".bin", "rb").read()) + 4096)
     Register Should Be    0x10000000    ${offset}    0xffffffff
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+LoadFirmware Loads A Bin File
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    loadFirmware @${HELLO_SERIAL}.bin
+    Flash Should Match Bin
+
+LoadFirmware Starts Both Cores From The Bootrom
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Execute Command    cpu0 VectorTableOffset 0x20000000
+    Execute Command    cpu1 VectorTableOffset 0x20000000
+    Execute Command    loadFirmware @${HELLO_SERIAL}.elf
+    Vector Table Should Be    cpu0    0
+    Vector Table Should Be    cpu1    0
+
+LoadFirmware Of A Missing File Fails And Keeps Flash
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    Write Register     0x10000000    0x00000    0x12345678
+    Loading Should Fail    ${CURDIR}/missing.bin
+    Loading Should Fail    ${CURDIR}/missing.elf
+    Register Should Be    0x10000000    0x00000    0x12345678
+
+LoadFirmware Of A Truncated Elf Fails
+    Prepare Boot
+    Execute Command    include @${CURDIR}/../../../cores/load_firmware.py
+    ${path}=           Evaluate    tempfile.mkstemp(suffix=".elf")[1]    tempfile
+    Evaluate           open($path, "wb").write(open($HELLO_SERIAL + ".elf", "rb").read(3000))
+    Loading Should Fail    ${path}
+    [Teardown]         Evaluate    os.remove($path)    os
 
 BT1 Watchdog Vector Boot To Sram
     Prepare Boot
@@ -185,6 +214,8 @@ BT4 Chip Erase Gives Erased Flash
     Execute Command    python "flash = monitor.Machine['sysbus.xip_ssi.xip_flash']; flash.Transmit(0x06); flash.FinishTransmission(); flash.Transmit(0xc7); flash.FinishTransmission()"
     Register Should Be    0x10000000    0x00000    0xffffffff
     Register Should Be    0x10000000    0x01000    0xffffffff
+
+# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
 
 BT14 Psm Reset Of Core 1
     [Tags]    BT14    robot:skip-on-failure

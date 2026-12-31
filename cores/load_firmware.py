@@ -16,13 +16,15 @@
 #       the flash image. See BT9 in plans/generalization/PLAN_boot.txt.
 # .bin: LoadBinary to the flash base.
 #
-# Flash is filled with 0xff (erased state) before the image is loaded.
+# The whole flash is filled with 0xff (erased state) before the image is loaded,
+# so a second loadFirmware removes the first image. Add further images (e.g. an
+# application next to a bootloader) with sysbus LoadELF or LoadBinary.
+# An error stops the calling script.
 # After loading both cores start from the bootrom (VectorTableOffset 0),
 # because LoadELF guesses a vector table. Scripts that want a different
 # start (prepare_rp2350.resc, flash/nuke) set it after loadFirmware.
 
 import clr
-import os
 import struct
 
 clr.AddReference("Infrastructure")
@@ -40,13 +42,25 @@ def _fill_flash():
         monitor.Machine["sysbus"].WriteBytes(chunk, FLASH_BASE + offset)
 
 
-def _rewrite_load_segments(path):
+def _parse(command):
+    # Parse prints the error and returns False, the calling script would go on
+    if not monitor.Parse(command):
+        raise Exception("Command failed: %s" % command)
+
+
+def _read_file(path):
     with open(path, "rb") as f:
-        data = f.read()
+        return f.read()
+
+
+def _check_elf(path, data):
     if data[:4] != b"\x7fELF":
         raise Exception("Not an ELF file: %s" % path)
     if data[4:5] != b"\x01":
         raise Exception("Only 32-bit ELF files are supported: %s" % path)
+
+
+def _rewrite_load_segments(data):
     phoff = struct.unpack("<I", data[28:32])[0]
     phentsize, phnum = struct.unpack("<HH", data[42:46])
     for i in range(phnum):
@@ -63,11 +77,16 @@ def _rewrite_load_segments(path):
 def mc_loadFirmware(path):
     if path.startswith("@"):
         path = path[1:]
+    is_bin = path.lower().endswith(".bin")
+    # Before flash is erased, so that a wrong path changes nothing
+    data = _read_file(path)
+    if not is_bin:
+        _check_elf(path, data)
     _fill_flash()
-    if path.lower().endswith(".bin"):
-        monitor.Parse("sysbus LoadBinary @%s 0x%x" % (path, FLASH_BASE))
+    if is_bin:
+        _parse("sysbus LoadBinary @%s 0x%x" % (path, FLASH_BASE))
     else:
-        monitor.Parse("sysbus LoadELF @%s" % path)
-        _rewrite_load_segments(path)
+        _parse("sysbus LoadELF @%s" % path)
+        _rewrite_load_segments(data)
     for cpu in ("cpu0", "cpu1"):
-        monitor.Parse("sysbus.%s VectorTableOffset 0x0" % cpu)
+        _parse("sysbus.%s VectorTableOffset 0x0" % cpu)

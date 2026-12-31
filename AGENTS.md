@@ -224,7 +224,7 @@ See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentat
 renode --console run_firmware.resc
 
 # Inside Renode console:
-(monitor) $global.FIRMWARE=your_firmware.elf
+(monitor) $global.FIRMWARE=@your_firmware.elf
 (monitor) include @run_firmware.resc
 
 # Or for Raspberry Pico specifically:

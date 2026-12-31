@@ -79,6 +79,16 @@ Flash Should Match Bin
     # The flash image after loadFirmware must be byte-for-byte the .bin file
     Execute Command    python "bin = [ord(c) for c in open('${HELLO_SERIAL}.bin', 'rb').read()]; flash = list(monitor.Machine['sysbus'].ReadBytes(0x10000000, len(bin))); assert flash == bin, 'flash differs from .bin'"
 
+Vector Table Should Be
+    [Arguments]        ${cpu}    ${expected}
+    ${value}=          Get Number    ${cpu} VectorTableOffset
+    Should Be Equal As Integers    ${value}    ${expected}
+
+Loading Should Fail
+    # The command itself has to fail, a printed error does not stop a script in the console
+    [Arguments]        ${path}
+    Run Keyword And Expect Error    *Command 'loadFirmware*failed*    Execute Command    loadFirmware @${path}
+
 Set Core 1 Loop In Sram
     # vector table at 0x20010000: SP, then the loop at 0x20010010 (b .)
     Execute Command    sysbus WriteDoubleWord 0x20010000 0x20042000

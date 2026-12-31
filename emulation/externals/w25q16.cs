@@ -69,12 +69,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                 return;
             }
             // Erased flash reads 0xff, not 0
-            var erased = new byte[underlyingMemory.Size];
-            for (ulong i = 0; i < (ulong)erased.Length; ++i)
-            {
-                erased[i] = EmptyByte;
-            }
-            underlyingMemory.WriteBytes(0, erased);
+            EraseBytesInRange(new Range(0, (ulong)underlyingMemory.Size));
         }
 
         public void EraseSector(int sectorSize)
