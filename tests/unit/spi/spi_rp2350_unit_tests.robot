@@ -22,6 +22,18 @@ ${SPH0_MIN}     0.0016
 ${SPH0_MAX}     0.0019
 ${SPH1_MIN}     0.0014
 ${SPH1_MAX}     0.0016
+# Mid-transfer change: PERI_DIV 2 halves clk_peri
+${XOSC_BASE}             0x40048000
+${PERI_CHANGE_OFFSET}    0x4c
+${PERI_CHANGE_VALUE}    0x20000
+${PERI_RESTORE_VALUE}    0x10000
+${PERI_CHANGE_ENABLE_XOSC}    False
+${PERI_CHANGE_MIN}    0.0022
+${PERI_CHANGE_MAX}    0.0027
+# DMA channel: increment of the write address, CHAIN_TO and TREQ_SEL
+${DMA_INCR_WRITE}    6
+${DMA_CHAIN_TO}      13
+${DMA_TREQ}          17
 
 *** Test Cases ***
 
@@ -57,6 +69,9 @@ Waveform Matches The Mode
 
 Timing Does Not Depend On Pins Or Phase
     Timing Should Not Depend On Pins Or Phase
+
+Clk Peri Change Mid Transfer
+    Clk Peri Change Mid Transfer
 
 Rtris Comes 32 Periods After Bsy
     Rtris Comes 32 Periods After Bsy
@@ -125,3 +140,18 @@ Tx Is Released When Idle Or Not Selected
 
 Chip Select Pin Ends The Transmission
     Chip Select Pin Ends The Transmission
+
+Sixteen Bit Device Frames
+    Sixteen Bit Device Frames
+
+Finish Transmission Comes Once Per Selection
+    Finish Transmission Comes Once Per Selection
+
+Multiplexer Connects Two Devices
+    Multiplexer Connects Two Devices
+
+Dma Transfers On Both Controllers
+    Dma Transfers On Both Controllers
+
+Slave Takes A Word When It Is Selected
+    Slave Takes A Word When It Is Selected

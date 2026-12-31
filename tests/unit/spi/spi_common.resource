@@ -330,6 +330,39 @@ Timing Should Not Depend On Pins Or Phase
     Execute Command    sysbus.spi0 Reset
     Timing Of Eight Frames    0x87    ${SPH1_MIN}    ${SPH1_MAX}    0
 
+Clk Peri Change Mid Transfer
+    # 8 frames of 8 bits, SPH = 1, CPSR 250: 65 periods. Changing clk_peri
+    # after 0.5 ms changes only the following half periods, so the total is
+    # neither the unchanged time nor the changed rate for the whole transfer.
+    # The chip-specific files define the change and the ranges.
+    IF    ${PERI_CHANGE_ENABLE_XOSC}
+        Write    ${XOSC_BASE}    0x00    0xfabaa0
+    END
+    Set Quantum    0.000001
+    Write SPI    ${SSPCPSR}    0xfa
+    Write SPI    ${SSPCR0}    0x87
+    Write SPI    ${SSPCR1}    0x1
+    FOR    ${i}    IN RANGE    8
+        Write SPI    ${SSPDR}    ${i}
+    END
+    Write SPI    ${SSPCR1}    0x3
+    Run For    0.0005
+    Write    ${CLOCKS_BASE}    ${PERI_CHANGE_OFFSET}    ${PERI_CHANGE_VALUE}
+    ${elapsed}=    Set Variable    0.0005
+    FOR    ${i}    IN RANGE    60
+        Run For    0.0001
+        ${elapsed}=    Evaluate    ${elapsed} + 0.0001
+        ${busy}=    Bsy Bit
+        IF    ${busy} == 0
+            BREAK
+        END
+    END
+    Write    ${CLOCKS_BASE}    ${PERI_CHANGE_OFFSET}    ${PERI_RESTORE_VALUE}
+    Should Be True    ${PERI_CHANGE_MIN} <= ${elapsed} <= ${PERI_CHANGE_MAX}    elapsed ${elapsed}, expected ${PERI_CHANGE_MIN}..${PERI_CHANGE_MAX}
+    FOR    ${i}    IN RANGE    8
+        Should Receive    ${i}
+    END
+
 Rtris Comes 32 Periods After Bsy
     Configure Loopback    0x2    0x7    0x3
     Write Frames    0xa    0x5
@@ -555,6 +588,23 @@ Slave Drops A Frame When Cs Goes High
     Slave Should Send    0x87    0xa5    0x00
     Should Receive    0xa5
 
+Slave Takes A Word When It Is Selected
+    # Measured on RP2350: the word leaves the FIFO without a clock and is lost when CSn goes high
+    FOR    ${cr0}    IN    0x7    0x87
+        Prepare Slave    ${cr0}
+        Write Frames    0x96    0x69    0    0    0    0    0    0
+        ${sr}=    Read SPI    ${SSPSR}
+        Should Be Equal As Integers    ${sr}    0x10
+        Select Slave    ${True}
+        ${sr}=    Read SPI    ${SSPSR}
+        Should Be Equal As Integers    ${sr}    0x12
+        Select Slave    ${False}
+        Select Slave    ${True}
+        Slave Should Send    ${cr0}    0xa5    0x69
+        Select Slave    ${False}
+        Execute Command    sysbus.spi0 Reset
+    END
+
 Slave Sends A Word Written After It Is Selected
     Prepare Slave    0x7
     Select Slave    ${True}
@@ -722,13 +772,45 @@ Read Flash Id
     Execute Command    sysbus WriteDoubleWord 0xd0000010 0x20000
     RETURN    ${id}
 
-Chip Select Pin Ends The Transmission
+Set Chip Select
+    # GPIO17, driven by SIO
+    [Arguments]    ${high}
+    Execute Command    sysbus WriteDoubleWord 0xd0000010 ${{hex(${high} << 17)}}
+
+Prepare Chip Select
+    # The controller watches GPIO17
     Execute Command    Clear
     Execute Command    $platform_file=@${CURDIR}/${CHIP_SELECT_REPL}
     Prepare SPI
-    Execute Command    sysbus WriteDoubleWord 0xd0000010 0x20000
+    Set Chip Select    1
     Execute Command    sysbus WriteDoubleWord ${SIO_OE_SET} 0x20000
     Select Pin Function    17    5
+
+Connect Flash
+    Execute Command    machine LoadPlatformDescriptionFromString "flash_memory: Memory.MappedMemory @ sysbus 0x30000000 { size: 0x100000 }"
+    Execute Command    machine LoadPlatformDescriptionFromString "flash_device: SPI.W25QXX @ spi0 { underlyingMemory: flash_memory }"
+
+Recorded Should Be
+    [Arguments]    ${device}    ${expected}
+    ${events}=    Execute Command    ${device} Events
+    Should Be Equal    ${events.strip()}    ${expected}
+
+Sixteen Bit Device Frames
+    Prepare Chip Select
+    Connect Flash
+    Configure Loopback    0x2    0xf    0x2
+    # The device gets the high byte first: 0x9f asks for the ID, its first byte
+    # comes in the low byte of the same frame
+    Set Chip Select    0
+    Write Frames    0x9f00    0x0000
+    Run For    0.001
+    Set Chip Select    1
+    Should Receive    0x00ef
+    Should Receive    0x4014
+
+Chip Select Pin Ends The Transmission
+    Prepare Chip Select
+    Connect Flash
     Configure Loopback    0x2    0x7    0x2
     ${first}=    Read Flash Id
     Should Be Equal As Integers    ${first}[1]    0xef
@@ -738,3 +820,115 @@ Chip Select Pin Ends The Transmission
     # Without the end of the first transmission the command would not be recognised
     ${second}=    Read Flash Id
     Should Be Equal    ${second}    ${first}
+
+Finish Transmission Comes Once Per Selection
+    Execute Command    include @${CURDIR}/spi_recorder.cs
+    # GPIO17 is driven by SIO: SPH = 0 and 1, with gaps between the frames
+    Prepare Chip Select
+    Execute Command    machine LoadPlatformDescriptionFromString "recorder: SPI.SpiRecorder @ spi0"
+    Execute Command    sysbus.spi0.recorder Reset
+    FOR    ${cr0}    IN    0x7    0x87
+        Configure Loopback    0x2    ${cr0}    0x2
+        Set Chip Select    0
+        Exchange With Device    0x9f    0x01
+        ${received}=    Exchange With Device    0x02
+        Should Be Equal As Integers    ${received}[0]    0xfd
+        Set Chip Select    1
+        Exchange With Device    0x55
+    END
+    Recorded Should Be    sysbus.spi0.recorder    9f 01 02 | 9f 01 02 |
+
+    # CSn is driven by the controller: high after every frame with SPH = 0, after the last one with SPH = 1
+    Execute Command    Clear
+    Prepare SPI
+    Execute Command    machine LoadPlatformDescriptionFromString "recorder: SPI.SpiRecorder @ spi0"
+    Select SPI Pins
+    Configure Loopback    0x2    0x7    0x0
+    Write Frames    0x11    0x22
+    Write SPI    ${SSPCR1}    0x2
+    Run For    0.001
+    Recorded Should Be    sysbus.spi0.recorder    11 | 22 |
+    Execute Command    sysbus.spi0.recorder Reset
+    Configure Loopback    0x2    0x87    0x0
+    Write Frames    0x11    0x22
+    Write SPI    ${SSPCR1}    0x2
+    Run For    0.001
+    Recorded Should Be    sysbus.spi0.recorder    11 22 |
+
+Multiplexer Connects Two Devices
+    # Chip selects on GPIO17 and GPIO20, driven by SIO
+    Execute Command    include @${CURDIR}/spi_recorder.cs
+    Execute Command    sysbus WriteDoubleWord 0xd0000010 0x120000
+    Execute Command    sysbus WriteDoubleWord ${SIO_OE_SET} 0x120000
+    Execute Command    machine LoadPlatformDescriptionFromString "mux: SPI.SPIMultiplexer @ spi0 { init: { SetActiveLow 0; SetActiveLow 1 } }"
+    Execute Command    machine LoadPlatformDescriptionFromString "first: SPI.SpiRecorder @ mux 0"
+    Execute Command    machine LoadPlatformDescriptionFromString "second: SPI.SpiRecorder @ mux 1"
+    Execute Command    machine LoadPlatformDescriptionFromString "gpio: { 17 -> mux@0; 20 -> mux@1 }"
+    Select Pin Function    17    5
+    Select Pin Function    20    5
+    Execute Command    sysbus.spi0.mux.first Reset
+    Execute Command    sysbus.spi0.mux.second Reset
+    Configure Loopback    0x2    0x7    0x2
+    FOR    ${selected}    ${value}    IN    0x100000    0x11    0x20000    0x22    0x100000    0x33
+        Execute Command    sysbus WriteDoubleWord 0xd0000010 ${selected}
+        ${received}=    Exchange With Device    ${value}    0x0f
+        Should Be Equal As Integers    ${received}[0]    ${{0xff ^ ${value}}}
+        Should Be Equal As Integers    ${received}[1]    0xf0
+        Execute Command    sysbus WriteDoubleWord 0xd0000010 0x120000
+    END
+    # SPIMultiplexer sends more than one FinishTransmission, also to the device that is not selected
+    FOR    ${device}    ${expected}    IN    first    11 0f | 33 0f |    second    22 0f |
+        ${events}=    Execute Command    sysbus.spi0.mux.${device} Events
+        ${events}=    Evaluate    re.sub(r"^(\\| ?)+|(\\| )(?=\\|)", "", $events.strip())    modules=re
+        Should Be Equal    ${events}    ${expected}
+    END
+
+Start Dma Channel
+    [Arguments]    ${channel}    ${read}    ${write}    ${count}    ${size}    ${increment}    ${dreq}
+    ${ctrl}=    Evaluate    1 | ${size} << 2 | 1 << ${increment} | ${channel} << ${DMA_CHAIN_TO} | ${dreq} << ${DMA_TREQ}
+    FOR    ${register}    ${value}    IN    0    ${read}    4    ${write}    8    ${count}    12    ${ctrl}
+        Write    0x50000000    ${{hex(${channel} * 0x40 + ${register})}}    ${{hex(int(str($value), 0))}}
+    END
+
+Dma Transfer
+    # RX and TX of one controller at once, in loopback. size: 0 bytes, 1 half words
+    [Arguments]    ${id}    ${size}
+    ${base}=    Set Variable If    ${id} == 0    ${SPI_BASE}    ${SPI1_BASE}
+    ${dr}=    Evaluate    hex(int("${base}", 0) + 8)
+    ${source}=    Evaluate    hex(0x20010000 + ${id} * 0x1000)
+    ${target}=    Evaluate    hex(0x20020000 + ${id} * 0x1000)
+    Write    ${base}    ${SSPCPSR}    0x2
+    Write    ${base}    ${SSPCR0}    ${{"0xf" if ${size} else "0x7"}}
+    Write    ${base}    ${SSPDMACR}    0x3
+    Write    ${base}    ${SSPCR1}    0x3
+    Start Dma Channel    ${{2 * ${id}}}    ${dr}    ${target}    100    ${size}    ${DMA_INCR_WRITE}    ${{${DREQ_RX} + 2 * ${id}}}
+    Start Dma Channel    ${{2 * ${id} + 1}}    ${source}    ${dr}    100    ${size}    4    ${{${DREQ_TX} + 2 * ${id}}}
+
+Dma Transfer Should Be Right
+    [Arguments]    ${id}    ${size}
+    ${base}=    Set Variable If    ${id} == 0    ${SPI_BASE}    ${SPI1_BASE}
+    ${length}=    Evaluate    100 << ${size}
+    ${sent}=    Execute Command    sysbus ReadBytes ${{hex(0x20010000 + ${id} * 0x1000)}} ${length}
+    # The bytes after the target are not written
+    ${received}=    Execute Command    sysbus ReadBytes ${{hex(0x20020000 + ${id} * 0x1000)}} ${length}
+    Should Be Equal    ${received}    ${sent}    spi${id}, size ${size}
+    ${after}=    Execute Command    sysbus ReadByte ${{hex(0x20020000 + ${id} * 0x1000 + ${length})}}
+    Should Be Equal As Integers    ${after}    0
+    # RORRIS
+    ${ris}=    Read    ${base}    ${SSPRIS}
+    Should Be Equal As Integers    ${{int($ris, 0) & 1}}    0    overrun of spi${id}
+
+Dma Transfers On Both Controllers
+    FOR    ${quantum}    IN    0.00001    0.001
+        FOR    ${size}    IN    0    1
+            Execute Command    Clear
+            Prepare SPI
+            Set Quantum    ${quantum}
+            Execute Command    python "[monitor.Machine['sysbus'].WriteByte(0x20010000 + i, (i * 37 + (i >> 8) + 1) & 0xff) for i in range(0x1100)]"
+            Dma Transfer    0    ${size}
+            Dma Transfer    1    ${size}
+            Run For    0.01
+            Dma Transfer Should Be Right    0    ${size}
+            Dma Transfer Should Be Right    1    ${size}
+        END
+    END
