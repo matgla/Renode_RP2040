@@ -1,1 +1,1 @@
-raspberry pico - https://commons.wikimedia.org/wiki/File:Raspberry_Pi_Pico_top.jpg
+xterm.js (bench/vendor) - https://github.com/xtermjs/xterm.js, MIT, see bench/vendor/LICENSE-xterm.txt

@@ -1,5 +1,4 @@
 $machine_name?="raspberry_pico"
-$visualization_path?=$ORIGIN/../visualization
 
 include $ORIGIN/../cores/initialize_peripherals.resc
 machine LoadPlatformDescription $platform_file

@@ -472,7 +472,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                 if (currentDevice != null)
                 {
                     // The device should have provided data during address ACK phase
-                    // which we stored in rxFifo. For the I2C protocol visualization,
+                    // which we stored in rxFifo. To show the transfer on the pins,
                     // we output the bits from the first byte in rxFifo if available.
                     if (rxFifo.Count > 0 && bitCounter == 0)
                     {
