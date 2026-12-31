@@ -251,7 +251,7 @@ renode --console run_firmware.resc
 
 2. **Namespace**: Use `Antmicro.Renode.Peripherals` namespace
 3. **Base Classes**: Inherit from `RP2040PeripheralBase` for RP2040-specific peripherals
-4. **Register Access**: Implement XOR/SET/CLEAR aliases using `ConnectionRegion` attributes. List write-one-to-clear bits in `WriteOneToClearMask`: the XOR and CLEAR aliases clear them, SET does not (measured on RP2350, `tests/hardware/clocks_questions`)
+4. **Register Access**: Implement XOR/SET/CLEAR aliases using `ConnectionRegion` attributes. List write-one-to-clear bits in `WriteOneToClearMask`: the XOR and CLEAR aliases clear them, SET does not (measured on RP2350, `tests/hardware/clocks_questions`). The DMA is different: an alias writes the whole register back, so SET clears all set flags of `INTR` and CLEAR keeps the named one (`tests/hardware/dma_questions`)
 5. **Interface Implementation**: Implement `IRP2040Peripheral` for standard RP2040 register behavior
 
 ### RESC Scripts (Renode Commands)

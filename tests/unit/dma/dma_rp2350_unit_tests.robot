@@ -37,6 +37,17 @@ Send DREQ
     [Arguments]    ${count}
     Repeat Keyword    ${count} times    Execute Command    sysbus.dma OnGPIO ${DREQ} true
 
+Flag After Write
+    [Documentation]    Sets the flag by a transfer from ${read} to ${write}, then writes value to the register or to its alias
+    [Arguments]    ${register}    ${flag}    ${alias}    ${value}    ${expected}    ${read}=${SOURCE}    ${write}=${DESTINATION}
+    Write DMA      ${INTE0}       1
+    Write DMA      ${AL1_CTRL}    0x80000000
+    Write DMA      ${INTR}        0xFFFF
+    Copy           1    ${COPY}    read=${read}    write=${write}
+    DMA Should Be  ${register}    ${flag}    ${flag}
+    Write DMA      ${alias} + ${register}    ${value}
+    DMA Should Be  ${register}    ${expected}    ${flag}
+
 *** Test Cases ***
 
 Channel 15 And Four Interrupts Work
@@ -141,6 +152,35 @@ Abort Doesn't Raise The Interrupt
     # Only channel 1
     DMA Should Be              ${INTR}          2
     Destination Should Be      1    ${UNTOUCHED}    ${UNTOUCHED}    ${UNTOUCHED}    1
+
+Aliases Read The Register And Write It Back
+    [Documentation]            Flags cleared by writing 1, measured on two Pico Plus 2 with tests/hardware/dma_questions
+    [Template]                 Flag After Write
+    # XOR, SET and CLEAR of the flag, then of another bit
+    ${INTR}        1             0x1000    1             1
+    ${INTR}        1             0x2000    1             0
+    ${INTR}        1             0x3000    1             1
+    ${INTR}        1             0x1000    0x20          0
+    ${INTR}        1             0x2000    0x20          0
+    ${INTR}        1             0x3000    0x20          0
+    ${INTS0}       1             0x1000    1             1
+    ${INTS0}       1             0x2000    1             0
+    ${INTS0}       1             0x3000    1             1
+    ${INTS0}       1             0x1000    0x20          0
+    ${INTS0}       1             0x2000    0x20          0
+    ${INTS0}       1             0x3000    0x20          0
+    # AHB_ERROR is written back as 1 and clears READ_ERROR and WRITE_ERROR
+    ${AL1_CTRL}    0x40000000    0x1000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x2000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x3000    0x40000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x2000    ${SNIFF_EN}   0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0x3000    ${SNIFF_EN}   0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0         0x80000000    0             read=0x30000000
+    ${AL1_CTRL}    0x40000000    0         ${COPY}       0x40000000    read=0x30000000
+    ${AL1_CTRL}    0x20000000    0x2000    0x20000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0x3000    0x20000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0         0x80000000    0             write=0x30000000
+    ${AL1_CTRL}    0x20000000    0         ${COPY}       0x20000000    write=0x30000000
 
 Checksums Are Correct
     [Documentation]            Known check values, also measured on a Pico 2 H

@@ -25,7 +25,7 @@ Transfer requests (DREQ):
 ## What works
 
 - 8, 16 and 32-bit transfers, address increment, rings, byte swap. RP2350: also decrement, `TRIGGER_SELF` and `ENDLESS`
-- All register aliases of the channels, and the XOR, SET and CLEAR aliases
+- All register aliases of the channels, and the XOR, SET and CLEAR aliases. An alias reads the register and writes it back, also `INTR`, `INTS` and the error flags: SET clears every interrupt flag that is set. Measured on RP2350 only
 - Chaining, control blocks, `MULTI_CHAN_TRIGGER`, null triggers with `IRQ_QUIET`
 - `TRANS_COUNT` is live, `DBG_TCR` has the programmed value, `DBG_CTDREQ` the counted requests
 - `INTR`, `INTE`, `INTF` and `INTS`, interrupts of both cores
@@ -57,4 +57,5 @@ If the peripheral has a FIFO, implement `IDataRequestSource` (`pio_interfaces.cs
 ## Tests
 
 - `tests/unit/dma`, `tests/unit/uart`, `tests/unit/pio/pio_dma_streams.robot`, `tests/unit/pio/pio_dma_time.robot`
+- `tests/hardware/dma_questions`, a program that measures the real chip
 - `tests/testcases/dma`, `tests/testcases/rp2350/dma`

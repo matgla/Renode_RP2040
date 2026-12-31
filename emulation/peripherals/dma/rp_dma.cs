@@ -443,8 +443,9 @@ namespace Antmicro.Renode.Peripherals.DMA
         private void WriteControl(Channel channel, uint value)
         {
             RefreshCredit(channel);
-            channel.ReadError &= (value & ReadError) == 0;
-            channel.WriteError &= (value & WriteError) == 0;
+            // Writing 1 to AHB_ERROR clears both, measured on RP2350 (tests/hardware/dma_questions)
+            channel.ReadError &= (value & (AhbError | ReadError)) == 0;
+            channel.WriteError &= (value & (AhbError | WriteError)) == 0;
             channel.Control = value & layout.Writable;
 
             var request = layout.Request.Get(value);
@@ -470,19 +471,10 @@ namespace Antmicro.Renode.Peripherals.DMA
             CatchUp();
             lock(sync)
             {
-                // Flags cleared by writing 1 and registers that act on a write take only the written bits.
-                // The datasheet doesn't define it, this way other flags are never cleared by accident
-                var plain = offset >= DebugOffset || offset == (long)Registers.INTR || offset >= (long)Registers.INTS0 && offset < layout.TimerOffset && offset % 0x10 == 0xC
-                    || offset == layout.CommonOffset + MultiTrigger || offset == layout.CommonOffset + ChannelAbort;
-                if(!plain)
-                {
-                    var current = Read(offset);
-                    if(TryGetChannel(offset, 0, out _) && aliases[offset % 0x40 / 4] == ChannelField.Control)
-                    {
-                        current &= ~(ReadError | WriteError);
-                    }
-                    value = operation(current, value);
-                }
+                // An alias reads the register and writes the result back, also for flags cleared by writing 1: SET clears every flag of
+                // INTR that is set, CLEAR of a flag keeps it and clears the others. Measured on RP2350 (tests/hardware/dma_questions).
+                // XOSC, ROSC and PLL are different, see RP2040PeripheralBase
+                value = operation(Read(offset), value);
                 Write(offset, value);
             }
             Kick();
