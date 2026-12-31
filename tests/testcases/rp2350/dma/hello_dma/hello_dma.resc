@@ -1,0 +1,5 @@
+$global.TEST_FILE=$ORIGIN/../../../../pico-examples/build_pico2/dma/hello_dma/hello_dma.elf
+
+include $ORIGIN/../../../../prepare_rp2350.resc
+
+showAnalyzer sysbus.uart0

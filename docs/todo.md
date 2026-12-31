@@ -7,8 +7,8 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
-| RP2350 | DMA, PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
+| RP2040 | RTC, interrupts of the [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
+| RP2350 | PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
 
 ## Known bugs
 
@@ -22,7 +22,6 @@ Found while the pages of the models were written, checked in Renode:
 | [SPI](peripherals/spi.md) | Transfers take 2 times longer than configured |
 | [SPI](peripherals/spi.md) | A pin switched from SPI directly to another function is still driven by SPI |
 | [GPIO](peripherals/gpio.md) | A pin keeps its level after SIO turns its output off, instead of following its pull |
-| [DMA](peripherals/dma.md) | Writes to the channel registers through the XOR, SET and CLEAR aliases are lost |
 | [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
 | [Flash](peripherals/flash.md) | Erase of the whole chip fills the flash with 0 |
 
@@ -37,7 +36,6 @@ The list follows the `master` branch of pico-examples from September 2026. The t
 | USB | [hello_world/usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb), [usb/device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device), [usb/dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual), [usb/host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) |
 | PWM | [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm), [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade), [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) |
 | RTC | [rtc/hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc), [rtc/rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm), [rtc/rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) |
-| Interrupts of the DMA | [dma/channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) |
 | DMA requests of SPI | [spi/spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) |
 | Interpolators | [interp/hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) |
 | XIP cache and streaming | [flash/cache_perfctr](https://github.com/raspberrypi/pico-examples/tree/master/flash/cache_perfctr), [flash/xip_stream](https://github.com/raspberrypi/pico-examples/tree/master/flash/xip_stream) |
