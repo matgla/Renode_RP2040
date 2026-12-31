@@ -6,7 +6,6 @@ Suite Teardown  Teardown
 Test Setup      Prepare PWM
 Test Teardown   Execute Command    Clear
 Test Timeout    120 seconds
-Test Tags       robot:skip-on-failure
 
 *** Variables ***
 ${SETUP}            pwm_rp2350_unit_tests.resc
@@ -31,8 +30,7 @@ ${IRQ1_INTS}        0x10c
 
 *** Test Cases ***
 
-# PWM of RP2350 has no model yet: every test is a reproduction. Px are the gaps of the plan. The commit that fixes one
-# replaces the suite-wide robot:skip-on-failure with a tag on the tests that still fail.
+# Px are the gaps of the plan. The B input (P5) is not modelled yet.
 
 Registers Keep Written Values And Reset
     [Tags]    P1
@@ -174,27 +172,27 @@ Every Wrap Raises The Interrupt
     Every Wrap Should Raise The Interrupt    IRQ0    ${INTE}
 
 Level Mode Counts While B Is High
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Level Mode Should Count While B Is High
 
 Rise Mode Counts Rising Edges
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Edge Mode Should Count Edges Of B    0x21    1
 
 Fall Mode Counts Falling Edges
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Edge Mode Should Count Edges Of B    0x31    0
 
 B Input Is The Or Of Its Pins
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     B Input Should Be The Or Of Its Pins
 
 Slice Measures Duty Cycle Of Another Slice
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Slice Should Measure Another Slice    0x11    3000    0.0001
 
 Slice Measures Frequency Of Another Slice
-    [Tags]    P5
+    [Tags]    P5    robot:skip-on-failure
     Slice Should Measure Another Slice    0x21    120    0.0001
 
 Interrupt 1 Follows All Combinations

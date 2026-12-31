@@ -53,6 +53,7 @@
     <!-- PWM -->
     <Compile Include="peripherals/pwm/rp_pwm_base.cs" />
     <Compile Include="peripherals/pwm/rp2040_pwm.cs" />
+    <Compile Include="peripherals/pwm/rp2350_pwm.cs" />
 
     <!-- PIO -->
     <Compile Include="peripherals/pio/pio_interfaces.cs" />
