@@ -19,8 +19,6 @@ Found while the pages of the models were written, checked in Renode:
 | [ADC](peripherals/adc.md) | The FIFO interrupt stops the whole Renode with an exception, its output is never created |
 | [Timer](peripherals/timers.md) | Cancelling one alarm with `ARMED` arms the others, so old alarms fire again |
 | [Timer](peripherals/timers.md) | A write to `INTE` enables all alarms, `INTS` and `INTR` do not show the state of the interrupts |
-| [GPIO](peripherals/gpio.md) | A pin keeps its level after SIO turns its output off, instead of following its pull |
-| [GPIO](peripherals/gpio.md) | Changing the pulls of a pin that is driven as an output changes its level |
 | [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
 
 ## pico-examples without a test

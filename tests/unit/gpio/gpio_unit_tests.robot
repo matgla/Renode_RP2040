@@ -49,6 +49,22 @@ Drive Pin
     [Arguments]    ${pin}    ${value}
     Execute Command    sysbus.gpio OnGPIO ${pin} ${value}
 
+Pin 7 Should Be
+    [Arguments]    ${expected}
+    ${state}=    Execute Command    sysbus.gpio GetGpioState 7
+    Should Be Equal    ${state.strip()}    ${expected}
+
+Write Pad 7
+    # Bit 2 is PDE, bit 3 is PUE, 0x52 is IE, 4 mA and the Schmitt trigger
+    [Arguments]    ${pulls}
+    Execute Command    sysbus WriteDoubleWord 0x4001c020 ${{hex(0x52 | ${pulls})}}
+
+Drive Pin 7 With SIO
+    [Arguments]    ${value}
+    Execute Command    sysbus WriteDoubleWord 0xd0000010 ${{hex(${value} << 7)}}
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0x80
+    Execute Command    sysbus.gpio WriteDoubleWord 0x3C 0x5
+
 *** Test Cases ***
 
 FUNCSEL Resets To NULL
@@ -166,3 +182,50 @@ QSPI Pad Pulls Belong To Their Own Pin
             END
         END
     END
+
+Pulls Do Not Change A Driven Output
+    Prepare GPIO
+    Drive Pin 7 With SIO    0
+    Execute Command    sysbus.gpio WriteDoubleWord ${INTR0} 0xFFFFFFFF
+    Write Pad 7    0x8
+    Pin 7 Should Be    False
+    Drive Pin 7 With SIO    1
+    Write Pad 7    0x4
+    Pin 7 Should Be    True
+    # Only the edge made by SIO: EDGE_HIGH, not EDGE_LOW, of GPIO7
+    GPIO Register Bits Should Be    ${INTR0}    0xC0000000    0x80000000
+
+Pulls Do Not Change A Level Forced By OUTOVER
+    Prepare GPIO
+    Drive Pin 7 With SIO    1
+    # OUTOVER = 2, low
+    Execute Command    sysbus.gpio WriteDoubleWord 0x3C 0x205
+    Write Pad 7    0x8
+    Pin 7 Should Be    False
+
+Released Output Follows Its Pull
+    Prepare GPIO
+    Drive Pin 7 With SIO    0
+    Write Pad 7    0x8
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0
+    Pin 7 Should Be    True
+    Write Pad 7    0x4
+    Pin 7 Should Be    False
+    Drive Pin 7 With SIO    1
+    Pin 7 Should Be    True
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0
+    Pin 7 Should Be    False
+
+Released Output Without Pulls Keeps Its Level
+    Prepare GPIO
+    Drive Pin 7 With SIO    1
+    Write Pad 7    0
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0
+    Pin 7 Should Be    True
+
+Released Output Keeps The Level Of A Device
+    Prepare GPIO
+    Drive Pin    7    true
+    Drive Pin 7 With SIO    1
+    Execute Command    sysbus WriteDoubleWord 0xd0000020 0
+    Pin 7 Should Be    True

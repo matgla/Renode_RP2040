@@ -42,7 +42,7 @@ sysbus.gpio GetGpioState 2
 - Level and edge interrupts of every pin for both cores, also forced ones
 - Pull-ups, pull-downs, output disable (`OD`) of the pad
 - `OUTOVER` and `OEOVER`
-- A pin driven by a connected device is not changed by pulls
+- A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull
 
 ## Limitations
 
@@ -54,9 +54,7 @@ sysbus.gpio GetGpioState 2
 
 **Differ from the hardware**
 
-- When SIO turns its output off (`gpio_set_dir(pin, GPIO_IN)`), the pin keeps its last level and does not go to its pull
 - A pin once driven by a device stays driven, its pulls have no effect until the reset
-- Changing the pulls of a pin that is driven as an output changes its level until the next write
 - When both pulls are enabled the pin is high
 - Drive strength, slew rate and Schmitt trigger have no effect
 - `STATUS` shows the level and output enable of the pad also in the fields before the overrides
