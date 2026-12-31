@@ -39,7 +39,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             Reset();
             if (ticks == null)
             {
-                clocks.OnRefClockChange(UpdateTimerFrequency);
+                clocks.OnRefClockChange(_ => UpdateTimerFrequency());
             }
             else
             {
@@ -49,20 +49,45 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         public override void Reset()
         {
-            pauseDbg0.Value = false;
-            pauseDbg1.Value = false;
-            pauseJtag.Value = false;
+            base.Reset();
             timer.Enabled = false;
             timer.Limit = 0;
             timer.Value = 0;
             enabled = false;
+            // no tick until TICK is written (RP2040, CYCLES = 0) or TICKS reports one (RP2350)
+            tickStopped = true;
+            NotifyTick();
+        }
+
+        // Tick output for the system timer (RP2040): clk_ref / CYCLES while
+        // the tick generator is enabled, 0 otherwise. One tick per count;
+        // the RP2040-E1 doubling applies only to the watchdog counter.
+        public ulong TickFrequency => ticks == null && tickEnable.Value && cycles.Value != 0
+            ? clocks.ReferenceClockFrequency / cycles.Value : 0;
+
+        public void OnTickChange(Action<ulong> action)
+        {
+            tickSubscribers.Add(action);
+        }
+
+        private void NotifyTick()
+        {
+            if (ticks != null)
+            {
+                return;
+            }
+            var frequency = TickFrequency;
+            foreach (var subscriber in tickSubscribers)
+            {
+                subscriber(frequency);
+            }
         }
 
         private void UpdateTickFrequency(ulong frequency)
         {
             // RP2350: one tick per count, RP2040-E1 is fixed
-            tickFrequency = frequency;
-            if (frequency != 0)
+            tickStopped = frequency == 0;
+            if (!tickStopped)
             {
                 timer.Frequency = frequency;
             }
@@ -71,24 +96,24 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private void UpdateTimerEnabled()
         {
-            timer.Enabled = enabled && (ticks == null || tickFrequency != 0);
+            timer.Enabled = enabled && !tickStopped;
         }
 
-        private void UpdateTimerFrequency(long frequency)
+        // RP2040: called when TICK is written or clk_ref changes
+        private void UpdateTimerFrequency()
         {
-            if (cycles.Value == 0)
-            {
-                this.Log(LogLevel.Debug, "Watchdog disabled due to lack of cycles configuration");
-                timer.Enabled = false;
-                return;
-            }
-
+            NotifyTick();
             // * 2 due to bug in RP2040, please check errrata RP2040-E1 inside datasheet
-            long newFrequency = frequency / (long)cycles.Value * 2;
+            var newFrequency = TickFrequency * 2;
             this.Log(LogLevel.Debug, "Changed frequency to: {0}", newFrequency);
-
-            this.Log(LogLevel.Debug, "Enabled: {0}, timer limit: {1}, timer value: {2}", timer.Enabled, timer.Limit, timer.Value);
-            timer.Frequency = (ulong)newFrequency;
+            // no tick: ENABLE = 0, CYCLES = 0 or clk_ref stopped. The timer is
+            // paused, LimitTimer does not accept frequency 0
+            tickStopped = newFrequency == 0;
+            if (!tickStopped)
+            {
+                timer.Frequency = newFrequency;
+            }
+            UpdateTimerEnabled();
         }
         private void DefineRegisters()
         {
@@ -147,16 +172,13 @@ namespace Antmicro.Renode.Peripherals.Timers
                 return;
             }
 
-            Registers.TICK.Define(this)
-                .WithValueField(0, 9, out cycles,
-                    writeCallback: (_, value) =>
-                    {
-                        UpdateTimerFrequency((long)clocks.ReferenceClockFrequency);
-                    }, name: "CYCLES")
+            Registers.TICK.Define(this, 0x200)
+                .WithValueField(0, 9, out cycles, name: "CYCLES")
                 .WithFlag(9, out tickEnable, name: "ENABLE")
-                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => timer.Enabled, name: "RUNNING")
+                .WithFlag(10, FieldMode.Read, valueProviderCallback: _ => TickFrequency != 0, name: "RUNNING")
                 .WithValueField(11, 9, FieldMode.Read, valueProviderCallback: _ => 0, name: "COUNT")
-                .WithReservedBits(20, 12);
+                .WithReservedBits(20, 12)
+                .WithWriteCallback((_, __) => UpdateTimerFrequency());
 
         }
 
@@ -214,9 +236,10 @@ namespace Antmicro.Renode.Peripherals.Timers
         }
 
         private LimitTimer timer;
+        private readonly System.Collections.Generic.List<Action<ulong>> tickSubscribers = new System.Collections.Generic.List<Action<ulong>>();
         private IRPClocks clocks;
         private readonly RP2350Ticks ticks;
-        private ulong tickFrequency;
+        private bool tickStopped;
         private bool enabled;
         private bool rebootPending;
 
