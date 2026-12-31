@@ -122,8 +122,11 @@ class TestRunner:
             else:
                 return False, output
                 
-        except subprocess.TimeoutExpired:
-            return False, f"Command timed out after {timeout} seconds"
+        except subprocess.TimeoutExpired as e:
+            # The output shows which test was running. It is in bytes, also with text=True
+            output = "".join(part.decode("utf-8", "replace") if isinstance(part, bytes) else part
+                             for part in (e.stdout, e.stderr) if part)
+            return False, f"{output}\nCommand timed out after {timeout} seconds"
         except Exception as e:
             return False, f"Error running command: {e}"
     
@@ -275,7 +278,7 @@ class TestRunner:
         success, output = self.run_command(
             test_cmd,
             f"Running {name} tests",
-            timeout=120
+            timeout=300  # about 3 minutes in CI
         )
         
         test_log.write_text(output, encoding="utf-8")
