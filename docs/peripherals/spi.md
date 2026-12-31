@@ -42,6 +42,28 @@ The device then gets data only while the pin is low, and `FinishTransmission` wh
 
 Frames of 4 to 8 bits are sent as one byte, frames of 16 bits as two, the high one first.
 
+**Several models** are connected through `SPIMultiplexer` of Renode, with one chip select input for each:
+
+```
+mux: SPI.SPIMultiplexer @ spi0 {
+    init: { SetActiveLow 0; SetActiveLow 1 }
+}
+
+flash_device: SPI.W25QXX @ mux 0 {
+    underlyingMemory: flash_memory
+}
+
+other_device: SPI.W25QXX @ mux 1 {
+    underlyingMemory: other_memory
+}
+
+gpio:
+    17 -> mux@0
+    20 -> mux@1
+```
+
+**Two boards** in one emulation can be connected with each other, see [spi_master_slave](../../tests/testcases/spi/spi_master_slave). Use `emulation SetGlobalSerialExecution true` and a quantum shorter than the time of 8 frames, because the slave gets all bits of a quantum at once. As on the hardware, a slave takes a word from its FIFO when CSn goes low and loses it when CSn goes high, so keep CSn high until the master is configured.
+
 **A device on pins** works on SCK, TX, RX and CS, for example as a model with `IGPIOReceiver` connected in the `.repl` file. Pins can also be connected with each other, see [redirected SPI pins](../../tests/testcases/pio/clocked_input/raspberry_pico_with_redirected_spi.repl).
 
 ## What works
@@ -59,7 +81,6 @@ Frames of 4 to 8 bits are sent as one byte, frames of 16 bits as two, the high o
 
 - TI and Microwire frames. They are sent in the Motorola format with a warning
 - Frames of 9 to 15 bits to an `ISPIPeripheral`: only the low byte is sent, with a warning
-- More than one `ISPIPeripheral` at a controller
 
 **Differ from the hardware**
 
@@ -72,5 +93,5 @@ Times, idle levels and the rules of the slave are [measured on RP2350](../../tes
 ## Tests
 
 - `tests/unit/spi` on both chips, `emulation/tests/peripherals/spi`
-- `tests/testcases/spi` and `tests/testcases/rp2350/spi`: `spi_dma` and `spi_flash`
+- `tests/testcases/spi` and `tests/testcases/rp2350/spi`: `spi_dma`, `spi_flash` and `spi_master_slave`
 - `tests/testcases/pio/clocked_input`

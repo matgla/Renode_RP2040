@@ -26,7 +26,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟡 Partial | 🟡 Partial | PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
-| **SPI** | 🟡 Partial | 🟡 Partial | Shared `PL022`: master and slave in 4 modes with the times measured on RP2350 (`tests/hardware/spi_questions`), DMA, one `ISPIPeripheral` per controller. No TI/Microwire frames. `fifoLock` is a leaf lock: the slave runs in `LevelChanged` with the lock of the pins held |
+| **SPI** | 🟡 Partial | 🟡 Partial | Shared `PL022`: master and slave in 4 modes with the times measured on RP2350 (`tests/hardware/spi_questions`), DMA, `ISPIPeripheral` devices (several through `SPIMultiplexer`). No TI/Microwire frames. `fifoLock` is a leaf lock: the slave runs in `LevelChanged` with the lock of the pins held |
 | **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, DREQ. `INOVER` does not reach the B input. RP2350: slices 8-11 have no pins (GPIO32-47) |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |

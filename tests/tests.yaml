@@ -46,6 +46,7 @@
 - testcases/pio/examples/examples.robot
 - testcases/spi/spi_dma/spi_dma.robot
 - testcases/spi/spi_flash/spi_flash.robot
+- testcases/spi/spi_master_slave/spi_master_slave.robot
 - testcases/pwm/hello_pwm/hello_pwm.robot
 - testcases/pwm/led_fade/led_fade.robot
 - testcases/pwm/measure_duty_cycle/measure_duty_cycle.robot

@@ -1,0 +1,20 @@
+# Two boards. The slave runs alone first, otherwise the master may begin before the slave has data
+# and receive zeros
+$machine_name="slave"
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/spi/spi_master_slave/spi_slave/spi_slave.elf
+include $ORIGIN/../../../prepare.resc
+# The pull-down of the pin would select the slave
+sysbus.gpio OnGPIO 17 true
+emulation RunFor "0.2"
+
+$machine_name="master"
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/spi/spi_master_slave/spi_master/spi_master.elf
+include $ORIGIN/../../../prepare.resc
+
+# One board runs at a time. The slave gets the bits of a whole quantum at once, its FIFO has
+# place for 8 words, 72 us at 1 MHz
+emulation SetGlobalSerialExecution true
+emulation SetGlobalQuantum "0.00002"
+
+include $ORIGIN/connect_boards.py
+connectBoards "master" "slave"
