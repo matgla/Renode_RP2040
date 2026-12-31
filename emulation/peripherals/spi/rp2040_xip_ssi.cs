@@ -7,6 +7,7 @@
  */
 
 using System;
+using System.Collections.Generic;
 
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Core.Structure;
@@ -22,7 +23,7 @@ using Xwt;
 namespace Antmicro.Renode.Peripherals.SPI
 {
   // Slave mode is not yet supported, XIP mode is not implemented since underlaying memory is mapped
-  public class RP2040XIPSSI : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize
+  public class RP2040XIPSSI : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize, IDataRequestSource
   {
     public long Size { get { return 0x1000; } }
 
@@ -70,6 +71,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
       DmaTransmitDreq = new GPIO();
       DmaStreamDreq = new GPIO();
+      Connections = new Dictionary<int, IGPIO> { { TransmitRequestLine, DmaTransmitDreq }, { ReceiveRequestLine, DmaStreamDreq } };
       dreqThread = machine.ObtainManagedThread(ProcessDreq, 1);
       clockingThread = machine.ObtainManagedThread(TransferClock, 1);
       dreqThread.Stop();
@@ -111,7 +113,25 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     void ProcessDreq()
     {
-      DmaTransmitDreq.Toggle();
+      if (GetRequestLevel(TransmitRequestLine) > 0)
+      {
+        DmaTransmitDreq.Blink();
+      }
+    }
+
+    // The DMA asks for the level when a request comes and when a channel is started. It doesn't need the lock, see transferLock
+    public int GetRequestLevel(int line)
+    {
+      if (line == ReceiveRequestLine)
+      {
+        return rxDmaEnabled ? receiveBuffer.Count : 0;
+      }
+      return txDmaEnabled ? 16 - transmitBuffer.Count : 0;
+    }
+
+    public ulong GetRequestTotal(int line)
+    {
+      return line == ReceiveRequestLine ? totalReceived : totalTransmitted;
     }
 
     [ConnectionRegion("XOR")]
@@ -199,6 +219,16 @@ namespace Antmicro.Renode.Peripherals.SPI
       RecalculateFrequencies();
     }
 
+    private bool TryTakeTransmitted(out uint data)
+    {
+      if (!transmitBuffer.TryDequeue(out data))
+      {
+        return false;
+      }
+      ++totalTransmitted;
+      return true;
+    }
+
     private ulong PeripheralDataRead()
     {
       lock (transferLock)
@@ -253,17 +283,20 @@ namespace Antmicro.Renode.Peripherals.SPI
       if (receiveBuffer.Count < 16)
       {
         receiveBuffer.Enqueue(data);
+        ++totalReceived;
       }
       ++receivedFrames;
     }
 
+    // The first byte is the highest one in both directions, measured on a Pico H. DMA transfers from the FIFO need BSWAP to store words
+    // in the order of the flash (4.10.3 of the datasheet)
     uint WriteToDevice(uint data, int bits)
     {
       uint received = 0;
       for (int i = 0; i < bits; i += 8)
       {
         int offset = bits - 8 - i;
-        received |= (uint)RegisteredPeripheral.Transmit((byte)(data >> offset)) << i;
+        received |= (uint)RegisteredPeripheral.Transmit((byte)(data >> offset)) << offset;
       }
       return received;
     }
@@ -311,7 +344,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         {
           case State.Instruction:
             {
-              if (!transmitBuffer.TryDequeue(out var data))
+              if (!TryTakeTransmitted(out var data))
               {
                 return false;
               }
@@ -351,7 +384,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
           case State.Address:
             {
-              if (!transmitBuffer.TryDequeue(out var data))
+              if (!TryTakeTransmitted(out var data))
               {
                 this.Log(LogLevel.Error, "Requested address transmission, but there is no data in FIFO");
                 return true;
@@ -405,18 +438,12 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     void ProcessTransmit()
     {
-      if (!transmitBuffer.TryDequeue(out var data))
+      if (!TryTakeTransmitted(out var data))
       {
         return;
       }
-      uint received = 0;
       busy.Value = true;
-      for (int i = 0; i < (int)Math.Ceiling((double)dataFrameSize32.Value / 8); ++i)
-      {
-        received |= RegisteredPeripheral.Transmit((byte)(data >> (i * 8)));
-      }
-
-      PushToReceiveFifo(received);
+      PushToReceiveFifo(WriteToDevice(data, ((int)dataFrameSize32.Value + 8) / 8 * 8));
       busy.Value = false;
     }
 
@@ -451,7 +478,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       for (int i = 0; i < requests; ++i)
       {
-        DmaStreamDreq.Toggle();
+        DmaStreamDreq.Blink();
       }
     }
 
@@ -707,6 +734,12 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool txDmaEnabled;
     public GPIO DmaTransmitDreq { get; }
     public GPIO DmaStreamDreq { get; }
+    public IReadOnlyDictionary<int, IGPIO> Connections { get; }
+
+    private ulong totalReceived;
+    private ulong totalTransmitted;
+    private const int TransmitRequestLine = 0;
+    private const int ReceiveRequestLine = 1;
 
     private IValueRegisterField numberOfDataFrames;
     private IValueRegisterField dataFrameSize;

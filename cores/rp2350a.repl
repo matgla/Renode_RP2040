@@ -163,12 +163,28 @@ uart0: UART.RP2040Uart @ sysbus 0x40070000
 
 uart0:
     IRQ -> nvic0@33
+    DMATransmitRequest -> dma@28
+    DMAReceiveRequest -> dma@29
 
 uart1: UART.RP2040Uart @ sysbus 0x40078000
     address: 0x40078000
 
 uart1:
     IRQ -> nvic0@34
+    DMATransmitRequest -> dma@30
+    DMAReceiveRequest -> dma@31
+
+dma: DMA.RpStreamingDma @ sysbus 0x50000000 {
+    address: 0x50000000;
+    clocks: clocks;
+    chip: Chip.RP2350
+}
+
+dma:
+    0 -> nvic0@10 | nvic1@10
+    1 -> nvic0@11 | nvic1@11
+    2 -> nvic0@12 | nvic1@12
+    3 -> nvic0@13 | nvic1@13
 
 xip_flash: SPI.W25QXX @ qmi {
     underlyingMemory: flash0

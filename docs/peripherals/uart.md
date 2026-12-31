@@ -8,7 +8,7 @@
 | :--- | :--- | :--- |
 | `sysbus.uart0` | `0x40034000`, interrupt 20 | `0x40070000`, interrupt 33 |
 | `sysbus.uart1` | `0x40038000`, interrupt 21 | `0x40078000`, interrupt 34 |
-| DMA requests | 20 and 21, UART1 22 and 23 | ❌, there is no DMA |
+| DMA requests | 20 and 21, 22 and 23 | 28 and 29, 30 and 31 |
 
 ## Using it
 
@@ -23,7 +23,7 @@ sysbus.uart0 WriteChar 0x41
 
 - `stdio` of the SDK, blocking reads and writes
 - Receive and transmit interrupts
-- Transfers by the DMA on RP2040, transmission paced by the baud rate
+- Transfers by the DMA, transmission paced by the baud rate
 - Parity and stop bits are reported to the connected device
 
 ## Limitations
