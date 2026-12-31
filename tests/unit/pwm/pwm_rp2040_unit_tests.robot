@@ -101,6 +101,26 @@ Compare And TOP Change At The Wrap
     [Tags]    P2
     Compare And Top Should Change At The Wrap
 
+Stopped Slice Takes TOP But Not Compare
+    [Tags]    P2
+    Stopped Slice Should Take Top But Not Compare
+
+Compare Is Taken By A Start From Zero
+    [Tags]    P2
+    Compare After A Start    0    True
+
+Compare Is Not Taken By A Start From Another Count
+    [Tags]    P2
+    Compare After A Start    5    False
+
+Counter Above TOP Counts On
+    [Tags]    P2
+    Counter Above Top Should Count On
+
+Disabled Output Follows Inversion Only
+    [Tags]    P2
+    Disabled Output Should Follow Inversion Only
+
 Phase Bits Move The Counter By One
     [Tags]    P2
     Phase Bits Should Move The Counter By One

@@ -332,6 +332,54 @@ Compare And Top Should Change At The Wrap
     Run For    0.0004
     Counter Should Be Near    0    2400
 
+Stopped Slice Should Take Top But Not Compare
+    # Measured on RP2350 with tests/hardware/pwm_questions: CC waits for the wrap unless the slice starts at 0
+    Select PWM On Pin    0
+    Write PWM    ${CC}    6000
+    Write PWM    ${CSR}    1
+    Run For    0.0002
+    Write PWM    ${CSR}    0
+    Write PWM    ${CC}    1000
+    Write PWM    ${TOP}    5999
+    Write PWM    ${CSR}    1
+    # Cycle 4800 of the same period
+    Run For    0.0002
+    Counter Should Be Near    0    4800
+    Pin Should Be    0    True
+    # Cycle 8400, 2400 after the wrap at the new TOP
+    Run For    0.0003
+    Counter Should Be Near    0    2400
+    Pin Should Be    0    False
+    PWM Should Be    ${INTR}    1
+
+Compare After A Start
+    [Arguments]    ${start}    ${expected}
+    Select PWM On Pin    0
+    Write PWM    ${CC}    6000
+    Write PWM    ${CTR}    ${start}
+    Write PWM    ${CSR}    1
+    Run For    0.0002
+    ${count}=    Evaluate    ${start} + 2400
+    Counter Should Be Near    0    ${count}
+    Pin Should Be    0    ${expected}
+
+Counter Above Top Should Count On
+    Write PWM    ${CTR}    100
+    Write PWM    ${TOP}    3
+    Write PWM    ${CSR}    1
+    Run For    0.001
+    Counter Should Be Near    0    12100
+    PWM Should Be    ${INTR}    0
+
+Disabled Output Should Follow Inversion Only
+    Select PWM On Pin    0
+    Write PWM    ${CC}    100
+    Run For    0.0001
+    Pin Should Be    0    False
+    Write PWM    ${CSR}    4
+    Run For    0.0001
+    Pin Should Be    0    True
+
 Phase Bits Should Move The Counter By One
     # Slice 1 is compared with slice 0, which runs in lockstep
     Write Slice    0    ${DIV}    0x100
@@ -380,9 +428,12 @@ Intr Should Be Cleared By Writing One
     PWM Should Be    ${INTR}    2
     Write PWM    0x3000 + ${INTR}    2
     PWM Should Be    ${INTR}    0
+    Latch Wrap    0
+    Write PWM    0x1000 + ${INTR}    1
+    PWM Should Be    ${INTR}    0
 
 Interrupt Should Follow All Combinations
-    # INTS = (INTR & INTE) | INTF is an assumption, see Q1 of the plan
+    # INTS = (INTR & INTE) | INTF, measured on RP2350 with tests/hardware/pwm_questions
     [Arguments]    ${irq}    ${inte}    ${intf}    ${ints}
     FOR    ${latch}    IN    0    1
         IF    ${latch}    Latch Wrap    0
