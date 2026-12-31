@@ -7,6 +7,9 @@
  */
 
 using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
@@ -40,10 +43,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // one count per edge. The B input is followed through the events of
     // RpGpioBase: LevelsChanging advances with the old level, LevelChanged
     // stores the new one and advances the segment that just ended.
-    public abstract class RpPwmBase : RP2040PeripheralBase
+    public abstract class RpPwmBase : RP2040PeripheralBase, INumberedGPIOOutput
     {
         protected RpPwmBase(Machine machine, ulong address, int sliceCount, RpGpioBase gpio, IRPClocks clocks,
-            long enOffset, long intrOffset, int interruptGroups, bool hasDreq) : base(machine, address)
+            long enOffset, long intrOffset, int interruptGroups) : base(machine, address)
         {
             this.sliceCount = sliceCount;
             this.gpio = gpio;
@@ -66,14 +69,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             retard = new bool[sliceCount];
             bHigh = new bool[sliceCount];
             bSince = new ulong[sliceCount];
-            dreq = hasDreq ? new GPIO[sliceCount] : null;
-            if (dreq != null)
-            {
-                for (var i = 0; i < sliceCount; ++i)
-                {
-                    dreq[i] = new GPIO();
-                }
-            }
+            dreq = Enumerable.Range(0, sliceCount).Select(_ => new GPIO()).ToArray();
+            Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, sliceCount).ToDictionary(i => i, i => (IGPIO)dreq[i]));
             inte = new uint[interruptGroups];
             intf = new uint[interruptGroups];
             irqLines = new GPIO[interruptGroups];
@@ -210,6 +207,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // driven inside one refresh share its virtual time, so devices and
         // testers that measure a waveform need the cycle.
         public event Action<int, bool, ulong> Driven;
+
+        // DREQ_PWM_WRAPn, one pulse per wrap
+        public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
         protected void DefineInterruptGroup(int group, long inteOffset, long intfOffset, long intsOffset)
         {
@@ -624,18 +624,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        // A wrap: INTR is set and, on RP2040, one DREQ pulse per wrap, in
+        // A wrap: INTR is set and one DREQ pulse is sent per wrap, in
         // order, because a transfer may write the next period's CC or TOP.
-        // RPDMA.OnGPIO ignores the level, so Toggle() once per wrap.
+        // RpDma counts rising edges.
         private void Wrap(int k, ulong count = 1)
         {
             SetIntr(k);
-            if (dreq != null)
+            for (var i = 0UL; i < count; ++i)
             {
-                for (var i = 0UL; i < count; ++i)
-                {
-                    dreq[k].Toggle();
-                }
+                dreq[k].Set(true);
+                dreq[k].Set(false);
             }
         }
 
@@ -933,7 +931,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         protected readonly int sliceCount;
         protected readonly uint sliceMask;
         protected readonly GPIO[] irqLines;
-        protected readonly GPIO[] dreq;
+        private readonly GPIO[] dreq;
         private readonly RpGpioBase gpio;
         private readonly IRPClocks clocks;
         private readonly long enOffset;

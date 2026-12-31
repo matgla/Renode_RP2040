@@ -17,6 +17,10 @@ ${CLOCKS_BASE}      0x40010000
 ${GPIO_BASE}        0x40028000
 ${SYS_DIV_TWO}      0x20000
 
+# DREQ_PWM_WRAP0 and the position of TREQ_SEL in the CTRL of a DMA channel
+${DREQ_WRAP}        32
+${TREQ_SHIFT}       17
+
 ${EN}               0xf0
 ${INTR}             0xf4
 # IRQ0
@@ -217,3 +221,8 @@ Interrupts Are Independent
     Interrupt Should Be Pending    8    0
     Interrupt Should Be Pending    9    1
     PWM Should Be    ${INTS}    0
+
+DREQ Paces The DMA Once Per Wrap
+    [Tags]    P4
+    DREQ Should Pace The DMA    0
+    DREQ Should Pace The DMA    11

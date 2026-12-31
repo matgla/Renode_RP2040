@@ -199,10 +199,14 @@ adc:
 gpio_qspi:
     1 -> xip_flash@0
 
-dma: DMA.RPDMA @ sysbus 0x50000000 {
-    numberOfChannels: 12;
-    address: 0x50000000
+dma: DMA.RpStreamingDma @ sysbus 0x50000000 {
+    address: 0x50000000;
+    clocks: clocks
 }
+
+dma:
+    0 -> nvic0@11 | nvic1@11
+    1 -> nvic0@12 | nvic1@12
 
 i2c0: I2C.RP2040I2C @ sysbus 0x40044000 {
     gpio: gpio;

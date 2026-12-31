@@ -611,3 +611,32 @@ Slice Should Measure Another Slice
     Write Slice    1    ${CSR}    1
     Run For    0.001
     Counter Should Be Near    2    ${expected}    30
+
+Start Paced DMA
+    # Channel 0, 32 bits, paced by the wraps of a slice. ${increment} is 0 or 0x10 (INCR_READ)
+    [Arguments]    ${slice}    ${from}    ${to}    ${count}    ${increment}=0
+    ${control}=    Evaluate    hex(((${DREQ_WRAP} + ${slice}) << ${TREQ_SHIFT}) | ${increment} | 9)
+    Write    0x50000000    0x00    ${from}
+    Write    0x50000000    0x04    ${to}
+    Write    0x50000000    0x08    ${count}
+    Write    0x50000000    0x0c    ${control}
+
+Transfers Should Be Near
+    [Arguments]    ${count}    ${expected}
+    ${remaining}=    Execute Command    sysbus ReadDoubleWord 0x50000008
+    ${done}=    Evaluate    ${count} - (${remaining.strip()} & 0x0fffffff)
+    Should Be True    abs(${done} - ${expected}) <= 1    ${done} transfers, expected ${expected}
+
+DREQ Should Pace The DMA
+    # 10 periods in a quantum
+    [Arguments]    ${slice}
+    Set Quantum    0.0001
+    Execute Command    sysbus.dma Reset
+    Start Paced DMA    ${slice}    0x20010000    0x20011000    40
+    Write Slice    ${slice}    ${TOP}    119
+    Write Slice    ${slice}    ${CSR}    1
+    Run For    0.0003
+    Transfers Should Be Near    40    30
+    Write Slice    ${slice}    ${CSR}    0
+    Run For    0.0001
+    Transfers Should Be Near    40    30

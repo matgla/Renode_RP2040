@@ -17,6 +17,10 @@ ${CLOCKS_BASE}      0x40008000
 ${GPIO_BASE}        0x40014000
 ${SYS_DIV_TWO}      0x200
 
+# DREQ_PWM_WRAP0 and the position of TREQ_SEL in the CTRL of a DMA channel
+${DREQ_WRAP}        24
+${TREQ_SHIFT}       15
+
 ${EN}               0xa0
 ${INTR}             0xa4
 ${INTE}             0xa8
@@ -193,20 +197,5 @@ Slice Measures Frequency Of Another Slice
 
 DREQ Paces The DMA Once Per Wrap
     [Tags]    P4
-    # 10 periods in a quantum. EN, 32 bits, INCR_WRITE, TREQ_SEL = 24 (PWM_WRAP0), 40 words
-    Set Quantum    0.0001
-    Execute Command    sysbus WriteDoubleWord 0x20010000 0xa5
-    Execute Command    sysbus.dma WriteDoubleWord 0x00 0x20010000
-    Execute Command    sysbus.dma WriteDoubleWord 0x04 0x20011000
-    Execute Command    sysbus.dma WriteDoubleWord 0x08 40
-    Execute Command    sysbus.dma WriteDoubleWord 0x0c 0xc0029
-    Write PWM    ${TOP}    119
-    Write PWM    ${CSR}    1
-    Run For    0.0003
-    ${count}=    Set Variable    0
-    FOR    ${word}    IN RANGE    40
-        ${address}=    Evaluate    hex(0x20011000 + 4 * ${word})
-        ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
-        ${count}=    Evaluate    ${count} + (${value.strip()} == 0xa5)
-    END
-    Should Be True    29 <= ${count} <= 31    ${count} transfers, expected 30
+    DREQ Should Pace The DMA    0
+    DREQ Should Pace The DMA    7

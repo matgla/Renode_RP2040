@@ -23,7 +23,7 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | Timers, watchdog | ✅ | ✅ |
 | Clocks, PLL, XOSC | ✅ | ✅ |
 | I2C, SPI (master) | ✅ | ❌ |
-| DMA | ✅ | ❌ |
+| DMA | ✅ | ✅ |
 | PIO | ✅ | ❌ |
 | ADC | ✅ | ❌ |
 | Flash programming | ✅ | ✅ |

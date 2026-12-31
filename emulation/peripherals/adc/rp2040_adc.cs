@@ -214,7 +214,7 @@ namespace Antmicro.Renode.Peripherals.Analog
               }
               if (dreqEnabled)
               {
-                DMARequest.Toggle();
+                DMARequest.Blink();
               }
             }
             if (trigger == Trigger.StartOnce)
