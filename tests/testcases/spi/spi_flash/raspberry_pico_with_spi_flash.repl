@@ -1,0 +1,12 @@
+using "../../../../boards/raspberry_pico.repl"
+
+spi_flash_mem: Memory.MappedMemory @ sysbus 0x30000000 {
+    size: 0x100000
+}
+
+spi_flash_device: SPI.W25QXX @ spi0 {
+    underlyingMemory: spi_flash_mem
+}
+
+gpio:
+    17 -> spi_flash_device@0

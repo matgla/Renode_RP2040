@@ -19,8 +19,13 @@ using Antmicro.Renode.Peripherals.Miscellaneous;
 
 namespace Antmicro.Renode.Peripherals.SPI
 {
-  // Slave mode is not yet supported
-  public class PL022 : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IKnownSize, IGPIOReceiver
+  // PL022 master and slave for both chips. RP2350 only differs in the output enable of TX:
+  // it follows nSSPOE, so an idle master and a deselected slave release the pin. On RP2040 TX always drives.
+  // Times, idle levels and the rules of the slave are measured on RP2350 (tests/hardware/spi_questions),
+  // RP2040 is assumed to be the same.
+  // The master runs at 2 * bit rate, one step per half period of SCK, whether or not
+  // a pin is selected, so the time of a transfer does not depend on the pins.
+  public class PL022 : NullRegistrationPointPeripheralContainer<ISPIPeripheral>, IDoubleWordPeripheral, IBytePeripheral, IWordPeripheral, IKnownSize, IGPIOReceiver, IDataRequestSource
   {
     public long Size { get { return 0x1000; } }
 
@@ -29,19 +34,21 @@ namespace Antmicro.Renode.Peripherals.SPI
     public const ulong setAliasOffset = 0x2000;
     public const ulong clearAliasOffset = 0x3000;
 
-    public PL022(IMachine machine, RP2040GPIO gpio, int id, IRPClocks clocks, ulong address) : base(machine)
+    public PL022(IMachine machine, RpGpioBase gpio, int id, IRPClocks clocks, ulong address, bool rp2350 = false, int chipSelectPin = -1) : base(machine)
     {
+      this.machine = machine;
       this.id = id;
       this.gpio = gpio;
       this.clocks = clocks;
-      txPins = new HashSet<int>();
-      rxPins = new HashSet<int>();
-      clockPins = new HashSet<int>();
-      csPins = new HashSet<int>();
+      this.rp2350 = rp2350;
+      this.chipSelectPin = chipSelectPin;
 
       rxBuffer = new CircularBuffer<ushort>(FifoDepth);
       txBuffer = new CircularBuffer<ushort>(FifoDepth);
       IRQ = new GPIO();
+      DMATransmitRequest = new GPIO();
+      DMAReceiveRequest = new GPIO();
+      Connections = new Dictionary<int, IGPIO> { { TransmitRequestLine, DMATransmitRequest }, { ReceiveRequestLine, DMAReceiveRequest } };
 
       registers = new DoubleWordRegisterCollection(this);
       DefineRegisters();
@@ -49,6 +56,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       periFrequency = clocks.PeripheralClockFrequency;
       _executionThread = machine.ObtainManagedThread(Step, 1);
       this.gpio.SubscribeOnFunctionChange(OnGpioFunctionSelect);
+      this.gpio.LevelChanged += OnLevelChanged;
       clocks.OnPeripheralChange(UpdateFrequency);
       machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
       machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
@@ -56,43 +64,154 @@ namespace Antmicro.Renode.Peripherals.SPI
       Reset();
     }
 
-
     [ConnectionRegion("XOR")]
     public virtual void WriteDoubleWordXor(long offset, uint value)
     {
-      registers.Write(offset, registers.Read(offset) ^ value);
+      lock (transferLock)
+      {
+        registers.Write(offset, registers.Read(offset) ^ value);
+      }
+      NotifyAfterLock();
     }
 
     [ConnectionRegion("SET")]
     public virtual void WriteDoubleWordSet(long offset, uint value)
     {
-      registers.Write(offset, registers.Read(offset) | value);
+      lock (transferLock)
+      {
+        registers.Write(offset, registers.Read(offset) | value);
+      }
+      NotifyAfterLock();
     }
 
     [ConnectionRegion("CLEAR")]
     public virtual void WriteDoubleWordClear(long offset, uint value)
     {
-      registers.Write(offset, registers.Read(offset) & (~value));
+      lock (transferLock)
+      {
+        registers.Write(offset, registers.Read(offset) & (~value));
+      }
+      NotifyAfterLock();
     }
 
     [ConnectionRegion("XOR")]
     public virtual uint ReadDoubleWordXor(long offset)
     {
-      return registers.Read(offset);
+      uint result;
+      lock (transferLock)
+      {
+        result = registers.Read(offset);
+      }
+      NotifyAfterLock();
+      return result;
     }
 
     [ConnectionRegion("SET")]
     public virtual uint ReadDoubleWordSet(long offset)
     {
-      return registers.Read(offset);
+      uint result;
+      lock (transferLock)
+      {
+        result = registers.Read(offset);
+      }
+      NotifyAfterLock();
+      return result;
     }
 
     [ConnectionRegion("CLEAR")]
     public virtual uint ReadDoubleWordClear(long offset)
     {
-      return registers.Read(offset);
+      uint result;
+      lock (transferLock)
+      {
+        result = registers.Read(offset);
+      }
+      NotifyAfterLock();
+      return result;
     }
 
+    public byte ReadByte(long offset)
+    {
+      return (byte)(ReadDoubleWord(offset & ~3L) >> (int)(offset & 3) * 8);
+    }
+
+    public ushort ReadWord(long offset)
+    {
+      return (ushort)(ReadDoubleWord(offset & ~2L) >> (int)(offset & 2) * 8);
+    }
+
+    // Narrow writes are copied to all byte lanes and write the whole register. There is no
+    // read before the write, it would take a word from the RX FIFO.
+    public void WriteByte(long offset, byte value)
+    {
+      WriteDoubleWord(offset & ~3L, value * 0x01010101u);
+    }
+
+    public void WriteWord(long offset, ushort value)
+    {
+      WriteDoubleWord(offset & ~2L, value * 0x00010001u);
+    }
+
+    public uint ReadDoubleWord(long offset)
+    {
+      uint result;
+      lock (transferLock)
+      {
+        result = registers.Read(offset);
+      }
+      NotifyAfterLock();
+      return result;
+    }
+
+    public void WriteDoubleWord(long offset, uint value)
+    {
+      lock (transferLock)
+      {
+        registers.Write(offset, value);
+      }
+      NotifyAfterLock();
+    }
+
+    // IRQ and DREQ are raised after transferLock is released: the DMA calls back into DR.
+    private void NotifyAfterLock()
+    {
+      if (interruptDirty)
+      {
+        interruptDirty = false;
+        UpdateInterrupts();
+      }
+      if (dreqDirty)
+      {
+        dreqDirty = false;
+        NotifyDreq();
+      }
+    }
+
+    private void NotifyDreq()
+    {
+      if (dmaTxEnable && synchronousSerialPort && txCountVolatile < FifoDepth)
+      {
+        DMATransmitRequest.Blink();
+      }
+      if (dmaRxEnable && synchronousSerialPort && rxCountVolatile > 0)
+      {
+        DMAReceiveRequest.Blink();
+      }
+    }
+
+    public int GetRequestLevel(int line)
+    {
+      if (line == TransmitRequestLine)
+      {
+        return dmaTxEnable && synchronousSerialPort ? FifoDepth - txCountVolatile : 0;
+      }
+      return dmaRxEnable && synchronousSerialPort ? rxCountVolatile : 0;
+    }
+
+    public ulong GetRequestTotal(int line)
+    {
+      return line == TransmitRequestLine ? totalTransmitted : totalReceived;
+    }
 
     private void UpdateFrequency(long baseFrequency)
     {
@@ -100,224 +219,487 @@ namespace Antmicro.Renode.Peripherals.SPI
       RecalculateClockRate();
     }
 
+    private ulong EffectiveDivisor()
+    {
+      return clockPrescaleDivisor == 0 ? 256UL : (ulong)clockPrescaleDivisor;
+    }
+
+    private uint BitRate()
+    {
+      if (periFrequency == 0)
+      {
+        return 0;
+      }
+      return (uint)(periFrequency / (EffectiveDivisor() * (1UL + clockRate)));
+    }
+
     private void RecalculateClockRate()
     {
-      uint newFrequency = (uint)((decimal)periFrequency / (clockPrescaleDivisor * (1 + clockRate)));
-      if (newFrequency == 0)
+      lock (transferLock)
       {
-        newFrequency = 1;
-      }
-      if (newFrequency != this._executionThread.Frequency)
-      {
-        this._executionThread.Frequency = newFrequency;
-        this.Log(LogLevel.Debug, "SPI{0}: Changed frequency to: {1}", id, newFrequency);
-        steps = clocks.SystemClockFrequency / newFrequency;
+        uint rate = BitRate();
+        if (rate != 0 && _executionThread.Frequency != (uint)(2UL * rate))
+        {
+          _executionThread.Frequency = (uint)(2UL * rate);
+          this.Log(LogLevel.Debug, "SPI{0}: Changed frequency to: {1}", id, rate);
+        }
+        if (rate != 0)
+        {
+          cyclesPerStep = (uint)Math.Max(1UL, clocks.SystemClockFrequency / (2UL * rate));
+        }
+        else if (_executionThread.Frequency != 1)
+        {
+          _executionThread.Frequency = 1;
+        }
+        EnsureThreadLocked();
       }
     }
 
-    private void OnGpioFunctionSelect(int pin, RpGpioFunction function)
+    private bool MasterCanStart()
     {
-      if (id == 0)
+      return synchronousSerialPort && !masterSlaveSelect && txCountVolatile != 0 && BitRate() != 0;
+    }
+
+    private void EnsureThreadLocked()
+    {
+      if ((state == FrameState.Idle || state == FrameState.Timeout) && MasterCanStart())
       {
-        switch (function)
+        // A word written while the receive timeout counts cancels it
+        state = FrameState.Idle;
+        StartFrameLocked();
+        return;
+      }
+      if (state == FrameState.Idle)
+      {
+        if (threadRunning)
         {
-          case RpGpioFunction.SPI0_TX:
-            {
-              txPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI0_RX:
-            {
-              rxPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI0_CSN:
-            {
-              csPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI0_SCK:
-            {
-              clockPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.NONE:
-            {
-              txPins.Remove(pin);
-              rxPins.Remove(pin);
-              clockPins.Remove(pin);
-              csPins.Remove(pin);
-              return;
-            }
+          StopThreadLocked();
         }
       }
-      else if (id == 1)
+      else if (state == FrameState.Timeout)
       {
-        switch (function)
+        if (BitRate() == 0)
         {
-          case RpGpioFunction.SPI1_TX:
-            {
-              txPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI1_RX:
-            {
-              rxPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI1_CSN:
-            {
-              csPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.SPI1_SCK:
-            {
-              clockPins.Add(pin);
-              return;
-            }
-          case RpGpioFunction.NONE:
-            {
-              txPins.Remove(pin);
-              rxPins.Remove(pin);
-              clockPins.Remove(pin);
-              csPins.Remove(pin);
-              return;
-            }
+          StopThreadLocked();
         }
+        else if (!threadRunning)
+        {
+          _executionThread.Start();
+          threadRunning = true;
+        }
+      }
+      else if (!threadRunning && BitRate() != 0)
+      {
+        _executionThread.Start();
+        threadRunning = true;
+      }
+      else if (threadRunning && BitRate() == 0)
+      {
+        StopThreadLocked();
+      }
+    }
+
+    private void StopThreadLocked()
+    {
+      if (threadRunning)
+      {
+        _executionThread.Stop();
+        threadRunning = false;
+      }
+    }
+
+    private RpGpioFunction Func(RpGpioFunction baseFunction)
+    {
+      return (RpGpioFunction)((int)baseFunction + 4 * id);
+    }
+
+    private ulong Mask(RpGpioFunction function)
+    {
+      return gpio.GetFunctionBitmask(function);
+    }
+
+    private void DriveMask(ulong mask, RpGpioFunction function, bool level, bool enable)
+    {
+      for (; mask != 0; mask &= mask - 1)
+      {
+        int pin = System.Numerics.BitOperations.TrailingZeroCount(mask);
+        if (pin < gpio.NumberOfPins)
+        {
+          gpio.DrivePin(pin, level, enable, function);
+        }
+      }
+    }
+
+    private void DriveSck(bool level)
+    {
+      sckLevel = level;
+      DriveMask(Mask(Func(RpGpioFunction.SPI0_SCK)), Func(RpGpioFunction.SPI0_SCK), level, !masterSlaveSelect);
+    }
+
+    private void DriveCs(bool level)
+    {
+      csLevel = level;
+      DriveMask(Mask(Func(RpGpioFunction.SPI0_CSN)), Func(RpGpioFunction.SPI0_CSN), level, !masterSlaveSelect);
+    }
+
+    // On RP2040 the output of TX is always on
+    private void DriveTx(bool level, bool enable)
+    {
+      txLevel = level;
+      txEnable = enable || !rp2350;
+      DriveMask(Mask(Func(RpGpioFunction.SPI0_TX)), Func(RpGpioFunction.SPI0_TX), level, txEnable);
+    }
+
+    private bool ReadRx()
+    {
+      return ((ulong)gpio.GetGpioStateBitmap() & Mask(Func(RpGpioFunction.SPI0_RX))) != 0;
+    }
+
+    private bool CsPinsSelected()
+    {
+      return Mask(Func(RpGpioFunction.SPI0_CSN)) != 0;
+    }
+
+    // SCK and CSn are inputs of a slave
+    private void DriveIdle()
+    {
+      DriveSck(clockPolarity);
+      DriveCs(true);
+      DriveTx(false, false);
+    }
+
+    // Pins are taken from the GPIO bitmask at every step, so a pin that moves away from SPI is not driven any more.
+    // Here a new pin gets the present level.
+    private void OnGpioFunctionSelect(int pin, RpGpioFunction function)
+    {
+      if (function == Func(RpGpioFunction.SPI0_SCK))
+      {
+        gpio.DrivePin(pin, sckLevel, !masterSlaveSelect, function);
+      }
+      else if (function == Func(RpGpioFunction.SPI0_CSN))
+      {
+        gpio.DrivePin(pin, csLevel, !masterSlaveSelect, function);
+        UpdateSlaveSelect();
+      }
+      else if (function == Func(RpGpioFunction.SPI0_TX))
+      {
+        gpio.DrivePin(pin, txLevel, txEnable, function);
+      }
+      else if (function == Func(RpGpioFunction.SPI0_RX))
+      {
+        gpio.DrivePin(pin, false, false, function);
       }
     }
 
     public void OnGPIO(int number, bool value)
     {
-
     }
 
-    private void SetMultiplePins(ICollection<int> pins, bool state)
+    private enum FrameState
     {
-      foreach (int pin in pins)
-      {
-        this.gpio.WritePin(pin, state);
-      }
-    }
-
-    private bool ReadMultiplePins(ICollection<int> pins, bool doOr = false)
-    {
-      if (pins.Count == 0)
-      {
-        return false;
-      }
-
-      if (!doOr)
-      {
-        foreach (int pin in pins)
-        {
-          return this.gpio.GetGpioState((uint)pin);
-        }
-      }
-
-      foreach (int pin in pins)
-      {
-        if (this.gpio.GetGpioState((uint)pin))
-        {
-          return true;
-        }
-      }
-      return false;
+      Idle,
+      Bits,
+      Tail,
+      Gap,
+      Timeout
     }
 
     private void Step()
     {
+      bool inFrame;
       lock (transferLock)
       {
         StepLocked();
+        inFrame = state != FrameState.Idle && state != FrameState.Timeout;
+      }
+      NotifyAfterLock();
+      if (inFrame)
+      {
+        // The virtual time does not move between the steps of one quantum. A PIO that reads the pins has to be told
+        // how long this level lasts, otherwise it sees only the last one
+        gpio.ReevaluatePio(cyclesPerStep);
       }
     }
 
     private void StepLocked()
     {
-      if (transmitCounter > dataSize - 1)
+      switch (state)
       {
-        if (frameInProgress)
-        {
-          PushReceived(receiveData);
-        }
-        receiveData = 0;
-        transmitCounter = 0;
-        frameInProgress = txBuffer.TryDequeue(out transmitData);
-        if (!frameInProgress)
-        {
-          // TX FIFO ran dry: go idle and start the next write with a fresh frame. Falling through here used to clock out
-          // one more edge and leave the frame counter mid-frame, so the next write first sent the rest of a phantom
-          // all-zero frame (seen whenever the CPU refilled the FIFO later than the SPI thread drained it).
-          transmitData = 0;
-          transmitCounter = 16;
-          SetMultiplePins(txPins, false);
-          SetMultiplePins(clockPins, false);
-          clockLevel = false;
-          gpio.ReevaluatePio((uint)steps);
-          _executionThread.Stop();
-          running = false;
-          // No more frames arrive, so unread RX data times out (RTRIS)
-          receiveTimeout = rxBuffer.Count != 0;
-          UpdateInterrupts();
-          return;
-        }
-        UpdateInterrupts();
+        case FrameState.Bits:
+          StepBitsLocked();
+          break;
+        case FrameState.Tail:
+          StepTailLocked();
+          break;
+        case FrameState.Gap:
+          // One half period with CSn high between frames, SPH = 0. The new frame
+          // starts at the end of this step.
+          StartFrameLocked();
+          break;
+        case FrameState.Timeout:
+          if (MasterCanStart())
+          {
+            state = FrameState.Idle;
+            StartFrameLocked();
+            break;
+          }
+          if (--timeoutCount <= 0)
+          {
+            receiveTimeout = true;
+            state = FrameState.Idle;
+            interruptDirty = true;
+            StopThreadLocked();
+          }
+          break;
+        default:
+          if (MasterCanStart())
+          {
+            StartFrameLocked();
+          }
+          else
+          {
+            StopThreadLocked();
+          }
+          break;
       }
+    }
 
-      // Not read back from the pins, OUTOVER may invert or force their level
-      bool clockWasHigh = clockPins.Count != 0 && clockLevel;
-
-      // SPI Mode 0: set data BEFORE raising clock so data is stable at rising edge
-      if (!clockWasHigh)
+    private void StartFrameLocked(bool fromFrame = false)
+    {
+      if (!TakeTx(out shiftTx))
       {
-        bool bitToSend = Convert.ToBoolean((transmitData >> (dataSize - 1 - transmitCounter)) & 1);
-        SetMultiplePins(txPins, bitToSend);
+        state = FrameState.Idle;
+        return;
       }
-
-      SetMultiplePins(clockPins, !clockWasHigh);
-      clockLevel = !clockWasHigh;
-      gpio.ReevaluatePio((uint)steps);
-
-      if (!clockWasHigh)
+      // CR0 written in a frame works from the next one
+      frameBits = dataSize;
+      framePhase = clockPhase;
+      shiftTx &= FrameMask(frameBits);
+      half = 0;
+      shiftRx = 0;
+      // The loopback is inside of the controller
+      deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
+      deviceResponse = deviceActive ? DeviceTransmitFrame(shiftTx) : (ushort)0;
+      if (frameFormat != 0)
       {
-        // Read data on rising edge
-        if (loopbackMode)
+        this.Log(LogLevel.Warning, "SPI{0}: Frame format {1} is not implemented, transferring as Motorola", id, frameFormat);
+      }
+      state = FrameState.Bits;
+      DriveCs(false);
+      if (!fromFrame)
+      {
+        DriveTx(false, true);
+      }
+      if (!threadRunning)
+      {
+        _executionThread.Start();
+        threadRunning = true;
+      }
+    }
+
+    // Feeds one frame to a registered device: 1 byte for 4-8 bits, 2 bytes high first
+    // for 16 bits. Frames of 9-15 bits have no unit in ISPIPeripheral.
+    private ushort DeviceTransmitFrame(ushort value)
+    {
+      if (frameBits == 16)
+      {
+        byte high = RegisteredPeripheral.Transmit((byte)(value >> 8));
+        byte low = RegisteredPeripheral.Transmit((byte)value);
+        return (ushort)((high << 8) | low);
+      }
+      if (frameBits > 8)
+      {
+        this.Log(LogLevel.Warning, "SPI{0}: {1}-bit frames cannot be sent to an ISPIPeripheral, sending one byte", id, frameBits);
+      }
+      return (ushort)(RegisteredPeripheral.Transmit((byte)value) & FrameMask(frameBits));
+    }
+
+    private static ushort FrameMask(int bits)
+    {
+      return (ushort)((1 << bits) - 1);
+    }
+
+    private void StepBitsLocked()
+    {
+      ++half;
+      if (half == 1)
+      {
+        PresentBitLocked(0);
+        if (framePhase)
         {
-          // In loopback mode, feed transmitted bit back to receiver
-          bool transmittedBit = Convert.ToBoolean((transmitData >> (dataSize - 1 - transmitCounter)) & 1);
-          receiveData = (ushort)((receiveData << 1) | Convert.ToUInt16(transmittedBit));
+          DriveSck(!clockPolarity);
+        }
+        return;
+      }
+      if ((half & 1) == 1)
+      {
+        // Presentation edge
+        PresentBitLocked(half / 2);
+        DriveSck(!sckLevel);
+        return;
+      }
+      // Capture edge: sample the RX bit before the SCK level changes
+      bool bit = CaptureBitLocked(half / 2 - 1);
+      DriveSck(!sckLevel);
+      shiftRx = (ushort)((shiftRx << 1) | Convert.ToUInt16(bit));
+      if (half / 2 == frameBits)
+      {
+        PushReceivedLocked(shiftRx);
+        shiftRx = 0;
+        if (MasterCanStart() && framePhase)
+        {
+          // Back to back, CSn stays low
+          StartFrameLocked(true);
         }
         else
         {
-          receiveData = (ushort)((receiveData << 1) | Convert.ToUInt16(ReadMultiplePins(rxPins)));
+          state = FrameState.Tail;
+          tailStep = 0;
         }
-        transmitCounter += 1;
       }
     }
 
-    private void PushReceived(ushort value)
+    private void PresentBitLocked(int index)
     {
-      // A full RX FIFO keeps its contents; the new frame is lost and the overrun interrupt is raised
-      if (rxBuffer.Count >= FifoDepth)
+      DriveTx(((shiftTx >> (frameBits - 1 - index)) & 1) != 0, true);
+    }
+
+    private bool CaptureBitLocked(int index)
+    {
+      if (deviceActive)
       {
-        this.Log(LogLevel.Debug, "SPI{0}: RX FIFO overrun, dropping frame 0x{1:X}", id, value);
-        receiveOverrun = true;
+        return ((deviceResponse >> (frameBits - 1 - index)) & 1) != 0;
+      }
+      if (loopbackMode)
+      {
+        return ((shiftTx >> (frameBits - 1 - index)) & 1) != 0;
+      }
+      return ReadRx();
+    }
+
+    private void StepTailLocked()
+    {
+      ++tailStep;
+      if (tailStep == 1)
+      {
+        // Half a period after the last capture: SCK idle, TX low. The output of TX
+        // stays on until BSY ends, so it is still enabled on RP2350 here.
+        DriveSck(clockPolarity);
+        DriveTx(false, true);
         return;
       }
-      rxBuffer.Enqueue(value);
+      DriveCs(true);
+      if (chipSelectPin < 0 && RegisteredPeripheral != null && CsPinsSelected())
+      {
+        RegisteredPeripheral.FinishTransmission();
+      }
+      DriveTx(false, false);
+      if (MasterCanStart())
+      {
+        if (framePhase)
+        {
+          StartFrameLocked();
+        }
+        else
+        {
+          state = FrameState.Gap;
+        }
+        return;
+      }
+      state = FrameState.Idle;
+      EndBusyLocked();
     }
 
-    // Raw interrupt status, PL022 SSPRIS layout
+    private void EndBusyLocked()
+    {
+      if (rxCountVolatile != 0)
+      {
+        // RTRIS comes 32 periods after the end of BSY, 64 half periods
+        timeoutCount = 64;
+        state = FrameState.Timeout;
+        if (!threadRunning)
+        {
+          _executionThread.Start();
+          threadRunning = true;
+        }
+      }
+      else
+      {
+        StopThreadLocked();
+      }
+    }
+
+    private void DropFrameLocked()
+    {
+      if (state != FrameState.Bits && state != FrameState.Tail && state != FrameState.Gap)
+      {
+        return;
+      }
+      state = FrameState.Idle;
+      if (chipSelectPin < 0 && RegisteredPeripheral != null && CsPinsSelected())
+      {
+        RegisteredPeripheral.FinishTransmission();
+      }
+      DriveIdle();
+      EndBusyLocked();
+    }
+
+    private void PushReceivedLocked(ushort value)
+    {
+      PushRx(value);
+      dreqDirty = true;
+      interruptDirty = true;
+    }
+
+    // The FIFOs are used by the registers, by the master and, under the lock of the pins, by the slave. fifoLock guards them and
+    // the state of the slave. Nothing outside of this class may be called with it, so it can be taken with any other lock held
+    private bool TakeTx(out ushort value)
+    {
+      lock (fifoLock)
+      {
+        if (!txBuffer.TryDequeue(out value))
+        {
+          return false;
+        }
+        ++totalTransmitted;
+        SyncCounts();
+      }
+      dreqDirty = true;
+      interruptDirty = true;
+      return true;
+    }
+
+    private void PushRx(ushort value)
+    {
+      lock (fifoLock)
+      {
+        // A full RX FIFO keeps its contents, the new frame is lost
+        if (rxBuffer.Count >= FifoDepth)
+        {
+          receiveOverrun = true;
+          return;
+        }
+        rxBuffer.Enqueue(value);
+        ++totalReceived;
+        SyncCounts();
+      }
+    }
+
+    private void SyncCounts()
+    {
+      rxCountVolatile = rxBuffer.Count;
+      txCountVolatile = txBuffer.Count;
+    }
+
     private uint RawInterruptStatus
     {
       get
       {
         uint status = 0;
-        status |= receiveOverrun ? 1u << 0 : 0;                    // RORRIS
-        status |= receiveTimeout ? 1u << 1 : 0;                    // RTRIS
-        status |= rxBuffer.Count >= FifoDepth / 2 ? 1u << 2 : 0;   // RXRIS: RX FIFO half full or more
-        status |= txBuffer.Count <= FifoDepth / 2 ? 1u << 3 : 0;   // TXRIS: TX FIFO half empty or more
+        status |= receiveOverrun ? 1u << 0 : 0;
+        status |= receiveTimeout ? 1u << 1 : 0;
+        status |= rxCountVolatile >= FifoDepth / 2 ? 1u << 2 : 0;
+        status |= txCountVolatile <= FifoDepth / 2 ? 1u << 3 : 0;
         return status;
       }
     }
@@ -327,50 +709,233 @@ namespace Antmicro.Renode.Peripherals.SPI
       IRQ.Set((RawInterruptStatus & interruptMask) != 0);
     }
 
-    public uint ReadDoubleWord(long offset)
+    // ---- Slave mode ----
+
+    // Called by the GPIO with the lock of the pins held, so transferLock can't be taken here
+    private void OnLevelChanged(int pin, bool value)
     {
-      return registers.Read(offset);
+      if (pin == chipSelectPin)
+      {
+        chipSelectLow = !value;
+        if (value && RegisteredPeripheral != null)
+        {
+          RegisteredPeripheral.FinishTransmission();
+        }
+      }
+      if (!masterSlaveSelect || !synchronousSerialPort)
+      {
+        return;
+      }
+      if ((Mask(Func(RpGpioFunction.SPI0_SCK)) >> pin & 1UL) != 0)
+      {
+        SlaveClockEdge(value);
+      }
+      else if ((Mask(Func(RpGpioFunction.SPI0_CSN)) >> pin & 1UL) != 0)
+      {
+        UpdateSlaveSelect();
+      }
     }
 
-    public void WriteDoubleWord(long offset, uint value)
+    // CSn high drops a frame that is not complete. Without a pin CSn is 0, the slave is selected
+    private void UpdateSlaveSelect()
     {
-      registers.Write(offset, value);
+      bool level;
+      lock (fifoLock)
+      {
+        var selected = masterSlaveSelect && synchronousSerialPort
+          && ((ulong)gpio.GetGpioStateBitmap() & Mask(Func(RpGpioFunction.SPI0_CSN))) == 0;
+        if (selected == slaveSelected)
+        {
+          return;
+        }
+        slaveSelected = selected;
+        slaveInFrame = false;
+        slaveFrameDone = false;
+        level = selected && BeginSlaveFrame();
+      }
+      DriveSlaveTx(level);
+      NotifySlave();
+    }
+
+    private void SlaveClockEdge(bool sck)
+    {
+      bool level;
+      lock (fifoLock)
+      {
+        if (!slaveSelected)
+        {
+          return;
+        }
+        level = txLevel;
+        var firstEdge = sck != clockPolarity;
+        if (!slaveInFrame)
+        {
+          if (firstEdge && framePhase && slaveFrameDone)
+          {
+            // SPH = 1: frames follow each other while CSn is low
+            level = BeginSlaveFrame();
+          }
+          else if (!firstEdge && !framePhase)
+          {
+            // SPH = 0: the next frame needs CSn high first
+            level = false;
+          }
+        }
+        if (slaveInFrame)
+        {
+          if (firstEdge && !slaveLoaded)
+          {
+            // Nothing came to the TX FIFO in time, zeros are sent
+            slaveLoaded = true;
+            slaveShiftTx = 0;
+          }
+          if (firstEdge == framePhase)
+          {
+            level = slaveBitsCaptured < frameBits && ((slaveShiftTx >> (frameBits - 1 - slaveBitsCaptured)) & 1) != 0;
+          }
+          else
+          {
+            CaptureSlaveBit();
+          }
+        }
+      }
+      DriveSlaveTx(level);
+      NotifySlave();
+    }
+
+    // With fifoLock. Returns the first bit
+    private bool BeginSlaveFrame()
+    {
+      frameBits = dataSize;
+      framePhase = clockPhase;
+      slaveShiftTx = 0;
+      slaveShiftRx = 0;
+      slaveBitsCaptured = 0;
+      slaveInFrame = true;
+      slaveFrameDone = false;
+      return LoadSlaveFrame();
+    }
+
+    // With fifoLock. A frame without a word waits for it until the first edge of SCK
+    private bool LoadSlaveFrame()
+    {
+      slaveLoaded = TakeTx(out slaveShiftTx);
+      return ((slaveShiftTx >> (frameBits - 1)) & 1) != 0;
+    }
+
+    private void CaptureSlaveBit()
+    {
+      slaveShiftRx = (ushort)((slaveShiftRx << 1) | Convert.ToUInt16(ReadRx()));
+      if (++slaveBitsCaptured < frameBits)
+      {
+        return;
+      }
+      PushRx(slaveShiftRx);
+      dreqDirty = true;
+      interruptDirty = true;
+      slaveInFrame = false;
+      slaveFrameDone = true;
+    }
+
+    private void DriveSlaveTx(bool level)
+    {
+      var enable = slaveSelected && !slaveModeDisabled;
+      if (level != txLevel || (enable || !rp2350) != txEnable)
+      {
+        DriveTx(level, enable);
+      }
+    }
+
+    // The interrupt is raised at once, as the one of the GPIO. The DMA would write memory and pins with the lock of the pins held,
+    // its request waits for the end of the quantum
+    private void NotifySlave()
+    {
+      if (interruptDirty)
+      {
+        interruptDirty = false;
+        UpdateInterrupts();
+      }
+      if (dreqDirty)
+      {
+        dreqDirty = false;
+        if (dmaTxEnable || dmaRxEnable)
+        {
+          machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => NotifyDreq());
+        }
+      }
     }
 
     public override void Reset()
     {
-      txPins.Clear();
-      rxPins.Clear();
-      clockPins.Clear();
-      csPins.Clear();
-      clockLevel = false;
+      lock (transferLock)
+      {
+        StopThreadLocked();
+        state = FrameState.Idle;
+        slaveInFrame = false;
+        slaveFrameDone = false;
+        slaveSelected = false;
+        slaveLoaded = false;
+        lock (fifoLock)
+        {
+          rxBuffer.Clear();
+          txBuffer.Clear();
+          SyncCounts();
+        }
 
-      rxBuffer.Clear();
-      txBuffer.Clear();
+        dataSize = 1;
+        frameBits = 1;
+        framePhase = false;
+        frameFormat = 0;
+        clockPolarity = false;
+        clockPhase = false;
+        clockRate = 0;
+        loopbackMode = false;
+        synchronousSerialPort = false;
+        masterSlaveSelect = false;
+        slaveModeDisabled = false;
+        clockPrescaleDivisor = 0;
+        half = 0;
+        tailStep = 0;
+        timeoutCount = 0;
+        shiftTx = 0;
+        shiftRx = 0;
+        deviceActive = false;
+        deviceResponse = 0;
+        interruptMask = 0;
+        receiveOverrun = false;
+        receiveTimeout = false;
+        dmaRxEnable = false;
+        dmaTxEnable = false;
+        chipSelectLow = false;
+        interruptDirty = false;
+        dreqDirty = false;
+        IRQ.Unset();
+        DMATransmitRequest.Unset();
+        DMAReceiveRequest.Unset();
+        DriveIdle();
+        UpdateFrequency((long)clocks.PeripheralClockFrequency);
+      }
+    }
 
-      _executionThread.Stop();
-
-      dataSize = 0;
-      frameFormat = 0;
-      clockPolarity = false;
-      clockPhase = false;
-      clockRate = 0;
-      loopbackMode = false;
-      synchronousSerialPort = false;
-      masterSlaveSelect = false;
-      slaveModeDisabled = false;
-      running = false;
-      clockPrescaleDivisor = 2;
-      steps = 0;
-      transmitCounter = 16;
-      frameInProgress = false;
-      transmitData = 0;
-      receiveData = 0;
-      interruptMask = 0;
-      receiveOverrun = false;
-      receiveTimeout = false;
-      IRQ.Unset();
-      UpdateFrequency((long)clocks.PeripheralClockFrequency);
+    private void OnControlChanged()
+    {
+      if (!synchronousSerialPort || masterSlaveSelect)
+      {
+        DropFrameLocked();
+      }
+      if (state == FrameState.Idle || state == FrameState.Timeout)
+      {
+        // The outputs of SCK and CSn depend on the mode
+        DriveSck(clockPolarity);
+        DriveCs(true);
+      }
+      UpdateSlaveSelect();
+      if (masterSlaveSelect)
+      {
+        DriveSlaveTx(slaveSelected && txLevel);
+      }
+      dreqDirty = true;
+      EnsureThreadLocked();
     }
 
     private void DefineRegisters()
@@ -381,7 +946,14 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithValueField(4, 2, valueProviderCallback: _ => (ulong)frameFormat,
           writeCallback: (_, value) => frameFormat = (byte)value, name: "SSPCR0_FRF")
         .WithFlag(6, valueProviderCallback: _ => clockPolarity,
-          writeCallback: (_, value) => clockPolarity = (bool)value, name: "SSPCR0_SPO")
+          writeCallback: (_, value) =>
+          {
+            clockPolarity = (bool)value;
+            if (state == FrameState.Idle || state == FrameState.Timeout)
+            {
+              DriveSck(clockPolarity);
+            }
+          }, name: "SSPCR0_SPO")
         .WithFlag(7, valueProviderCallback: _ => clockPhase,
           writeCallback: (_, value) => clockPhase = (bool)value, name: "SSPCR0_SPH")
         .WithValueField(8, 8, valueProviderCallback: _ => (ulong)clockRate,
@@ -400,50 +972,70 @@ namespace Antmicro.Renode.Peripherals.SPI
           writeCallback: (_, value) => masterSlaveSelect = value, name: "SSPCR1_MS")
         .WithFlag(3, valueProviderCallback: _ => slaveModeDisabled,
           writeCallback: (_, value) => slaveModeDisabled = value, name: "SSPCR1_SOD")
-        .WithReservedBits(4, 28);
+        .WithReservedBits(4, 28)
+        // After all fields, a write may change the mode and SSE together
+        .WithWriteCallback((_, __) => OnControlChanged());
 
       Registers.SSPDR.Define(registers)
         .WithValueField(0, 16, valueProviderCallback: _ =>
         {
-          lock (transferLock)
+          ushort ret;
+          lock (fifoLock)
           {
             // Reading an empty RX FIFO returns 0 and has no side effects
-            if (!rxBuffer.TryDequeue(out var ret))
+            if (!rxBuffer.TryDequeue(out ret))
             {
               return 0;
             }
-            if (rxBuffer.Count == 0)
-            {
-              receiveTimeout = false;
-            }
-            UpdateInterrupts();
-            return ret;
+            SyncCounts();
           }
+          if (rxCountVolatile == 0)
+          {
+            receiveTimeout = false;
+            if (state == FrameState.Timeout)
+            {
+              state = FrameState.Idle;
+              StopThreadLocked();
+            }
+          }
+          dreqDirty = true;
+          interruptDirty = true;
+          return ret;
         }, writeCallback: (_, value) =>
         {
           Logger.Log(LogLevel.Noisy, "SPI{0}: Adding to queue: {1}", id, value);
-          lock (transferLock)
+          var first = false;
+          var firstBit = false;
+          lock (fifoLock)
           {
             // Writes to a full TX FIFO are ignored, as on the PL022
-            if (txBuffer.Count < FifoDepth)
+            if (txBuffer.Count >= FifoDepth)
             {
-              txBuffer.Enqueue((ushort)value);
-              UpdateInterrupts();
-              if (!running)
-              {
-                running = true;
-                _executionThread.Start();
-              }
+              return;
+            }
+            txBuffer.Enqueue((ushort)value);
+            SyncCounts();
+            if (slaveInFrame && !slaveLoaded)
+            {
+              first = true;
+              firstBit = LoadSlaveFrame();
             }
           }
+          if (first)
+          {
+            DriveSlaveTx(firstBit);
+          }
+          dreqDirty = true;
+          interruptDirty = true;
+          EnsureThreadLocked();
         }, name: "SSPDR_DATA");
 
       Registers.SSPSR.Define(registers)
-        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => txBuffer.Count == 0, name: "SSPSR_TFE")
-        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txBuffer.Count < FifoDepth, name: "SSPSR_TNF")
-        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count != 0, name: "SSPSR_RNE")
-        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => rxBuffer.Count >= FifoDepth, name: "SSPSR_RFF")
-        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => running, name: "SSPSR_BSY")
+        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => txCountVolatile == 0, name: "SSPSR_TFE")
+        .WithFlag(1, FieldMode.Read, valueProviderCallback: _ => txCountVolatile < FifoDepth, name: "SSPSR_TNF")
+        .WithFlag(2, FieldMode.Read, valueProviderCallback: _ => rxCountVolatile != 0, name: "SSPSR_RNE")
+        .WithFlag(3, FieldMode.Read, valueProviderCallback: _ => rxCountVolatile >= FifoDepth, name: "SSPSR_RFF")
+        .WithFlag(4, FieldMode.Read, valueProviderCallback: _ => state == FrameState.Bits || state == FrameState.Tail || state == FrameState.Gap || slaveInFrame || txCountVolatile != 0, name: "SSPSR_BSY")
         .WithReservedBits(5, 27);
 
       Registers.SSPIMSC.Define(registers)
@@ -465,7 +1057,20 @@ namespace Antmicro.Renode.Peripherals.SPI
 
       Registers.SSPICR.Define(registers)
         .WithFlag(0, FieldMode.WriteOneToClear, writeCallback: (_, value) => { if (value) receiveOverrun = false; }, name: "SSPICR_RORIC")
-        .WithFlag(1, FieldMode.WriteOneToClear, writeCallback: (_, value) => { if (value) receiveTimeout = false; }, name: "SSPICR_RTIC")
+        .WithFlag(1, FieldMode.WriteOneToClear, writeCallback: (_, value) =>
+        {
+          if (value)
+          {
+            receiveTimeout = false;
+            if (rxCountVolatile != 0 && !masterSlaveSelect && (state == FrameState.Idle || state == FrameState.Timeout))
+            {
+              // The timeout starts again, 32 periods from now
+              timeoutCount = 64;
+              state = FrameState.Timeout;
+              EnsureThreadLocked();
+            }
+          }
+        }, name: "SSPICR_RTIC")
         .WithReservedBits(2, 30)
         .WithWriteCallback((_, __) => UpdateInterrupts());
 
@@ -473,9 +1078,25 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithValueField(0, 8, valueProviderCallback: _ => clockPrescaleDivisor,
           writeCallback: (_, value) =>
           {
-            clockPrescaleDivisor = (byte)value;
+            // Bit 0 reads 0, CPSR = 0 divides by 256
+            clockPrescaleDivisor = (byte)(value & ~1u);
             RecalculateClockRate();
           }, name: "SSPCPSR_CPSDVSR");
+
+      Registers.SSPDMACR.Define(registers)
+        .WithFlag(0, valueProviderCallback: _ => dmaRxEnable,
+          writeCallback: (_, value) =>
+          {
+            dmaRxEnable = value;
+            dreqDirty = true;
+          }, name: "SSPDMACR_RXDMAE")
+        .WithFlag(1, valueProviderCallback: _ => dmaTxEnable,
+          writeCallback: (_, value) =>
+          {
+            dmaTxEnable = value;
+            dreqDirty = true;
+          }, name: "SSPDMACR_TXDMAE")
+        .WithReservedBits(2, 30);
 
       Registers.SSPPERIPHID0.Define(registers)
         .WithValueField(0, 8, FieldMode.Read, valueProviderCallback: _ => 0x22, name: "SSPPERIPHID0_PARTNUMBER0")
@@ -506,18 +1127,20 @@ namespace Antmicro.Renode.Peripherals.SPI
             .WithReservedBits(8, 24);
     }
 
-
     public GPIO IRQ { get; }
+    public GPIO DMATransmitRequest { get; }
+    public GPIO DMAReceiveRequest { get; }
+    public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
     private const int FifoDepth = 8;
+    private const int TransmitRequestLine = 0;
+    private const int ReceiveRequestLine = 1;
 
-    private RP2040GPIO gpio;
-    private HashSet<int> txPins;
-    private HashSet<int> rxPins;
-    private HashSet<int> clockPins;
-    private HashSet<int> csPins;
-    private bool clockLevel;
+    private readonly IMachine machine;
+    private RpGpioBase gpio;
     private int id;
+    private readonly bool rp2350;
+    private readonly int chipSelectPin;
 
     private byte dataSize;
     private byte frameFormat;
@@ -525,28 +1148,61 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool clockPhase;
     private byte clockRate;
     private bool loopbackMode;
-    private bool synchronousSerialPort;
-    private bool masterSlaveSelect;
+    private volatile bool synchronousSerialPort;
+    private volatile bool masterSlaveSelect;
     private bool slaveModeDisabled;
-    private bool running;
     private byte clockPrescaleDivisor;
+    private bool sckLevel;
+    private bool csLevel;
+    private bool txLevel;
+    private bool txEnable;
+    // DSS and SPH of the present frame
+    private int frameBits;
+    private bool framePhase;
 
     private DoubleWordRegisterCollection registers;
 
     private readonly CircularBuffer<ushort> rxBuffer;
     private readonly CircularBuffer<ushort> txBuffer;
 
-    // SPI is executed on thread since it must manage GPIO in realtime.
+    // SPI is executed on a thread since it must manage GPIO in realtime.
     // This is crucial for PIO <-> SPI interworking
     private IManagedThread _executionThread;
-    private byte transmitCounter;
-    private bool frameInProgress;
+    private FrameState state = FrameState.Idle;
+    private int half;
+    private int tailStep;
+    private int timeoutCount;
     private readonly object transferLock = new object();
     private uint interruptMask;
     private bool receiveOverrun;
     private bool receiveTimeout;
-    private ushort transmitData;
-    private ushort receiveData;
+    private ushort shiftTx;
+    private ushort shiftRx;
+    private bool deviceActive;
+    private ushort deviceResponse;
+    private bool threadRunning;
+    private volatile bool interruptDirty;
+    private volatile bool dreqDirty;
+
+    // Read by the DMA without the lock of SPI
+    private volatile int rxCountVolatile;
+    private volatile int txCountVolatile;
+    private volatile bool dmaRxEnable;
+    private volatile bool dmaTxEnable;
+    private volatile bool chipSelectLow;
+    private ulong totalReceived;
+    private ulong totalTransmitted;
+
+    // Slave mode, guarded by fifoLock
+    private readonly object fifoLock = new object();
+    private bool slaveInFrame;
+    private bool slaveFrameDone;
+    private bool slaveSelected;
+    private bool slaveLoaded;
+    private ushort slaveShiftTx;
+    private ushort slaveShiftRx;
+    private int slaveBitsCaptured;
+
     private enum Registers
     {
       SSPCR0 = 0x0,
@@ -568,7 +1224,8 @@ namespace Antmicro.Renode.Peripherals.SPI
       SSPPCELLID2 = 0xff8,
       SSPPCELLID3 = 0xffc
     }
-    private ulong steps;
+    // Cycles of clk_sys in half a period of SCK
+    private uint cyclesPerStep = 1;
     private ulong periFrequency;
     private IRPClocks clocks;
   }

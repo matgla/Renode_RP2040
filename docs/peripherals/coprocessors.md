@@ -18,7 +18,7 @@ Renode has only the FPU of Cortex-M33. The others are emulated by `RP2350Coproce
 
 **Differ from the hardware**
 
-- Code copied to RAM after the start is not known to the model. The first execution of such an instruction gives a fault with a warning, the next ones work
+- Code that the startup of an `.elf` file copies to RAM (`__not_in_flash_func`) is known from the file loaded with `loadFirmware`. Other code copied to RAM after the start, also by a `.bin` file, is not: the first execution of such an instruction gives a fault with a warning, the next ones work
 - Instructions take no additional time
 - The Secure and Non-secure access to coprocessors is not checked
 

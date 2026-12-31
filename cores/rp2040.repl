@@ -146,7 +146,9 @@ spi0: SPI.PL022 @ sysbus 0x4003c000 {
 }
 
 spi0:
-    IRQ -> nvic0@18
+    IRQ -> nvic0@18 | nvic1@18
+    DMATransmitRequest -> dma@16
+    DMAReceiveRequest -> dma@17
 
 spi1: SPI.PL022 @ sysbus 0x40040000 {
     gpio: gpio;
@@ -156,7 +158,9 @@ spi1: SPI.PL022 @ sysbus 0x40040000 {
 }
 
 spi1:
-    IRQ -> nvic0@19
+    IRQ -> nvic0@19 | nvic1@19
+    DMATransmitRequest -> dma@18
+    DMAReceiveRequest -> dma@19
 
 xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40024000 {
     frequency: 12000000;

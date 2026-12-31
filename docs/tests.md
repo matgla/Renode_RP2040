@@ -63,6 +63,9 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | ✅ | ✅ | |
 | [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | ✅ | ✅ | GPIO2 connected to GPIO5 |
 | [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) | — | ✅ |  |
+| [spi/spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) | ✅ | ✅ | in loopback |
+| [spi/spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash) | ✅ | ✅ | with the model `W25QXX` |
+| [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) | ✅ | ✅ | two boards |
 | [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |

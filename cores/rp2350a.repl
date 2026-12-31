@@ -184,6 +184,32 @@ uart1:
     DMATransmitRequest -> dma@30
     DMAReceiveRequest -> dma@31
 
+spi0: SPI.PL022 @ sysbus 0x40080000 {
+    gpio: gpio;
+    id: 0;
+    clocks: clocks;
+    address: 0x40080000;
+    rp2350: true
+}
+
+spi0:
+    IRQ -> nvic0@31 | nvic1@31
+    DMATransmitRequest -> dma@24
+    DMAReceiveRequest -> dma@25
+
+spi1: SPI.PL022 @ sysbus 0x40088000 {
+    gpio: gpio;
+    id: 1;
+    clocks: clocks;
+    address: 0x40088000;
+    rp2350: true
+}
+
+spi1:
+    IRQ -> nvic0@32 | nvic1@32
+    DMATransmitRequest -> dma@26
+    DMAReceiveRequest -> dma@27
+
 dma: DMA.RpStreamingDma @ sysbus 0x50000000 {
     address: 0x50000000;
     clocks: clocks;

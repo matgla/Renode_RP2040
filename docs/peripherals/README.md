@@ -7,10 +7,10 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | Peripheral | RP2040 | RP2350 | Main limitations |
 | :--- | :---: | :---: | :--- |
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no partition tables, OTP boot or secure boot. No USB boot. No cache or wait states, constant speed of the cores |
-| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: ADC. Timers, UART, SPI and I2C reach only core 0 |
+| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: ADC. Timers, UART and I2C reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
-| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from SPI and I2C. RP2350: no effect of the security registers |
+| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from I2C. RP2350: no effect of the security registers |
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No `OUT_STICKY` |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No pause and setting of the time, `ARMED` and the interrupt registers are simplified |
@@ -18,7 +18,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Resets and PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | `RESET_DONE` is always ready. The PSM resets cores, peripherals can not be reset one by one |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers. No power states, timer or alarms |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
-| **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Master in mode 0, devices only on pins, no DMA |
+| **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No TI and Microwire frames |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Master with whole bytes. No DMA, register aliases or slave mode |
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Voltages are set by commands. The FIFO interrupt stops Renode |
 | **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |

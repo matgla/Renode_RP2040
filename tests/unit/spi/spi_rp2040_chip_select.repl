@@ -1,0 +1,5 @@
+using "../../../boards/raspberry_pico.repl"
+
+// The controller watches GPIO17, for devices without their own chip select
+spi0:
+    chipSelectPin: 17

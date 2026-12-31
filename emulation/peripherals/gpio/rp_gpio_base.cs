@@ -158,6 +158,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
+        // True when the output sets the level, so the pulls have no effect. The output is also enabled on pins of peripherals
+        // that never drive them, their level is not known then
+        private bool IsPinDriven(int pin)
+        {
+            return IsPinOutput(pin) && (peripheralLevelKnown[pin]
+                || outputEnableOverride[pin] == OutputEnableOverride.Enable
+                || outputOverride[pin] == OutputOverride.Low
+                || outputOverride[pin] == OutputOverride.High);
+        }
+
         public void SubscribeOnFunctionChange(Action<int, RpGpioFunction> callback)
         {
             functionSelectCallbacks.Add(callback);
@@ -378,10 +388,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             lock (State)
             {
                 var wasOutput = IsPinOutput(pin);
+                var wasDriven = IsPinDriven(pin);
                 peripheralOutputEnable[pin] = state;
                 if (!wasOutput && IsPinOutput(pin))
                 {
                     DrivePeripheralLevel(pin);
+                }
+                else if (wasDriven && !IsPinOutput(pin))
+                {
+                    SetPinAccordingToPulls(pin);
                 }
             }
         }
@@ -554,25 +569,32 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         // Pulls set the pin level only when they get enabled. A pad register write rewrites every pull bit, and re-applying an
         // unchanged pull on each write (e.g. gpio_set_function's IE/OD masked write) would override a level driven from outside.
+        // A pin driven by its output keeps the level, the pull works after the output is turned off.
         public void SetPullDown(int pin, bool state)
         {
             PrepareLevelChange();
-            var enabled = state && !pullDown[pin];
-            pullDown[pin] = state;
-            if (enabled && !externallyDriven[pin])
+            lock (State)
             {
-                DriveLevel(pin, false);
+                var enabled = state && !pullDown[pin];
+                pullDown[pin] = state;
+                if (enabled && !externallyDriven[pin] && !IsPinDriven(pin))
+                {
+                    DriveLevel(pin, false);
+                }
             }
         }
 
         public void SetPullUp(int pin, bool state)
         {
             PrepareLevelChange();
-            var enabled = state && !pullUp[pin];
-            pullUp[pin] = state;
-            if (enabled && !externallyDriven[pin])
+            lock (State)
             {
-                DriveLevel(pin, true);
+                var enabled = state && !pullUp[pin];
+                pullUp[pin] = state;
+                if (enabled && !externallyDriven[pin] && !IsPinDriven(pin))
+                {
+                    DriveLevel(pin, true);
+                }
             }
         }
 
