@@ -289,9 +289,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 AddFunctionBit(pin, function);
                 // A peripheral that does not control its output enable keeps the
                 // reset value; callbacks (I2C, SIO) set their own value next.
-                peripheralOutputEnable[pin] = true;
+                // Without any function the output enable and the level are 0.
+                peripheralOutputEnable[pin] = function != RpGpioFunction.NONE;
                 peripheralLevel[pin] = false;
-                peripheralLevelKnown[pin] = false;
+                peripheralLevelKnown[pin] = function == RpGpioFunction.NONE;
             }
             this.NoisyLog("GPIO{0}: has function: {1}", pin, function);
             // Without the lock: SIO takes its own lock first, then the lock of State
@@ -311,7 +312,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             bool changed;
             lock (State)
             {
-                changed = outputOverride[pin] != newOutputOverride
+                // A pin that was driven has to be released when the output of the new function is off
+                changed = functionSelect[pin] != select && peripheralLevelKnown[pin] && IsPinOutput(pin)
+                    || outputOverride[pin] != newOutputOverride
                     || outputEnableOverride[pin] != newOutputEnableOverride
                     || functionSelect[pin] != select && (newOutputOverride != OutputOverride.Peripheral
                         || newOutputEnableOverride != OutputEnableOverride.Peripheral);

@@ -1,303 +1,87 @@
-# RP2040 Simulation TODO
+# Missing features and tests
 
-This document tracks missing features, unimplemented peripherals, and pico-examples tests that are not yet covered by the test suite.
+What is implemented is in [peripherals](peripherals/README.md), what is tested in [tests.md](tests.md).
 
-## Unimplemented Peripherals
+## Peripherals
 
-Peripherals marked as 🔴 **None** (not implemented) in the peripheral status table:
+| Missing on | Peripherals |
+| :--- | :--- |
+| Both chips | USB, PWM, SysInfo, SysConfig, interpolators of the SIO |
+| RP2040 | UART1, RTC, interrupts of the [DMA](peripherals/dma.md) and [ADC](peripherals/adc.md), reset of peripherals and cores one by one, DMA requests of [SPI](peripherals/spi.md) and [I2C](peripherals/i2c.md), slave mode |
+| RP2350 | DMA, PIO, SPI, I2C, ADC, PSM, QMI, OTP, POWMAN, HSTX, TRNG, SHA-256, double coprocessor arithmetic, start of the firmware by the bootrom, RISC-V cores, GPIO30-47 |
 
-| Peripheral | Status | Notes |
-|------------|--------|-------|
-| **I2C** | 🟢 Implemented | Full implementation with master mode, interrupts, FIFO, DMA, and GPIO integration. Slave mode not yet implemented. |
-| **USB** | 🔴 Stub Only | File exists (`emulation/peripherals/usb/rp2040_usb.cs`) but only 154 bytes - minimal stub. |
-| **PWM** | 🔴 Missing | No directory or implementation files exist. |
-| **RTC** | 🔴 Missing | No directory or implementation files exist. |
+## Known bugs
 
-### Implementation Priority
+Found while the pages of the models were written, checked in Renode:
 
-1. **PWM** - High priority, needed for many hardware interfacing examples
-2. **RTC** - Medium priority, needed for time-based applications
-3. **USB** - Low priority, complex implementation, many examples depend on it
+| Model | Bug |
+| :--- | :--- |
+| [ADC](peripherals/adc.md) | The FIFO interrupt stops the whole Renode with an exception, its output is never created |
+| [Timer](peripherals/timers.md) | Cancelling one alarm with `ARMED` arms the others, so old alarms fire again |
+| [Timer](peripherals/timers.md) | A write to `INTE` enables all alarms, `INTS` and `INTR` do not show the state of the interrupts |
+| [SPI](peripherals/spi.md) | Transfers take 2 times longer than configured |
+| [SPI](peripherals/spi.md) | A pin switched from SPI directly to another function is still driven by SPI |
+| [GPIO](peripherals/gpio.md) | A pin keeps its level after SIO turns its output off, instead of following its pull |
+| [DMA](peripherals/dma.md) | Writes to the channel registers through the XOR, SET and CLEAR aliases are lost |
+| [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
+| [Flash](peripherals/flash.md) | Erase of the whole chip fills the flash with 0 |
 
----
+## pico-examples without a test
 
-## Missing pico-examples Test Coverage
+The list follows the `master` branch of pico-examples from September 2026. The tests use an older version, see `tests/pico_examples_revision`. Examples marked with \* are not in it, the version has to be raised before they can be tested.
 
-### Summary
-- **Total pico-examples available**: ~125 examples
-- **Testcases in repository**: 46 test directories
-- **Tests in tests.yaml**: 43 tests (some testcases exist but aren't registered)
+### They need something that is not simulated
 
-### Testcases Existing But Not Enabled in tests.yaml
+| Missing | Examples |
+| :--- | :--- |
+| USB | [hello_world/usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb), [usb/device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device), [usb/dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual), [usb/host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) |
+| PWM | [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm), [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade), [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) |
+| RTC | [rtc/hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc), [rtc/rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm), [rtc/rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) |
+| Interrupts of the DMA | [dma/channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) |
+| DMA requests of SPI | [spi/spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) |
+| Interpolators | [interp/hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) |
+| XIP cache and streaming | [flash/cache_perfctr](https://github.com/raspberrypi/pico-examples/tree/master/flash/cache_perfctr), [flash/xip_stream](https://github.com/raspberrypi/pico-examples/tree/master/flash/xip_stream) |
+| Sleep, dormant and low-power states | [low_power/low_power_sleep](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_sleep) \*, [low_power/low_power_dormant](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_dormant) \*, [low_power/low_power_pstate](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_pstate) \* |
+| HSTX | [hstx/dvi_out_hstx_encoder](https://github.com/raspberrypi/pico-examples/tree/master/hstx/dvi_out_hstx_encoder), [hstx/spi_lcd](https://github.com/raspberrypi/pico-examples/tree/master/hstx/spi_lcd) |
+| OTP | [otp/hello_otp](https://github.com/raspberrypi/pico-examples/tree/master/otp/hello_otp) |
+| SHA-256 | [sha/sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/sha256), [sha/mbedtls_sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/mbedtls_sha256) |
+| Double coprocessor | [dcp/hello_dcp](https://github.com/raspberrypi/pico-examples/tree/master/dcp/hello_dcp) |
+| Start through the bootrom of RP2350 | [bootloaders/encrypted](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted), [bootloaders/uart](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/uart) \*, [encrypted/hello_encrypted](https://github.com/raspberrypi/pico-examples/tree/master/encrypted/hello_encrypted) \*, [flash/partition_info](https://github.com/raspberrypi/pico-examples/tree/master/flash/partition_info) \*, [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) |
+| Wireless chip of Pico W | [pico_w/wifi](https://github.com/raspberrypi/pico-examples/tree/master/pico_w/wifi), [bluetooth](https://github.com/raspberrypi/pico-examples/tree/master/bluetooth) (`pico_w/bt` in the version of the tests) |
 
-These testcases have `.robot` files but are not registered in `tests/tests.yaml`:
+### Not checked yet
 
-| Testcase | Category | Notes |
-|----------|----------|-------|
-| `adc/adc_capture` | ADC | Test exists, needs to be added to tests.yaml |
-| `i2c/pcf8523_i2c` | I2C | I2C not fully implemented, test may fail |
-| `pio/pwm` | PIO | PWM via PIO - may work with PIO simulation |
-| `pio/quadrature_encoder` | PIO | Quadrature encoder via PIO |
+Nobody has checked if they work. Those in the first row need a model of an external device first.
 
-### pico-examples Without Tests (Categorized)
+| Category | Examples |
+| :--- | :--- |
+| external devices | [gpio/dht_sensor](https://github.com/raspberrypi/pico-examples/tree/master/gpio/dht_sensor), [i2c/ina219_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ina219_i2c) \*, [i2c/ina228_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ina228_i2c) \*, [i2c/ina237_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ina237_i2c) \*, [i2c/ina260_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ina260_i2c) \*, [pio/apa102](https://github.com/raspberrypi/pico-examples/tree/master/pio/apa102), [pio/hub75](https://github.com/raspberrypi/pico-examples/tree/master/pio/hub75), [pio/onewire](https://github.com/raspberrypi/pico-examples/tree/master/pio/onewire), [pio/st7789_lcd](https://github.com/raspberrypi/pico-examples/tree/master/pio/st7789_lcd), [pio/ws2812](https://github.com/raspberrypi/pico-examples/tree/master/pio/ws2812), [spi/bme280_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/bme280_spi), [spi/max7219_32x8_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_32x8_spi), [spi/max7219_8x7seg_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/max7219_8x7seg_spi), [spi/mpu9250_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/mpu9250_spi), [spi/spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash), [spi/ssd1309_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/ssd1309_spi) \*, [spi/ssd1309_stdout_spi](https://github.com/raspberrypi/pico-examples/tree/master/spi/ssd1309_stdout_spi) \*, [uart/gps_uart](https://github.com/raspberrypi/pico-examples/tree/master/uart/gps_uart) \*, [uart/lcd_uart](https://github.com/raspberrypi/pico-examples/tree/master/uart/lcd_uart) |
+| flash | [flash/runtime_flash_permissions](https://github.com/raspberrypi/pico-examples/tree/master/flash/runtime_flash_permissions) |
+| freertos | [freertos/hello_freertos](https://github.com/raspberrypi/pico-examples/tree/master/freertos/hello_freertos) |
+| pio | [pio/ir_nec](https://github.com/raspberrypi/pico-examples/tree/master/pio/ir_nec), [pio/logic_analyser](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser), [pio/pwm](https://github.com/raspberrypi/pico-examples/tree/master/pio/pwm), [pio/quadrature_encoder](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder), [pio/quadrature_encoder_substep](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder_substep), [pio/squarewave](https://github.com/raspberrypi/pico-examples/tree/master/pio/squarewave), [pio/uart_dma](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_dma) \*, [pio/uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx), [pio/uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx) |
+| reset | [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) |
+| spi | [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) |
+| system | [system/hello_double_tap](https://github.com/raspberrypi/pico-examples/tree/master/system/hello_double_tap), [system/narrow_io_write](https://github.com/raspberrypi/pico-examples/tree/master/system/narrow_io_write), [system/rand](https://github.com/raspberrypi/pico-examples/tree/master/system/rand), [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) |
+| timer | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) |
+| uart | [uart/hello_uart](https://github.com/raspberrypi/pico-examples/tree/master/uart/hello_uart), [uart/uart_advanced](https://github.com/raspberrypi/pico-examples/tree/master/uart/uart_advanced) |
+| other | [async_context/simple_at_time_worker](https://github.com/raspberrypi/pico-examples/tree/master/async_context/simple_at_time_worker) \*, [binary_info/blink_any](https://github.com/raspberrypi/pico-examples/tree/master/binary_info/blink_any), [binary_info/hello_anything](https://github.com/raspberrypi/pico-examples/tree/master/binary_info/hello_anything), [cmake/build_variants](https://github.com/raspberrypi/pico-examples/tree/master/cmake/build_variants), [picoboard/blinky](https://github.com/raspberrypi/pico-examples/tree/master/picoboard/blinky), [picoboard/button](https://github.com/raspberrypi/pico-examples/tree/master/picoboard/button), [status_led/color_blink](https://github.com/raspberrypi/pico-examples/tree/master/status_led/color_blink) \*, [status_led/status_blink](https://github.com/raspberrypi/pico-examples/tree/master/status_led/status_blink) \*, [universal/blink_universal](https://github.com/raspberrypi/pico-examples/tree/master/universal/blink_universal) \*, [universal/hello_universal](https://github.com/raspberrypi/pico-examples/tree/master/universal/hello_universal) |
 
-#### ADC (1 missing)
-| Example | Notes |
-|---------|-------|
-| `adc/adc_capture` | ⚠️ Test exists but not in tests.yaml |
+## Tests that are not enabled
 
-#### Binary Info (2 missing)
-| Example | Notes |
-|---------|-------|
-| `binary_info/blink_any` | Binary metadata example |
-| `binary_info/hello_anything` | Binary metadata example |
+These directories are not in `tests/tests.yaml` because the tests do not work:
 
-#### Bootloaders (2 missing)
-| Example | Notes |
-|---------|-------|
-| `bootloaders/encrypted` | Encrypted bootloader |
-| `bootloaders/uart` | UART bootloader |
+- `tests/testcases/pio/pwm` and `tests/testcases/pio/quadrature_encoder` are copies of `hello_pio` and include a script that does not exist
+- `tests/testcases/adc/adc_capture` loads an example that pico-examples does not have
 
-#### DCP (1 missing)
-| Example | Notes |
-|---------|-------|
-| `dcp/hello_dcp` | Data Copy Peripheral (RP2350?) |
+## Adding a peripheral
 
-#### DMA (1 missing)
-| Example | Notes |
-|---------|-------|
-| `dma/channel_irq` | Channel IRQ handling |
+1. Write the model in `emulation/peripherals/<name>/`.
+2. Add the file to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source.resc`.
+3. Register it in `cores/rp2040.repl` or `cores/rp2350a.repl` with its address, interrupts and DMA requests.
+4. Add unit tests in `tests/unit/<name>/` and update [peripherals](peripherals/README.md).
 
-#### Encrypted (1 missing)
-| Example | Notes |
-|---------|-------|
-| `encrypted/hello_encrypted` | Encrypted application example |
+## Adding a test
 
-#### Flash (3 missing)
-| Example | Notes |
-|---------|-------|
-| `flash/cache_perfctr` | Cache performance counters |
-| `flash/partition_info` | Flash partition info |
-| `flash/runtime_flash_permissions` | Flash permissions |
-| `flash/xip_stream` | XIP streaming |
-
-#### FreeRTOS (1 missing)
-| Example | Notes |
-|---------|-------|
-| `freertos/hello_freertos` | FreeRTOS integration |
-
-#### GPIO (1 missing)
-| Example | Notes |
-|---------|-------|
-| `gpio/dht_sensor` | DHT sensor (1-Wire protocol) |
-
-#### Hello World (1 missing)
-| Example | Notes |
-|---------|-------|
-| `hello_world/usb` | ❌ Requires USB peripheral |
-
-#### HSTX (2 missing - RP2350 specific)
-| Example | Notes |
-|---------|-------|
-| `hstx/dvi_out_hstx_encoder` | High-speed TX (RP2350) |
-| `hstx/spi_lcd` | HSTX SPI LCD |
-
-#### I2C (13 missing)
-| Example | Notes |
-|---------|-------|
-| `i2c/bmp280_i2c` | ❌ Requires I2C peripheral |
-| `i2c/bus_scan` | ❌ Requires I2C peripheral |
-| `i2c/ht16k33_i2c` | ❌ Requires I2C peripheral |
-| `i2c/lcd_1602_i2c` | ❌ Requires I2C peripheral |
-| `i2c/lis3dh_i2c` | ❌ Requires I2C peripheral |
-| `i2c/mcp9808_i2c` | ❌ Requires I2C peripheral |
-| `i2c/mma8451_i2c` | ❌ Requires I2C peripheral |
-| `i2c/mpl3115a2_i2c` | ❌ Requires I2C peripheral |
-| `i2c/mpu6050_i2c` | ❌ Requires I2C peripheral |
-| `i2c/pa1010d_i2c` | ❌ Requires I2C peripheral |
-| `i2c/pcf8523_i2c` | ⚠️ Test exists but I2C not fully implemented |
-| `i2c/slave_mem_i2c` | ❌ Requires I2C peripheral |
-| `i2c/ssd1306_i2c` | ❌ Requires I2C peripheral |
-
-#### Interp (1 missing)
-| Example | Notes |
-|---------|-------|
-| `interp/hello_interp` | Interpolator/SIO feature |
-
-#### Multicore (1 missing)
-| Example | Notes |
-|---------|-------|
-| `multicore/multicore_doorbell` | Doorbell mechanism |
-
-#### OTP (1 missing)
-| Example | Notes |
-|---------|-------|
-| `otp/hello_otp` | One-Time Programmable memory |
-
-#### Pico Board (2 missing)
-| Example | Notes |
-|---------|-------|
-| `picoboard/blinky` | Pico board specific |
-| `picoboard/button` | Pico board specific |
-
-#### Pico W (2 missing)
-| Example | Notes |
-|---------|-------|
-| `pico_w/bt` | Bluetooth (CYW43) |
-| `pico_w/wifi` | WiFi (CYW43) |
-
-#### PIO (17 missing)
-| Example | Notes |
-|---------|-------|
-| `pio/apa102` | APA102 LED strip |
-| `pio/hub75` | HUB75 LED matrix |
-| `pio/i2c` | I2C via PIO |
-| `pio/ir_nec` | IR NEC protocol |
-| `pio/logic_analyser` | Logic analyzer |
-| `pio/manchester_encoding` | Manchester encoding |
-| `pio/onewire` | 1-Wire protocol |
-| `pio/pwm` | ⚠️ Test exists, not in tests.yaml |
-| `pio/quadrature_encoder` | ⚠️ Test exists, not in tests.yaml |
-| `pio/quadrature_encoder_substep` | Quadrature encoder (substep) |
-| `pio/spi` | SPI via PIO |
-| `pio/squarewave` | Square wave generation |
-| `pio/st7789_lcd` | ST7789 LCD driver |
-| `pio/uart_dma` | UART via PIO with DMA |
-| `pio/uart_rx` | UART RX via PIO |
-| `pio/uart_tx` | UART TX via PIO |
-| `pio/ws2812` | WS2812 LED strip |
-
-#### PWM (3 missing)
-| Example | Notes |
-|---------|-------|
-| `pwm/hello_pwm` | ❌ Requires PWM peripheral |
-| `pwm/led_fade` | ❌ Requires PWM peripheral |
-| `pwm/measure_duty_cycle` | ❌ Requires PWM peripheral |
-
-#### Reset (1 missing)
-| Example | Notes |
-|---------|-------|
-| `reset/hello_reset` | Reset reason detection |
-
-#### RTC (3 missing)
-| Example | Notes |
-|---------|-------|
-| `rtc/hello_rtc` | ❌ Requires RTC peripheral |
-| `rtc/rtc_alarm` | ❌ Requires RTC peripheral |
-| `rtc/rtc_alarm_repeat` | ❌ Requires RTC peripheral |
-
-#### SHA (2 missing)
-| Example | Notes |
-|---------|-------|
-| `sha/mbedtls_sha256` | SHA256 with mbedtls |
-| `sha/sha256` | SHA256 hardware acceleration |
-
-#### SPI (7 missing)
-| Example | Notes |
-|---------|-------|
-| `spi/bme280_spi` | BME280 sensor via SPI |
-| `spi/max7219_32x8_spi` | MAX7219 LED matrix |
-| `spi/max7219_8x7seg_spi` | MAX7219 7-segment |
-| `spi/mpu9250_spi` | MPU9250 sensor |
-| `spi/spi_dma` | SPI with DMA |
-| `spi/spi_flash` | SPI flash access |
-| `spi/spi_master_slave` | SPI master/slave mode |
-
-#### Status LED (2 missing)
-| Example | Notes |
-|---------|-------|
-| `status_led/color_blink` | RGB status LED |
-| `status_led/status_blink` | Status LED patterns |
-
-#### System (4 missing)
-| Example | Notes |
-|---------|-------|
-| `system/boot_info` | Boot information |
-| `system/hello_double_tap` | Double-tap reset |
-| `system/narrow_io_write` | Narrow IO write test |
-| `system/rand` | Random number generation |
-| `system/unique_board_id` | Board ID reading |
-
-#### Timer (1 missing)
-| Example | Notes |
-|---------|-------|
-| `timer/periodic_sampler` | Periodic sampling |
-
-#### UART (3 missing)
-| Example | Notes |
-|---------|-------|
-| `uart/hello_uart` | Basic UART (different from hello_world/serial) |
-| `uart/lcd_uart` | UART LCD |
-| `uart/uart_advanced` | Advanced UART features |
-
-#### Universal (2 missing)
-| Example | Notes |
-|---------|-------|
-| `universal/hello_universal` | Universal binary example |
-| `universal/wrapper` | Universal wrapper |
-
-#### USB (3 missing)
-| Example | Notes |
-|---------|-------|
-| `usb/device` | ❌ Requires USB peripheral |
-| `usb/dual` | ❌ Requires USB peripheral |
-| `usb/host` | ❌ Requires USB peripheral |
-
----
-
-## Blocked Tests (Dependencies on Unimplemented Peripherals)
-
-Tests that cannot be implemented until the respective peripheral is working:
-
-| Peripheral | Blocked Tests | Count |
-|------------|---------------|-------|
-| **USB** | `hello_world/usb`, `usb/*` | 4 |
-| **PWM** | `pwm/*` (3 tests) | 3 |
-| **RTC** | `rtc/*` (3 tests) | 3 |
-| **I2C via PIO** | `pio/i2c` | 1 |
-
-**Total blocked by missing peripherals: ~11 tests**
-
-### Recently Unblocked (I2C Now Available)
-
-The following I2C tests can now be implemented:
-- `i2c/bus_scan`
-- `i2c/bmp280_i2c`
-- `i2c/lcd_1602_i2c`
-- `i2c/mpu6050_i2c`
-- `i2c/ssd1306_i2c`
-- And 8 more I2C examples
-
----
-
-## Quick Wins (Tests That Can Be Added Now)
-
-These testcases already have files but just need to be added to `tests/tests.yaml`:
-
-1. `adc/adc_capture` - ADC continuous capture mode
-2. `pio/pwm` - PWM generation via PIO (should work)
-3. `pio/quadrature_encoder` - Quadrature encoder via PIO
-
----
-
-## Notes for Contributors
-
-### Adding a New Peripheral
-
-1. Create implementation in `emulation/peripherals/<name>/`
-2. Add to `cores/rp2040.repl` with proper memory mapping
-3. Add IRQ connections in the REPL file
-4. Add DMA request connections if applicable
-5. Create tests in `tests/testcases/<category>/<testname>/`
-6. Register test in `tests/tests.yaml`
-
-### Adding a New Test for Existing Peripheral
-
-1. Create test directory: `tests/testcases/<category>/<testname>/`
-2. Create `.resc` script to setup emulation
-3. Create `.robot` file with test assertions
-4. Add entry to `tests/tests.yaml`
-
----
-
-*Last updated: 2026-03-18*
+1. Create `tests/testcases/<category>/<name>/` with a `.resc` and a `.robot` file. Tests of RP2350 are in `tests/testcases/rp2350`.
+2. Add the `.robot` file to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350).
+3. Update [tests.md](tests.md).

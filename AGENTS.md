@@ -8,12 +8,14 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 
 ### Supported Peripherals
 
+The page of every model with its addresses, interrupts and limitations is in `docs/peripherals/`.
+
 | Peripheral | RP2040 | RP2350 | Notes |
 |------------|--------|--------|-------|
 | **Boot** | 🟢 Full | 🟡 Partial | RP2350 core 0 starts from the flash image, bootrom flash boot is not modelled |
 | **SIO** | 🟡 Partial | 🟡 Partial | Shared `RpSioBase`: CPUID, GPIO, FIFOs (depth 8/4), spinlocks; RP2040 dividers + QSPI HI bank, RP2350 doorbells + E2. No interpolators, TMDS, MTIME, Secure/Non-secure banking, or RP2350 HI pins |
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
-| **DMA** | 🟢 Full | 🔴 None | Ringing and control blocks supported |
+| **DMA** | 🟡 Partial | 🔴 None | Rings, chaining, control blocks and checksums; no interrupts, timers or BSWAP, no aliases of channel registers |
 | **Clocks** | 🟢 Full | 🟢 Full | Shared `RpClocksBase` for both chips: CTRL/DIV/SELECTED, frequencies on demand, resus, FC0, GPOUT (`RpClockOutput`) and GPIN inputs (`Gpin0Frequency`/`Gpin1Frequency`, only while a pin has the `CLOCK_GPINn` function). SysTick follows `clk_sys` on both. Not modelled: WAKE_EN/SLEEP_EN gating and SLEEP, DORMANT wake-up, resus by TIMEOUT, FC0 timing, duty cycle/PHASE/NUDGE, core speed |
 | **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
 | **XOSC** | 🟢 Full | 🟢 Full | Crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
@@ -23,17 +25,17 @@ This repository contains a **RP2040 MCU simulation** for the [Renode](https://gi
 | **SysInfo** | 🔴 None | 🔴 None |  |
 | **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
-| **UART** | 🟢 Full | 🟢 Full | PL011-based with DREQ generation |
-| **SPI** | 🟡 Partial | 🔴 None | Master mode only, clock config not supported |
-| **I2C** | 🟢 Full | 🔴 None | Master mode, interrupts, DMA support |
+| **UART** | 🟡 Partial | 🟡 Partial | PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
+| **SPI** | 🟡 Partial | 🔴 None | Master in mode 0 on the pins, no DMA, no `ISPIPeripheral` devices |
+| **I2C** | 🟡 Partial | 🔴 None | Master mode, interrupts; no DMA, aliases or slave mode, see `docs/peripherals/i2c.md` |
 | **PWM** | 🔴 None | 🔴 None | Not implemented |
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator, RP2350: TICKS block |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
-| **ADC** | 🟡 Partial | 🔴 None | Implemented, RESD files not verified |
+| **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified, the FIFO interrupt crashes Renode |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
-| **Resets** | 🟢 Full | 🟡 Partial | Device resetting works on RP2040, RP2350 only reports RESET_DONE |
+| **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
 | **PSM** | 🟡 Partial | 🔴 None |  |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
@@ -288,7 +290,7 @@ Run successfully 'example' example
 
 1. Create a `.resc` script in `tests/testcases/<category>/<testname>/`
 2. Create a `.robot` file with the same base name
-3. Add the test to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350)
+3. Add the test to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350) and to the table in `docs/tests.md`
 4. If using pico-examples, add patches to `tests/pico_examples_patches/`
 
 ### Test Resources
@@ -376,7 +378,7 @@ emulation SetGlobalQuantum "0.000001"
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)
 3. Add tests in `tests/testcases/`
 4. Run `./scripts/run_tests.sh` to verify
-5. Update README.md peripheral status table if needed
+5. Update `docs/peripherals/README.md` (and the short table in README.md) if needed. Details of one model go to its own page in `docs/peripherals/`
 
 ## License
 
