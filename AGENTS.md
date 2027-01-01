@@ -171,7 +171,7 @@ dotnet build emulation/Peripherals.csproj -c Release -p:RenodePath=/path/to/reno
 ./scripts/run_single_test.sh blink --board rp2040
 
 # Run with custom renode-test path
-python3 scripts/run_tests.py -r 3 -f tests/tests.yaml -f tests/tests_rp2350.yaml -e /path/to/renode-test
+python3 scripts/run_tests.py -f tests/tests.yaml -f tests/tests_rp2350.yaml -e /path/to/renode-test
 
 # Run with specific thread count
 python3 scripts/run_tests.py -j 4

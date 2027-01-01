@@ -31,5 +31,5 @@ podman run --rm -it --security-opt label=disable -v "$PWD:/work" -w /work renode
 ln -s "$PICO_EXAMPLES" tests/pico-examples
 dotnet build emulation/Peripherals.csproj -c Release
 python3 scripts/run_unit_tests.py
-python3 scripts/run_tests.py -r 3 -f tests/tests.yaml
+python3 scripts/run_tests.py -f tests/tests.yaml
 ```
