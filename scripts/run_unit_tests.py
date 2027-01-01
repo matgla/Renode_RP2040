@@ -282,7 +282,7 @@ class TestRunner:
         success, output = self.run_command(
             test_cmd,
             f"Running {name} tests",
-            timeout=300,  # about 3 minutes in CI
+            timeout=900,  # only against a hang: 3-6 minutes in CI, depends on the speed of the runner
             cwd=results_dir
         )
         

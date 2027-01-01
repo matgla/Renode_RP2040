@@ -45,7 +45,7 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
   current directory. `renode_test.sh` runs it in `output/renode-test`.
 - `tests/unit/boot` loads `hello_serial` of both chips. In a fresh clone build it first:
   `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`.
-- All Robot unit tests together have a 300 s limit, set in `run_unit_tests.py`.
+- All Robot unit tests together have a 900 s limit, set in `run_unit_tests.py`.
 
 ## 4. Read the result
 
