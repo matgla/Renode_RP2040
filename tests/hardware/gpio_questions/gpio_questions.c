@@ -9,8 +9,8 @@
 // Bare-metal MMIO measurements for Q1-Q14 in plans/generalization/PLAN_gpio.txt.
 // [DS] register names, offsets and override meanings come from the pico-sdk
 // headers. [HW] values are produced only when this program is run on hardware.
-// GPIO16 and GPIO17 are used with OD=1 and OEOVER=disable; only pulls and
-// INOVER reach their pads. No flash write and no pin driving is intended.
+// GPIO16 and GPIO17 always have OD=1 or OEOVER=disable, so only pulls reach
+// their pads. ISO=1 is not a protection. The flash is not written.
 //
 // Unmeasured here: RP2040 hardware, core 1's NVIC pending bits, an actual
 // dormant power-down/wake, and Q14 in a flash-resident SDK build. Q14 is run
@@ -51,11 +51,6 @@ static uint32_t saved_q_intr, saved_q_p0_inte, saved_q_p0_intf;
 static uint32_t saved_q_p1_inte, saved_q_p1_intf, saved_q_d_inte, saved_q_d_intf;
 static uint32_t saved_pwm_csr, saved_pwm_div, saved_pwm_ctr, saved_pwm_cc, saved_pwm_top;
 static uint32_t saved_sio_out, saved_sio_oe, saved_bank0_iser, saved_qspi_iser;
-
-static struct
-{
-    uint32_t irqtoproc, intr, p0, p1, pending, summary;
-} q6_tmp;
 
 static int code_in_sram(void);
 
@@ -213,6 +208,23 @@ static void set_pad(uint32_t pin, uint32_t ie, uint32_t up, uint32_t down,
     REG(pad_addr(pin)) = make_pad(ie, up, down, iso, od);
 }
 
+// Every case starts from a known level of the pad. Erratum E9 of RP2350 A2 holds
+// a pin high against its pull-down while IE=1, so the pin is pulled with IE=0
+// first. Nothing is driven: OD=1 and OEOVER=disable, ISO=0 makes the pull work.
+static void settle(uint32_t pin, uint32_t high)
+{
+    prepare_bank0(pin, NULL_FUNC, 0, high, !high, 0, 0, 0);
+    wait_nop(1000);
+    set_pad(pin, 1, high, !high, 0, 1);
+    wait_nop(1000);
+}
+
+static void set_irqover(uint32_t pin, uint32_t value)
+{
+    uint32_t address = ctrl_addr(pin);
+    REG(address) = (REG(address) & ~(3u << 28)) | (value << 28);
+}
+
 static void set_inover(uint32_t pin, uint32_t value)
 {
     uint32_t address = ctrl_addr(pin);
@@ -363,7 +375,7 @@ static void restore_state(volatile struct gpio_results *r)
         restore_nvic(23, saved_qspi_iser);
         if (code_in_sram())
         {
-            // Q14 changes only SS CTRL.INOVER; the pad is never written.
+            // Q14 changes only INOVER and IRQOVER of SS; the pad is never written.
             REG(qspi + 0x1c) = r->initial_qspi_ctrl[3];
         }
     }
@@ -428,7 +440,10 @@ static void q2_case(volatile struct gpio_results *r)
 // the counter delta shows whether the PWM B input sees that override [HW].
 static uint32_t pwm_override(uint32_t over, uint32_t high, uint32_t mode)
 {
+    settle(17, high);
     prepare_bank0(17, 4, 1, high, !high, 0, 0, 0);
+    wait_nop(1000);
+    clear_edges(17);
     PWM_CSR = 0;
     PWM_CTR = 0;
     PWM_DIV = 0x10;
@@ -485,7 +500,7 @@ static void q4_cases(volatile struct gpio_results *r)
 // visible, so the two reads show both the new edge and the preceding one [HW].
 static void q5_cases(volatile struct gpio_results *r)
 {
-    prepare_bank0(16, NULL_FUNC, 1, 1, 0, 0, 0, 0); // high pad
+    settle(16, 1);
     clear_edges(16);
     set_pad(16, 0, 1, 0, 0, 1); // IE=0, pulls unchanged
     wait_nop(1000);
@@ -494,7 +509,9 @@ static void q5_cases(volatile struct gpio_results *r)
     wait_nop(1000);
     r->q5_ie_on_intr = intr_nibble(16);
 
-    prepare_bank0(16, NULL_FUNC, 1, 0, 1, 0, 2, 0); // low pad, INOVER low
+    settle(16, 0);
+    set_inover(16, 2);
+    wait_nop(1000);
     clear_edges(16);
     set_inover(16, 3);
     wait_nop(1000);
@@ -504,61 +521,73 @@ static void q5_cases(volatile struct gpio_results *r)
     r->q5_inover_low_intr = intr_nibble(16);
 }
 
-// Q6: raw level-high is forced with INOVER=3. IRQOVER is then applied to the
-// interrupt path. Both processor destinations get the same enable mask so
-// their INTS and the summary registers show whether IRQOVER is per pin or per
-// destination [HW]. Core 1's own NVIC cannot be read by this core-0 program;
-// q6_core1_pending deliberately remains GPIO_UNMEASURED.
-static void q6_case(uint32_t over, uint32_t enable)
+// Q6: IRQOVER with a low and a high pad, and with LEVEL_HIGH of both cores
+// disabled and enabled. One word per case, hexadecimal digits from the left:
+// summary bits (P0S, P1S, P0N), NVIC pending of core 0, PROC1 INTS, PROC0 INTS,
+// INTR, STATUS.IRQTOPROC. The NVIC of core 1 cannot be read by core 0;
+// q6_core1_pending stays GPIO_UNMEASURED.
+static uint32_t q6_case(uint32_t high, uint32_t over, uint32_t enable)
 {
-    prepare_bank0(16, NULL_FUNC, 1, 0, 1, 0, 3, over);
-    // Enable only LEVEL_HIGH, so the summary shows the selected destination.
-    REG(p0_inte_addr(2)) = enable ? 0x2 : 0;
-    REG(p1_inte_addr(2)) = enable ? 0x2 : 0;
+    REG(p0_inte_addr(2)) = 0;
+    REG(p1_inte_addr(2)) = 0;
     REG(p0_intf_addr(2)) = 0;
     REG(p1_intf_addr(2)) = 0;
-    REG(intr_addr(2)) = 0xf; // clear edges, leave level-high
+    settle(16, high);
+    set_irqover(16, over);
+    wait_nop(1000);
+    clear_edges(16);
+    REG(p0_inte_addr(2)) = enable ? 0x2 : 0;
+    REG(p1_inte_addr(2)) = enable ? 0x2 : 0;
     const uint32_t bit = 1u << (bank0_irq & 31);
     const uint32_t offset = 4 * (bank0_irq / 32);
     REG(NVIC_ICPR + offset) = bit;
     wait_nop(1000);
-    q6_tmp.irqtoproc = (REG(status_addr(16)) & STATUS_IRQTOPROC) ? 1 : 0;
-    q6_tmp.intr = intr_nibble(16);
-    q6_tmp.p0 = REG(p0_ints_addr(2)) & 0xf;
-    q6_tmp.p1 = REG(p1_ints_addr(2)) & 0xf;
-    q6_tmp.pending = (REG(NVIC_ISPR + offset) & bit) ? 1 : 0;
+    uint32_t result = (REG(status_addr(16)) & STATUS_IRQTOPROC) ? 1 : 0;
+    result |= intr_nibble(16) << 4;
+    result |= (REG(p0_ints_addr(2)) & 0xf) << 8;
+    result |= (REG(p1_ints_addr(2)) & 0xf) << 12;
+    result |= ((REG(NVIC_ISPR + offset) & bit) ? 1u : 0u) << 16;
     if (!is_rp2040)
     {
-        // P0 secure, P1 secure, P0 non-secure; GPIO16 is bit 16 of summary0.
-        q6_tmp.summary = ((REG(io + 0x200) >> 16) & 1) |
-                         (((REG(io + 0x210) >> 16) & 1) << 1) |
-                         (((REG(io + 0x208) >> 16) & 1) << 2);
+        // GPIO16 is bit 16 of the first summary register.
+        result |= (((REG(io + 0x200) >> 16) & 1) | (((REG(io + 0x210) >> 16) & 1) << 1) |
+                   (((REG(io + 0x208) >> 16) & 1) << 2)) << 20;
     }
-    else
-    {
-        q6_tmp.summary = GPIO_UNMEASURED;
-    }
+    return result;
 }
 
-#define RECORD_Q6(O, E)                                             \
-    do                                                              \
-    {                                                               \
-        q6_case(O, E);                                              \
-        r->q6_o##O##_e##E##_irqtoproc = q6_tmp.irqtoproc;           \
-        r->q6_o##O##_e##E##_intr = q6_tmp.intr;                     \
-        r->q6_o##O##_e##E##_p0_ints = q6_tmp.p0;                    \
-        r->q6_o##O##_e##E##_p1_ints = q6_tmp.p1;                    \
-        r->q6_o##O##_e##E##_pending = q6_tmp.pending;               \
-        r->q6_o##O##_e##E##_summary = q6_tmp.summary;               \
+#define RECORD_Q6(P, O)                            \
+    do                                             \
+    {                                              \
+        r->q6_p##P##_o##O##_e0 = q6_case(P, O, 0); \
+        r->q6_p##P##_o##O##_e1 = q6_case(P, O, 1); \
     } while (0)
 
 static void q6_cases(volatile struct gpio_results *r)
 {
-    RECORD_Q6(0, 0); RECORD_Q6(0, 1);
-    RECORD_Q6(1, 0); RECORD_Q6(1, 1);
-    RECORD_Q6(2, 0); RECORD_Q6(2, 1);
-    RECORD_Q6(3, 0); RECORD_Q6(3, 1);
-    // No core-1 NVIC access is attempted; the field stays GPIO_UNMEASURED.
+    RECORD_Q6(0, 0); RECORD_Q6(0, 1); RECORD_Q6(0, 2); RECORD_Q6(0, 3);
+    RECORD_Q6(1, 0); RECORD_Q6(1, 1); RECORD_Q6(1, 2); RECORD_Q6(1, 3);
+
+    // Does a change of IRQOVER latch an edge? The pad stays low.
+    REG(p0_inte_addr(2)) = 0;
+    REG(p1_inte_addr(2)) = 0;
+    settle(16, 0);
+    set_irqover(16, 2);
+    wait_nop(1000);
+    clear_edges(16);
+    set_irqover(16, 3);
+    wait_nop(1000);
+    r->q6_edge_rise_intr = intr_nibble(16);
+    clear_edges(16);
+    set_irqover(16, 2);
+    wait_nop(1000);
+    r->q6_edge_fall_intr = intr_nibble(16);
+
+    // INTF while IRQOVER forces the interrupt low.
+    REG(p0_intf_addr(2)) = 0x2;
+    wait_nop(1000);
+    r->q6_o2_intf_ints = REG(p0_ints_addr(2)) & 0xf;
+    REG(p0_intf_addr(2)) = 0;
 }
 
 // Q7: produce edges through IE, not INOVER (Q5 shows that INOVER changes
@@ -567,8 +596,8 @@ static void q6_cases(volatile struct gpio_results *r)
 // is tested from the same freshly generated state [HW].
 static uint32_t make_two_edges(void)
 {
-    prepare_bank0(16, NULL_FUNC, 1, 1, 0, 0, 0, 0);
-    prepare_bank0(17, NULL_FUNC, 1, 1, 0, 0, 0, 0);
+    settle(16, 1);
+    settle(17, 1);
     REG(intr_addr(2)) = 0xcc; // both pins' edge-high and edge-low bits
     set_pad(16, 0, 1, 0, 0, 1);
     set_pad(17, 0, 1, 0, 0, 1);
@@ -608,46 +637,43 @@ static void q7_cases(volatile struct gpio_results *r)
     r->q7_intf_set = rw_alias(p0_intf_addr(2), SET);
     r->q7_intf_xor = rw_alias(p0_intf_addr(2), XOR);
     r->q7_intf_clear = rw_alias(p0_intf_addr(2), CLEAR);
+    REG(p0_inte_addr(2)) = 0;
+    REG(p0_intf_addr(2)) = 0;
 }
 
-// Q8: each pull transition is preceded by an edge acknowledge. This separates
-// the level after the transition from edges caused by that transition [HW].
+// Q8: both pulls from a low and from a high pad. The edges are acknowledged
+// before the pulls change, so INTR shows only what the change caused [HW].
+#define RECORD_PIN(NAME)                          \
+    do                                            \
+    {                                             \
+        r->NAME##_status = REG(status_addr(16));  \
+        r->NAME##_gpio_in = gpio_in(16);          \
+        r->NAME##_intr = intr_nibble(16);         \
+    } while (0)
+
 static void q8_case(volatile struct gpio_results *r)
 {
-    // A fresh pull-down is measured before any pull-up can leave a level behind.
-    prepare_bank0(16, NULL_FUNC, 1, 0, 1, 0, 0, 0);
+    settle(16, 0);
     clear_edges(16);
-    wait_nop(1000);
-    r->q8_down_fresh_status = REG(status_addr(16));
-    r->q8_down_fresh_gpio_in = gpio_in(16);
-    r->q8_down_fresh_intr = intr_nibble(16);
-    clear_edges(16);
-    set_pad(16, 1, 1, 0, 0, 1);
-    wait_nop(1000);
-    r->q8_up_status = REG(status_addr(16));
-    r->q8_up_gpio_in = gpio_in(16);
-    r->q8_up_intr = intr_nibble(16);
-    clear_edges(16);
-    set_pad(16, 1, 0, 1, 0, 1);
-    wait_nop(1000);
-    r->q8_down_status = REG(status_addr(16));
-    r->q8_down_gpio_in = gpio_in(16);
-    r->q8_down_intr = intr_nibble(16);
-    clear_edges(16);
+    RECORD_PIN(q8_down);
     set_pad(16, 1, 1, 1, 0, 1);
     wait_nop(1000);
-    r->q8_both_status = REG(status_addr(16));
-    r->q8_both_gpio_in = gpio_in(16);
-    r->q8_both_intr = intr_nibble(16);
+    RECORD_PIN(q8_both_low);
+
+    settle(16, 1);
+    clear_edges(16);
+    RECORD_PIN(q8_up);
+    set_pad(16, 1, 1, 1, 0, 1);
+    wait_nop(1000);
+    RECORD_PIN(q8_both_high);
 }
 
-// Q9 also records the revision for erratum E9. The pull-down is first read
-// with IE=1, then IE is cleared without changing the pulls [HW].
+// Q9: erratum E9. A pull-down after a pull-up, first with IE=1. A read with IE=0
+// is always 0, so IE is set again to see the level of the pad [HW].
 static void q9_case(volatile struct gpio_results *r)
 {
     r->q9_chip_id = REG(0x40000000u);
-    prepare_bank0(16, NULL_FUNC, 1, 1, 0, 0, 0, 0);
-    wait_nop(1000);
+    settle(16, 1);
     r->q9_up_status = REG(status_addr(16));
     r->q9_up_gpio_in = gpio_in(16);
     set_pad(16, 1, 0, 1, 0, 1);
@@ -656,20 +682,22 @@ static void q9_case(volatile struct gpio_results *r)
     r->q9_down_gpio_in = gpio_in(16);
     set_pad(16, 0, 0, 1, 0, 1);
     wait_nop(1000);
-    r->q9_ie0_status = REG(status_addr(16));
-    r->q9_ie0_gpio_in = gpio_in(16);
+    set_pad(16, 1, 0, 1, 0, 1);
+    wait_nop(1000);
+    r->q9_ie_toggled_status = REG(status_addr(16));
+    r->q9_ie_toggled_gpio_in = gpio_in(16);
 }
 
-// Q10 reads OUTTOPAD/OETOPAD, not the external pin. Every case which could
-// enable an output has OD=1, OEOVER=disable, or ISO=1 [DS/HW].
+// Q10 reads OUTTOPAD/OETOPAD, not the pin. OD=1 or OEOVER=disable holds in every
+// case. ISO does not protect: it keeps an output enable that is already on. The
+// pull-down stays on, so INFROMPAD=1 in any of the results means a driven pin.
 static void q10_case(volatile struct gpio_results *r)
 {
-    prepare_bank0(16, NULL_FUNC, 1, 0, 0, 0, 0, 0);
-    wait_nop(1000);
+    settle(16, 0);
     r->q10_null_status = REG(status_addr(16));
 
     set_sio_out_oe(1, 0);
-    REG(ctrl_addr(16)) = 5; // SIO function, OD=1 from prepare_bank0
+    REG(ctrl_addr(16)) = 5; // SIO function, OD=1 from settle
     wait_nop(1000);
     r->q10_sio_oe0_status = REG(status_addr(16));
     set_sio_out_oe(1, 1); // OD=1 still prevents driving
@@ -683,62 +711,77 @@ static void q10_case(volatile struct gpio_results *r)
 
     set_sio_out_oe(1, 1);
     REG(ctrl_addr(16)) = 5 | (2u << oe_shift); // disable before releasing OD
-    set_pad(16, 1, 0, 0, 0, 0); // OD=0, OEOVER=disable protects
+    set_pad(16, 1, 0, 1, 0, 0); // OD=0, OEOVER=disable protects
     wait_nop(1000);
     r->q10_oeover_status = REG(status_addr(16));
 
-    set_pad(16, 1, 0, 0, 0, 1); // OD=1 protects OEOVER=enable
+    set_pad(16, 1, 0, 1, 0, 1); // OD=1 protects OEOVER=enable
     REG(ctrl_addr(16)) = 5 | (3u << out_shift) | (3u << oe_shift);
     wait_nop(1000);
     r->q10_od_status = REG(status_addr(16));
+    REG(ctrl_addr(16)) = 5 | (2u << oe_shift);
 
     if (!is_rp2040)
     {
-        set_pad(16, 1, 0, 0, 1, 0); // ISO=1 protects OD=0
+        // The latch takes OE=0, and OD stays 1 all the time.
+        set_pad(16, 1, 0, 1, 1, 1);
+        wait_nop(1000);
         REG(ctrl_addr(16)) = 5 | (3u << out_shift) | (3u << oe_shift);
         wait_nop(1000);
         r->q10_iso_status = REG(status_addr(16));
+        REG(ctrl_addr(16)) = 5 | (2u << oe_shift);
+        set_pad(16, 1, 0, 1, 0, 1);
     }
+    set_sio_out_oe(0, 0);
 }
 
-// Q11 measures pulls and IE while isolated. The output latch is deliberately
-// not changed: it would require driving the pin, which is outside this run [DS].
+// Q11: one property changes while ISO=1, then only ISO is cleared. The pull is
+// changed from down to up, E9 would hide the other direction. The output latch is
+// not measured: it would require driving the pin [DS].
 static void q11_case(volatile struct gpio_results *r)
 {
     if (is_rp2040)
     {
         return; // no ISO register on RP2040; fields remain GPIO_UNMEASURED
     }
-    prepare_bank0(16, NULL_FUNC, 1, 1, 0, 1, 0, 0);
-    wait_nop(1000);
-    r->q11_iso_up_status = REG(status_addr(16));
-    r->q11_iso_up_gpio_in = gpio_in(16);
+    settle(16, 0);
     set_pad(16, 1, 0, 1, 1, 1);
     wait_nop(1000);
-    r->q11_iso_down_status = REG(status_addr(16));
-    r->q11_iso_down_gpio_in = gpio_in(16);
-    set_pad(16, 0, 0, 1, 1, 1);
+    set_pad(16, 1, 1, 0, 1, 1);
     wait_nop(1000);
-    r->q11_iso_ie0_status = REG(status_addr(16));
-    r->q11_iso_ie0_gpio_in = gpio_in(16);
-    set_pad(16, 0, 0, 1, 0, 1);
+    r->q11_iso_pull_status = REG(status_addr(16));
+    set_pad(16, 1, 1, 0, 0, 1);
     wait_nop(1000);
-    r->q11_uniso_ie0_status = REG(status_addr(16));
-    r->q11_uniso_ie0_gpio_in = gpio_in(16);
-    set_pad(16, 1, 0, 1, 0, 1);
+    r->q11_uniso_pull_status = REG(status_addr(16));
+
+    settle(16, 1);
+    set_pad(16, 1, 1, 0, 1, 1);
     wait_nop(1000);
-    r->q11_uniso_ie1_status = REG(status_addr(16));
-    r->q11_uniso_ie1_gpio_in = gpio_in(16);
+    set_pad(16, 0, 1, 0, 1, 1);
+    wait_nop(1000);
+    r->q11_iso_ie_off_status = REG(status_addr(16));
+    r->q11_iso_ie_off_gpio_in = gpio_in(16);
+    set_pad(16, 0, 1, 0, 0, 1);
+    wait_nop(1000);
+    r->q11_uniso_ie_off_status = REG(status_addr(16));
+
+    set_pad(16, 0, 1, 0, 1, 1);
+    wait_nop(1000);
+    set_pad(16, 1, 1, 0, 1, 1);
+    wait_nop(1000);
+    r->q11_iso_ie_on_status = REG(status_addr(16));
+    r->q11_iso_ie_on_gpio_in = gpio_in(16);
+    set_pad(16, 1, 1, 0, 0, 1);
+    wait_nop(1000);
+    r->q11_uniso_ie_on_status = REG(status_addr(16));
 }
 
 // Q12 tests dormant-wake register masking/forcing and all RP2350 summary
 // registers. It does not enter dormant mode or power down a core [DS/HW].
 static void q12_case(volatile struct gpio_results *r)
 {
-    // Q7 leaves INTE/INTF readback values behind; clear them so the event
-    // summary below describes only GPIO16.
-    clear_interrupts();
-    prepare_bank0(16, NULL_FUNC, 1, 1, 0, 0, 0, 0); // raw level high, no override
+    clear_interrupts(); // the event summary below describes only GPIO16
+    settle(16, 1);
     const uint32_t level_high = 0x2; // GPIO16 in each group-2 register
     REG(d_inte_addr(2)) = level_high;
     REG(d_intf_addr(2)) = 0;
@@ -761,12 +804,19 @@ static void q12_case(volatile struct gpio_results *r)
     if (!is_rp2040)
     {
         read_summary(r->event_summary);
+        REG(p0_inte_addr(2)) = 0;
+        REG(d_inte_addr(2)) = 0;
+        REG(p0_intf_addr(2)) = level_high;
+        wait_nop(1000);
+        r->q12_forced_summary = REG(io + summary_offsets[0]);
     }
 }
 
 static void q13_case(volatile struct gpio_results *r)
 {
-    prepare_bank0(16, 12, 1, 0, 1, 0, 0, 0); // invalid function, outputs off
+    // OD=1, and OEOVER=0, so OETOPAD shows the output enable of the function.
+    settle(16, 0);
+    REG(ctrl_addr(16)) = 12;
     wait_nop(1000);
     r->q13_ctrl = REG(ctrl_addr(16));
     r->q13_status = REG(status_addr(16));
@@ -778,8 +828,8 @@ static int code_in_sram(void)
     return address >= 0x20000000u && address < 0x20800000u;
 }
 
-// Q14 is RP2350-only. SS is IO_QSPI pin 3. Change only its input override in
-// CTRL and restore the original CTRL at the end; never write the SS pad. No
+// Q14 is RP2350-only. SS is IO_QSPI pin 3. Change only overrides of its input in
+// CTRL (INOVER, IRQOVER) and restore the original CTRL at the end; never write the SS pad. No
 // flash access is made while INOVER is changed; this function is only called
 // when the measurement code itself is in SRAM [HW].
 static void q14_case(volatile struct gpio_results *r)
@@ -836,7 +886,21 @@ static void q14_case(volatile struct gpio_results *r)
     r->q14_ss_force_enabled_ints = (REG(qspi + q_p0_ints_off()) >> 12) & 0xf;
     r->q14_ss_force_enabled_pending23 = (REG(NVIC_ISPR) >> 23) & 1;
 
-    // Restore only the input override; the pad was never changed.
+    // An edge made by IRQOVER, which has no path to the pin. IRQ23 with INTE.
+    REG(qspi + q_p0_intf_off()) = 0;
+    REG(qspi + q_p0_inte_off()) = 0x8000;
+    REG(ss_ctrl) = (initial_ctrl & ~(3u << 28)) | (2u << 28);
+    wait_nop(1000);
+    REG(qspi + q_intr_off()) = 0xc000;
+    REG(NVIC_ICPR) = 1u << 23;
+    REG(ss_ctrl) = (initial_ctrl & ~(3u << 28)) | (3u << 28);
+    wait_nop(1000);
+    r->q14_ss_irqover_intr = (REG(qspi + q_intr_off()) >> 12) & 0xf;
+    r->q14_ss_irqover_ints = (REG(qspi + q_p0_ints_off()) >> 12) & 0xf;
+    r->q14_ss_irqover_pending23 = (REG(NVIC_ISPR) >> 23) & 1;
+    REG(qspi + q_p0_inte_off()) = 0;
+
+    // Restore only the overrides; the pad was never changed.
     REG(ss_ctrl) = initial_ctrl;
 }
 

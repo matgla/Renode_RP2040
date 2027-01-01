@@ -1,7 +1,6 @@
 # GPIO and pads
 
-`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, `RP2040GPIO` and `RP2350GPIO` have the differences. The pads use `RpPadsBase`
-(`emulation/peripherals/gpio/rp_pads_base.cs`) with `RP2040Pads` and `RP2350Pads`.
+`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, and the chip-specific GPIO classes have the differences. `RpPadsBase` keeps the pad tables; `RP2040Pads`, `RP2350Pads` and `RP2040QspiPads` define the registers and their reset values. IE and ISO are stored, but have no effect yet.
 
 ## Compatibility
 
@@ -42,6 +41,8 @@ sysbus.gpio GetGpioState 2
 - Function select with the tables of both chips
 - Level and edge interrupts of every pin for both cores, also forced ones
 - Pull-ups, pull-downs, output disable (`OD`) of the pad
+- Pad reset values, including SWCLK/SWD and the RP2040 QSPI pads, also after `machine Reset`
+- Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; only the last two affect the pin in later steps
 - `OUTOVER` and `OEOVER`
 - A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull
 

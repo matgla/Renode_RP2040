@@ -82,6 +82,27 @@ Write Pad Value
     ${offset}=    Evaluate    hex(4 + 4 * ${pin})
     Write Register    ${PADS_BASE}    ${offset}    ${value}
 
+Bank0 Pads Should Have Reset Values
+    FOR    ${pin}    IN RANGE    ${PAD_COUNT}
+        ${offset}=    Evaluate    hex(4 + 4 * ${pin})
+        ${actual}=    Read Register    ${PADS_BASE}    ${offset}
+        Should Be Equal As Integers    ${actual}    ${PAD0_RESET}    pad ${pin} after reset
+    END
+
+Swd Pads Should Have Reset Values
+    ${actual}=    Read Register    ${PADS_BASE}    ${SWCLK_PAD}
+    Should Be Equal As Integers    ${actual}    ${SWCLK_RESET}    SWCLK after reset
+    ${actual}=    Read Register    ${PADS_BASE}    ${SWD_PAD}
+    Should Be Equal As Integers    ${actual}    ${SWD_RESET}    SWD after reset
+
+Qspi Pads Should Have Reset Values
+    @{offsets}=    Create List    0x04    0x08    0x0C    0x10    0x14    0x18
+    @{expected}=    Create List    0x56    0x52    0x52    0x52    0x52    0x5A
+    FOR    ${offset}    ${reset}    IN ZIP    ${offsets}    ${expected}
+        ${actual}=    Read Register    ${QSPI_PADS_BASE}    ${offset}
+        Should Be Equal As Integers    ${actual}    ${reset}    QSPI pad ${offset} after reset
+    END
+
 Drive Pin With SIO
     [Arguments]    ${pin}    ${value}
     ${out}=    Evaluate    hex(${value} << ${pin})
@@ -199,33 +220,66 @@ Shared Released Output Keeps The Level Of A Device
 # deliberately left for step 3. G17 is a documentation change.
 
 Repro G1 Pad Reset Values
-    ${actual}=    Read Register    ${PADS_BASE}    0x04
-    Log    G1 GPIO0 pad after reset=${actual}; expected ${PAD0_RESET}
-    Should Be Equal As Integers    ${actual}    ${PAD0_RESET}
+    Bank0 Pads Should Have Reset Values
     Write Register    ${PADS_BASE}    0x04    0x1FF
     ${actual}=    Read Register    ${PADS_BASE}    0x04
     Log    G1 GPIO0 pad after writing 0x1ff=${actual}; expected ${PAD0_WRITE_EXPECTED}
     Should Be Equal As Integers    ${actual}    ${PAD0_WRITE_EXPECTED}
+    FOR    ${pin}    IN RANGE    ${PAD_COUNT}
+        ${offset}=    Evaluate    hex(4 + 4 * ${pin})
+        Write Register    ${PADS_BASE}    ${offset}    0
+    END
+    Execute Command    machine Reset
+    Bank0 Pads Should Have Reset Values
 
 Repro G2 Swclk Swd Reset Values
-    ${actual}=    Read Register    ${PADS_BASE}    0xC4
-    Log    G2 SWCLK after reset=${actual}; expected ${SWCLK_RESET}
-    Should Be Equal As Integers    ${actual}    ${SWCLK_RESET}
-    ${actual}=    Read Register    ${PADS_BASE}    0xC8
-    Log    G2 SWD after reset=${actual}; expected ${SWD_RESET}
-    Should Be Equal As Integers    ${actual}    ${SWD_RESET}
+    Swd Pads Should Have Reset Values
+    Write Register    ${PADS_BASE}    ${SWCLK_PAD}    0
+    Write Register    ${PADS_BASE}    ${SWD_PAD}    0
+    Execute Command    machine Reset
+    Swd Pads Should Have Reset Values
 
 Repro G3 Qspi Pad Reset Survives Machine Reset
     Write Register    ${QSPI_PADS_BASE}    0x04    0x76
+    FOR    ${offset}    IN    0x08    0x0C    0x10    0x14    0x18
+        Write Register    ${QSPI_PADS_BASE}    ${offset}    0
+    END
     Execute Command    machine Reset
-    ${actual}=    Read Register    ${QSPI_PADS_BASE}    0x04
-    Log    G3 QSPI SCLK after machine Reset=${actual}; expected 0x56
-    Should Be Equal As Integers    ${actual}    0x56
+    Qspi Pads Should Have Reset Values
 
 Repro G4 Status After Reset
     ${actual}=    Read Register    ${GPIO_BASE}    0x38
     Log    G4 GPIO7 STATUS after reset=${actual}; expected 0
     Should Be Equal As Integers    ${actual}    0
+
+Repro G4 Status With Output Disabled By Oeover
+    # The peripheral drives 1, OEOVER = 2 keeps the output off and the pin low.
+    Write Register    0xd0000000    ${SIO_GPIO_OUT}    0x80
+    Write Register    0xd0000000    ${SIO_GPIO_OE}    0x80
+    Write Register    ${GPIO_BASE}    0x3C    ${SIO_OEOVER_DISABLE}
+    GPIO Register Should Be    0x38    ${STATUS_OEOVER_DISABLE}
+
+Repro G4 Status With Inverted Output
+    Write Register    0xd0000000    ${SIO_GPIO_OUT}    0
+    Write Register    0xd0000000    ${SIO_GPIO_OE}    0x80
+    Write Register    ${GPIO_BASE}    0x3C    ${SIO_OUTOVER_INVERT}
+    Pin Should Be    7    True
+    GPIO Register Should Be    0x38    ${STATUS_OUTOVER_INVERT}
+
+Repro G5 Alias Clears Only The Named Edge
+    [Arguments]    ${alias}
+    FOR    ${pin}    IN    0    7
+        Drive Pin    ${pin}    true
+    END
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    FOR    ${pin}    IN    0    7
+        Drive Pin    ${pin}    false
+        Drive Pin    ${pin}    true
+    END
+    GPIO Register Bits Should Be    ${INTR0}    0xF000000F    0xE000000E
+    ${offset}=    Evaluate    hex(${INTR0} + ${alias})
+    Write Register    ${GPIO_BASE}    ${offset}    ${GPIO7_EDGE_HIGH}
+    GPIO Register Bits Should Be    ${INTR0}    0xF000000F    0x6000000E
 
 Repro G5 Set Alias Keeps The Named Edge
     Drive Pin    7    true
@@ -243,6 +297,14 @@ Repro G6 Both Pulls Keep The Level
     Pin Should Be    7    False
     GPIO Register Bits Should Be    ${INTR0}    0xF0000000    ${GPIO7_LEVEL_LOW}
 
+Repro G6 Both Pulls Keep A High Level
+    Drive Pin With SIO    7    1
+    Write Pad    7    0xC
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Write Register    0xd0000000    ${SIO_GPIO_OE}    0
+    Pin Should Be    7    True
+    GPIO Register Bits Should Be    ${INTR0}    0xF0000000    ${GPIO7_LEVEL_HIGH}
+
 Repro G7 Pull Transition Is Applied
     Write Pad    7    0xC
     Write Pad    7    0x4
@@ -258,6 +320,31 @@ Repro G11 Input Override Has Effect
     Write Register    ${GPIO_BASE}    0x3C    0x10005
     Sio Input Bit Should Be    7    0
 
+Repro G11 Input Override Forces High
+    Drive Pin With SIO    7    0
+    Write Register    ${GPIO_BASE}    0x3C    0x30005
+    Sio Input Bit Should Be    7    1
+
+Shared Input Override Does Not Change Intr
+    # Q3, Q5: INTR is taken before INOVER, a change of it makes no edge.
+    Drive Pin With SIO    7    0
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    FOR    ${inover}    IN    0x10005    0x30005    0x20005
+        Write Register    ${GPIO_BASE}    0x3C    ${inover}
+        GPIO Register Bits Should Be    ${INTR0}    0xF0000000    ${GPIO7_LEVEL_LOW}
+    END
+
+Repro G12 IRQ Override Changes Intr
+    # Q6: IRQOVER comes before INTR: the level follows it and its change makes an edge.
+    Drive Pin With SIO    7    0
+    Write Register    ${GPIO_BASE}    0x3C    0x20000005
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Write Register    ${GPIO_BASE}    0x3C    0x30000005
+    GPIO Register Bits Should Be    ${INTR0}    0xF0000000    0xA0000000
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Write Register    ${GPIO_BASE}    0x3C    0x20000005
+    GPIO Register Bits Should Be    ${INTR0}    0xF0000000    0x50000000
+
 Repro G12 IRQ Override Forces An Interrupt
     Drive Pin With SIO    7    0
     Write Register    ${GPIO_BASE}    0x3C    0x30000005
@@ -269,26 +356,53 @@ Repro G13 Dormant Wake Interrupt Status
     GPIO Register Should Be    ${DORMANT_INTS0}    ${GPIO5_EDGE_HIGH}
 
 Repro G3 Qspi Pad Reset Values
-    ${actual}=    Read Register    ${QSPI_PADS_BASE}    0x04
-    Log    G3 QSPI SCLK after reset=${actual}; expected 0x56
-    Should Be Equal As Integers    ${actual}    0x56
-    ${actual}=    Read Register    ${QSPI_PADS_BASE}    0x08
-    Log    G3 QSPI SD0 after reset=${actual}; expected 0x52
-    Should Be Equal As Integers    ${actual}    0x52
-    ${actual}=    Read Register    ${QSPI_PADS_BASE}    0x18
-    Log    G3 QSPI SS after reset=${actual}; expected 0x5a
-    Should Be Equal As Integers    ${actual}    0x5a
+    Qspi Pads Should Have Reset Values
 
 Repro G14 Isolation Has Effect
     # Do not write the pad: its RP2350 reset value has ISO = 1 and IE = 0.
     Drive Pin With SIO    7    1
     Pin Should Be    7    False
 
-Repro G15 Qspi Interrupt Is Connected
-    # SS is QSPI pin 3; EDGE_HIGH is bit 15 of the QSPI interrupt registers.
-    Write Register    ${QSPI_GPIO_BASE}    ${QSPI_PROC0_INTF}    0x8000
-    Nvic Pending Bit Should Be    0    ${QSPI_IRQ}    1
-    Nvic Pending Bit Should Be    1    ${QSPI_IRQ}    1
+Repro G13 Interrupt Summary
+    # GPIO2 LEVEL_LOW forced for core 0, bit 2 of IRQSUMMARY_PROC0_SECURE0.
+    Write Register    ${GPIO_BASE}    ${PROC0_INTF0}    0x100
+    GPIO Register Should Be    0x200    0x4
+
+Repro G14 Isolation Keeps The Output
+    Write Pad Value    7    0x52
+    Drive Pin With SIO    7    0
+    Write Pad Value    7    0x152
+    Write Register    0xd0000000    ${SIO_GPIO_OUT}    0x80
+    Pin Should Be    7    False
+    Write Pad Value    7    0x52
+    Pin Should Be    7    True
+
+Repro G14 Isolation Keeps The Input Enable
+    # Q11: IE is latched too. GPIO_IN follows a change of it only after ISO = 0.
+    Write Pad Value    7    0x52
+    Drive Pin    7    true
+    Write Pad Value    7    0x152
+    Write Pad Value    7    0x112
+    Sio Input Bit Should Be    7    1
+    Write Pad Value    7    0x12
+    Sio Input Bit Should Be    7    0
+    Write Pad Value    7    0x112
+    Write Pad Value    7    0x152
+    Sio Input Bit Should Be    7    0
+    Write Pad Value    7    0x52
+    Sio Input Bit Should Be    7    1
+
+Repro G15 Qspi Interrupt Reaches Its Core
+    # RP2040: SS is pin 1 of IO_QSPI, its EDGE_HIGH is bit 7.
+    [Arguments]    ${core}    ${inte}
+    ${other}=    Evaluate    1 - ${core}
+    Execute Command    sysbus.gpio_qspi OnGPIO 1 false
+    Write Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}    0xFFFFFFFF
+    Write Register    ${QSPI_GPIO_BASE}    ${inte}    0x80
+    Nvic Pending Bit Should Be    ${core}    ${QSPI_IRQ}    0
+    Execute Command    sysbus.gpio_qspi OnGPIO 1 true
+    Nvic Pending Bit Should Be    ${core}    ${QSPI_IRQ}    1
+    Nvic Pending Bit Should Be    ${other}    ${QSPI_IRQ}    0
 
 Repro G16 Qspi Registers Exist
     ${actual}=    Read Register    ${QSPI_GPIO_BASE}    0x14

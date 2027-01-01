@@ -54,54 +54,25 @@
     X(q5_ie_on_intr, "Q5 IE 0->1: GPIO16 INTR nibble")                                           \
     X(q5_inover_high_intr, "Q5 INOVER 2->3: GPIO16 INTR nibble")                                 \
     X(q5_inover_low_intr, "Q5 INOVER 3->2: GPIO16 INTR nibble")                                  \
-    X(q6_o0_e0_irqtoproc, "Q6 IRQOVER=0, INTE=0: STATUS.IRQTOPROC")                              \
-    X(q6_o0_e0_intr, "Q6 IRQOVER=0, INTE=0: GPIO16 INTR nibble")                                 \
-    X(q6_o0_e0_p0_ints, "Q6 IRQOVER=0, INTE=0: PROC0 INTS nibble")                               \
-    X(q6_o0_e0_p1_ints, "Q6 IRQOVER=0, INTE=0: PROC1 INTS nibble")                               \
-    X(q6_o0_e0_pending, "Q6 IRQOVER=0, INTE=0: core0 NVIC pending")                              \
-    X(q6_o0_e0_summary, "Q6 IRQOVER=0, INTE=0: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o0_e1_irqtoproc, "Q6 IRQOVER=0, INTE=1: STATUS.IRQTOPROC")                              \
-    X(q6_o0_e1_intr, "Q6 IRQOVER=0, INTE=1: GPIO16 INTR nibble")                                 \
-    X(q6_o0_e1_p0_ints, "Q6 IRQOVER=0, INTE=1: PROC0 INTS nibble")                               \
-    X(q6_o0_e1_p1_ints, "Q6 IRQOVER=0, INTE=1: PROC1 INTS nibble")                               \
-    X(q6_o0_e1_pending, "Q6 IRQOVER=0, INTE=1: core0 NVIC pending")                              \
-    X(q6_o0_e1_summary, "Q6 IRQOVER=0, INTE=1: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o1_e0_irqtoproc, "Q6 IRQOVER=1, INTE=0: STATUS.IRQTOPROC")                              \
-    X(q6_o1_e0_intr, "Q6 IRQOVER=1, INTE=0: GPIO16 INTR nibble")                                 \
-    X(q6_o1_e0_p0_ints, "Q6 IRQOVER=1, INTE=0: PROC0 INTS nibble")                               \
-    X(q6_o1_e0_p1_ints, "Q6 IRQOVER=1, INTE=0: PROC1 INTS nibble")                               \
-    X(q6_o1_e0_pending, "Q6 IRQOVER=1, INTE=0: core0 NVIC pending")                              \
-    X(q6_o1_e0_summary, "Q6 IRQOVER=1, INTE=0: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o1_e1_irqtoproc, "Q6 IRQOVER=1, INTE=1: STATUS.IRQTOPROC")                              \
-    X(q6_o1_e1_intr, "Q6 IRQOVER=1, INTE=1: GPIO16 INTR nibble")                                 \
-    X(q6_o1_e1_p0_ints, "Q6 IRQOVER=1, INTE=1: PROC0 INTS nibble")                               \
-    X(q6_o1_e1_p1_ints, "Q6 IRQOVER=1, INTE=1: PROC1 INTS nibble")                               \
-    X(q6_o1_e1_pending, "Q6 IRQOVER=1, INTE=1: core0 NVIC pending")                              \
-    X(q6_o1_e1_summary, "Q6 IRQOVER=1, INTE=1: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o2_e0_irqtoproc, "Q6 IRQOVER=2, INTE=0: STATUS.IRQTOPROC")                              \
-    X(q6_o2_e0_intr, "Q6 IRQOVER=2, INTE=0: GPIO16 INTR nibble")                                 \
-    X(q6_o2_e0_p0_ints, "Q6 IRQOVER=2, INTE=0: PROC0 INTS nibble")                               \
-    X(q6_o2_e0_p1_ints, "Q6 IRQOVER=2, INTE=0: PROC1 INTS nibble")                               \
-    X(q6_o2_e0_pending, "Q6 IRQOVER=2, INTE=0: core0 NVIC pending")                              \
-    X(q6_o2_e0_summary, "Q6 IRQOVER=2, INTE=0: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o2_e1_irqtoproc, "Q6 IRQOVER=2, INTE=1: STATUS.IRQTOPROC")                              \
-    X(q6_o2_e1_intr, "Q6 IRQOVER=2, INTE=1: GPIO16 INTR nibble")                                 \
-    X(q6_o2_e1_p0_ints, "Q6 IRQOVER=2, INTE=1: PROC0 INTS nibble")                               \
-    X(q6_o2_e1_p1_ints, "Q6 IRQOVER=2, INTE=1: PROC1 INTS nibble")                               \
-    X(q6_o2_e1_pending, "Q6 IRQOVER=2, INTE=1: core0 NVIC pending")                              \
-    X(q6_o2_e1_summary, "Q6 IRQOVER=2, INTE=1: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o3_e0_irqtoproc, "Q6 IRQOVER=3, INTE=0: STATUS.IRQTOPROC")                              \
-    X(q6_o3_e0_intr, "Q6 IRQOVER=3, INTE=0: GPIO16 INTR nibble")                                 \
-    X(q6_o3_e0_p0_ints, "Q6 IRQOVER=3, INTE=0: PROC0 INTS nibble")                               \
-    X(q6_o3_e0_p1_ints, "Q6 IRQOVER=3, INTE=0: PROC1 INTS nibble")                               \
-    X(q6_o3_e0_pending, "Q6 IRQOVER=3, INTE=0: core0 NVIC pending")                              \
-    X(q6_o3_e0_summary, "Q6 IRQOVER=3, INTE=0: summary bits (P0S,P1S,P0N)")                     \
-    X(q6_o3_e1_irqtoproc, "Q6 IRQOVER=3, INTE=1: STATUS.IRQTOPROC")                              \
-    X(q6_o3_e1_intr, "Q6 IRQOVER=3, INTE=1: GPIO16 INTR nibble")                                 \
-    X(q6_o3_e1_p0_ints, "Q6 IRQOVER=3, INTE=1: PROC0 INTS nibble")                               \
-    X(q6_o3_e1_p1_ints, "Q6 IRQOVER=3, INTE=1: PROC1 INTS nibble")                               \
-    X(q6_o3_e1_pending, "Q6 IRQOVER=3, INTE=1: core0 NVIC pending")                              \
-    X(q6_o3_e1_summary, "Q6 IRQOVER=3, INTE=1: summary bits (P0S,P1S,P0N)")                     \
+    X(q6_p0_o0_e0, "Q6 pad low, IRQOVER=0, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o0_e1, "Q6 pad low, IRQOVER=0, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o1_e0, "Q6 pad low, IRQOVER=1, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o1_e1, "Q6 pad low, IRQOVER=1, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o2_e0, "Q6 pad low, IRQOVER=2, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o2_e1, "Q6 pad low, IRQOVER=2, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o3_e0, "Q6 pad low, IRQOVER=3, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p0_o3_e1, "Q6 pad low, IRQOVER=3, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")             \
+    X(q6_p1_o0_e0, "Q6 pad high, IRQOVER=0, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o0_e1, "Q6 pad high, IRQOVER=0, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o1_e0, "Q6 pad high, IRQOVER=1, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o1_e1, "Q6 pad high, IRQOVER=1, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o2_e0, "Q6 pad high, IRQOVER=2, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o2_e1, "Q6 pad high, IRQOVER=2, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o3_e0, "Q6 pad high, IRQOVER=3, INTE=0: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_p1_o3_e1, "Q6 pad high, IRQOVER=3, INTE=1: summary,pend,P1,P0,INTR,IRQTOPROC")            \
+    X(q6_edge_rise_intr, "Q6 pad low, IRQOVER 2->3: GPIO16 INTR nibble")                           \
+    X(q6_edge_fall_intr, "Q6 pad low, IRQOVER 3->2: GPIO16 INTR nibble")                           \
+    X(q6_o2_intf_ints, "Q6 IRQOVER=2, INTF LEVEL_HIGH: PROC0 INTS nibble")                         \
     X(q6_core1_pending, "Q6 core1 NVIC pending: UNMEASURED")                                     \
     X(q7_before, "Q7 two pins, edges before alias: GPIO16/17 nibbles")                           \
     X(q7_plain, "Q7 plain INTR write names GPIO16 EDGE_HIGH")                                    \
@@ -116,48 +87,47 @@
     X(q7_intf_set, "Q7 PROC0 INTF SET alias")                                                    \
     X(q7_intf_xor, "Q7 PROC0 INTF XOR alias")                                                    \
     X(q7_intf_clear, "Q7 PROC0 INTF CLEAR alias")                                                \
-    X(q8_down_fresh_status, "Q8 fresh pull-down alone: GPIO16 STATUS")                            \
-    X(q8_down_fresh_gpio_in, "Q8 fresh pull-down alone: SIO GPIO_IN bit16")                       \
-    X(q8_down_fresh_intr, "Q8 fresh pull-down alone: GPIO16 INTR nibble")                         \
-    X(q8_up_status, "Q8 pull-up alone: GPIO16 STATUS")                                           \
-    X(q8_up_gpio_in, "Q8 pull-up alone: SIO GPIO_IN bit16")                                      \
-    X(q8_up_intr, "Q8 pull-up alone: GPIO16 INTR nibble")                                        \
-    X(q8_down_status, "Q8 pull-down alone after pull-up: GPIO16 STATUS")                         \
-    X(q8_down_gpio_in, "Q8 pull-down after pull-up: SIO GPIO_IN bit16")                         \
-    X(q8_down_intr, "Q8 pull-down after pull-up: GPIO16 INTR nibble")                           \
-    X(q8_both_status, "Q8 both pulls: GPIO16 STATUS")                                            \
-    X(q8_both_gpio_in, "Q8 both pulls: SIO GPIO_IN bit16")                                       \
-    X(q8_both_intr, "Q8 both pulls: GPIO16 INTR nibble")                                         \
+    X(q8_down_status, "Q8 pull-down, pad low: GPIO16 STATUS")                                      \
+    X(q8_down_gpio_in, "Q8 pull-down, pad low: SIO GPIO_IN bit16")                                 \
+    X(q8_down_intr, "Q8 pull-down, pad low: GPIO16 INTR nibble")                                   \
+    X(q8_both_low_status, "Q8 both pulls after pull-down: GPIO16 STATUS")                          \
+    X(q8_both_low_gpio_in, "Q8 both pulls after pull-down: SIO GPIO_IN bit16")                     \
+    X(q8_both_low_intr, "Q8 both pulls after pull-down: GPIO16 INTR nibble")                       \
+    X(q8_up_status, "Q8 pull-up, pad high: GPIO16 STATUS")                                         \
+    X(q8_up_gpio_in, "Q8 pull-up, pad high: SIO GPIO_IN bit16")                                    \
+    X(q8_up_intr, "Q8 pull-up, pad high: GPIO16 INTR nibble")                                      \
+    X(q8_both_high_status, "Q8 both pulls after pull-up: GPIO16 STATUS")                           \
+    X(q8_both_high_gpio_in, "Q8 both pulls after pull-up: SIO GPIO_IN bit16")                      \
+    X(q8_both_high_intr, "Q8 both pulls after pull-up: GPIO16 INTR nibble")                        \
     X(q9_chip_id, "Q9 SYSINFO.CHIP_ID (revision is bits 31:28)")                                 \
     X(q9_up_status, "Q9 pull-up, IE=1: GPIO16 STATUS")                                           \
     X(q9_up_gpio_in, "Q9 pull-up, IE=1: SIO GPIO_IN bit16")                                      \
     X(q9_down_status, "Q9 pull-down, IE=1: GPIO16 STATUS")                                       \
     X(q9_down_gpio_in, "Q9 pull-down, IE=1: SIO GPIO_IN bit16")                                  \
-    X(q9_ie0_status, "Q9 pull-down, IE=0: GPIO16 STATUS")                                        \
-    X(q9_ie0_gpio_in, "Q9 pull-down, IE=0: SIO GPIO_IN bit16")                                   \
+    X(q9_ie_toggled_status, "Q9 pull-down, IE 1->0->1: GPIO16 STATUS")                             \
+    X(q9_ie_toggled_gpio_in, "Q9 pull-down, IE 1->0->1: SIO GPIO_IN bit16")                        \
     X(q10_null_status, "Q10 NULL function: GPIO16 STATUS")                                       \
     X(q10_sio_oe0_status, "Q10 SIO OUT=1, OE=0: GPIO16 STATUS")                                  \
     X(q10_sio_oe1_status, "Q10 SIO OUT=1, OE=1, OD=1: GPIO16 STATUS")                            \
     X(q10_outover_status, "Q10 OUTOVER=1: GPIO16 STATUS")                                        \
     X(q10_oeover_status, "Q10 OEOVER=2, OD=0: GPIO16 STATUS")                                    \
     X(q10_od_status, "Q10 OEOVER=3, OD=1: GPIO16 STATUS")                                        \
-    X(q10_iso_status, "Q10 ISO=1, OD=0: GPIO16 STATUS (RP2350 only)")                            \
-    X(q11_iso_up_status, "Q11 ISO=1, pull-up: GPIO16 STATUS")                                    \
-    X(q11_iso_up_gpio_in, "Q11 ISO=1, pull-up: SIO GPIO_IN bit16")                               \
-    X(q11_iso_down_status, "Q11 ISO=1, pull-down: GPIO16 STATUS")                                \
-    X(q11_iso_down_gpio_in, "Q11 ISO=1, pull-down: SIO GPIO_IN bit16")                           \
-    X(q11_iso_ie0_status, "Q11 ISO=1, IE=0: GPIO16 STATUS")                                      \
-    X(q11_iso_ie0_gpio_in, "Q11 ISO=1, IE=0: SIO GPIO_IN bit16")                                 \
-    X(q11_uniso_ie0_status, "Q11 ISO=0, IE=0: GPIO16 STATUS")                                    \
-    X(q11_uniso_ie0_gpio_in, "Q11 ISO=0, IE=0: SIO GPIO_IN bit16")                               \
-    X(q11_uniso_ie1_status, "Q11 ISO=0, IE=1: GPIO16 STATUS")                                    \
-    X(q11_uniso_ie1_gpio_in, "Q11 ISO=0, IE=1: SIO GPIO_IN bit16")                               \
+    X(q10_iso_status, "Q10 ISO=1 latched with OE=0, then OEOVER=3, OD=1: GPIO16 STATUS")           \
+    X(q11_iso_pull_status, "Q11 ISO=1, pull-down to pull-up: GPIO16 STATUS")                       \
+    X(q11_uniso_pull_status, "Q11 then ISO=0: GPIO16 STATUS")                                      \
+    X(q11_iso_ie_off_status, "Q11 ISO=1, pad high, IE 1->0: GPIO16 STATUS")                        \
+    X(q11_iso_ie_off_gpio_in, "Q11 ISO=1, pad high, IE 1->0: SIO GPIO_IN bit16")                   \
+    X(q11_uniso_ie_off_status, "Q11 then ISO=0: GPIO16 STATUS")                                    \
+    X(q11_iso_ie_on_status, "Q11 ISO=1, pad high, IE 0->1: GPIO16 STATUS")                         \
+    X(q11_iso_ie_on_gpio_in, "Q11 ISO=1, pad high, IE 0->1: SIO GPIO_IN bit16")                    \
+    X(q11_uniso_ie_on_status, "Q11 then ISO=0: GPIO16 STATUS")                                     \
     X(q12_d_inte_enabled, "Q12 dormant INTE with raw level high")                                \
     X(q12_d_intf_enabled, "Q12 dormant INTF with raw level high")                                \
     X(q12_d_ints_enabled, "Q12 dormant INTS with raw level high")                                \
     X(q12_d_inte_forced, "Q12 dormant INTE=0, INTF forced")                                      \
     X(q12_d_intf_forced, "Q12 dormant INTF forced")                                              \
     X(q12_d_ints_forced, "Q12 dormant INTS forced")                                              \
+    X(q12_forced_summary, "Q12 PROC0 INTF forced, INTE=0: IRQSUMMARY_PROC0_SECURE0")               \
     X(q13_ctrl, "Q13 FUNCSEL=12: GPIO16 CTRL readback")                                          \
     X(q13_status, "Q13 FUNCSEL=12: GPIO16 STATUS")                                               \
     X(q14_ss_ctrl_initial, "Q14 RP2350 SS CTRL before INOVER changes")                           \
@@ -178,7 +148,10 @@
     X(q14_ss_force_ints, "Q14 SS INTF forced, INTE=0: QSPI INTS nibble")                         \
     X(q14_ss_force_pending23, "Q14 SS INTF forced, INTE=0: core0 IRQ23 pending")                 \
     X(q14_ss_force_enabled_ints, "Q14 SS INTF forced, INTE=1: QSPI INTS nibble")                 \
-    X(q14_ss_force_enabled_pending23, "Q14 SS INTF forced, INTE=1: core0 IRQ23 pending")
+    X(q14_ss_force_enabled_pending23, "Q14 SS INTF forced, INTE=1: core0 IRQ23 pending")           \
+    X(q14_ss_irqover_intr, "Q14 SS IRQOVER 2->3: QSPI INTR nibble")                                \
+    X(q14_ss_irqover_ints, "Q14 SS IRQOVER 2->3, EDGE_HIGH enabled: QSPI PROC0 INTS nibble")       \
+    X(q14_ss_irqover_pending23, "Q14 SS IRQOVER 2->3, EDGE_HIGH enabled: core0 IRQ23 pending")
 
 struct gpio_results
 {

@@ -25,13 +25,25 @@ ${PROC1_INTF0}      0x140
 ${PROC1_INTS0}      0x150
 ${DORMANT_INTF0}    0x170
 ${DORMANT_INTS0}    0x180
-${QSPI_PROC0_INTF}  0x38
+${QSPI_INTR}        0x30
+${QSPI_PROC0_INTE}  0x34
+${QSPI_PROC1_INTE}  0x40
 ${QSPI_IRQ}         14
 ${SIO_GPIO_OE}      0x20
 ${OUTOVER_LOW}      0x200
 
+# FUNCSEL = SIO with an override, and STATUS of the pin. RP2040 is not measured: bits 24 and 26
+# (IRQFROMPAD, IRQTOPROC) are assumed to follow the level, as bit 26 does on RP2350.
+${SIO_OEOVER_DISABLE}     0x2005
+${STATUS_OEOVER_DISABLE}  0x1300
+${SIO_OUTOVER_INVERT}     0x105
+${STATUS_OUTOVER_INVERT}  0x050A3200
+
+${PAD_COUNT}       30
 ${PAD0_RESET}       0x56
 ${PAD0_WRITE_EXPECTED}  0xFF
+${SWCLK_PAD}       0x7C
+${SWD_PAD}         0x80
 ${SWCLK_RESET}      0xDA
 ${SWD_RESET}        0x5A
 ${FUNC_SPI}         0x1
@@ -123,24 +135,40 @@ Released Output Keeps The Level Of A Device
     Shared Released Output Keeps The Level Of A Device
 
 G1 Pad Reset Values
-    [Tags]    G1    robot:skip-on-failure
+    [Tags]    G1
     Repro G1 Pad Reset Values
 
 G2 SWCLK And SWD Reset Values
-    [Tags]    G2    robot:skip-on-failure
+    [Tags]    G2
     Repro G2 Swclk Swd Reset Values
 
 G3 QSPI Pad Reset Values
-    [Tags]    G3    robot:skip-on-failure
+    [Tags]    G3
     Repro G3 Qspi Pad Reset Values
 
 G3 QSPI Pad Reset Survives Machine Reset
-    [Tags]    G3    robot:skip-on-failure
+    [Tags]    G3
     Repro G3 Qspi Pad Reset Survives Machine Reset
 
 G4 STATUS After Reset
     [Tags]    G4    robot:skip-on-failure
     Repro G4 Status After Reset
+
+G4 STATUS With Output Disabled By OEOVER
+    [Tags]    G4    robot:skip-on-failure
+    Repro G4 Status With Output Disabled By Oeover
+
+G4 STATUS With Inverted Output
+    [Tags]    G4    robot:skip-on-failure
+    Repro G4 Status With Inverted Output
+
+G5 CLEAR Alias Clears Only The Named Edge
+    [Tags]    G5    robot:skip-on-failure
+    Repro G5 Alias Clears Only The Named Edge    0x3000
+
+G5 XOR Alias Clears Only The Named Edge
+    [Tags]    G5    robot:skip-on-failure
+    Repro G5 Alias Clears Only The Named Edge    0x1000
 
 G5 SET Alias Keeps The Named Edge
     [Tags]    G5    robot:skip-on-failure
@@ -149,6 +177,10 @@ G5 SET Alias Keeps The Named Edge
 G6 Both Pulls Keep The Level
     [Tags]    G6    robot:skip-on-failure
     Repro G6 Both Pulls Keep The Level
+
+G6 Both Pulls Keep A High Level
+    [Tags]    G6    robot:skip-on-failure
+    Repro G6 Both Pulls Keep A High Level
 
 G7 Pull Transition Is Applied
     [Tags]    G7    robot:skip-on-failure
@@ -162,6 +194,17 @@ G11 Input Override Has Effect
     [Tags]    G11    robot:skip-on-failure
     Repro G11 Input Override Has Effect
 
+G11 Input Override Forces High
+    [Tags]    G11    robot:skip-on-failure
+    Repro G11 Input Override Forces High
+
+INOVER Does Not Change INTR
+    Shared Input Override Does Not Change Intr
+
+G12 IRQ Override Changes INTR
+    [Tags]    G12    robot:skip-on-failure
+    Repro G12 IRQ Override Changes Intr
+
 G12 IRQ Override Forces An Interrupt
     [Tags]    G12    robot:skip-on-failure
     Repro G12 IRQ Override Forces An Interrupt
@@ -170,6 +213,10 @@ G13 Dormant Wake Interrupt Status
     [Tags]    G13    robot:skip-on-failure
     Repro G13 Dormant Wake Interrupt Status
 
-G15 QSPI Interrupt Is Connected
+G15 QSPI Interrupt Reaches Core 0
     [Tags]    G15    robot:skip-on-failure
-    Repro G15 Qspi Interrupt Is Connected
+    Repro G15 Qspi Interrupt Reaches Its Core    0    ${QSPI_PROC0_INTE}
+
+G15 QSPI Interrupt Reaches Core 1
+    [Tags]    G15    robot:skip-on-failure
+    Repro G15 Qspi Interrupt Reaches Its Core    1    ${QSPI_PROC1_INTE}

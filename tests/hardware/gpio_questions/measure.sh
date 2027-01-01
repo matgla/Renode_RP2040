@@ -17,5 +17,5 @@ rescue
 # 512 words clear the result and the saved-state area; the last mdw is the exact
 # sizeof(struct gpio_results)/4 computed by run_on_rig.sh.
 ocd -c init -c halt -c 'mww 0x20020000 0 512' -c "load_image $ELF" -c 'mww 0xe000ed94 0' \
-    -c 'reg msplim_s 0' -c 'reg xpsr 0x01000000' -c 'reg pc 0x20010000' -c resume -c 'sleep 15000' \
-    -c halt -c 'mdw 0x20020000 349' -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'
+    -c 'reg msplim_s 0' -c 'reg xpsr 0x01000000' -c 'reg pc 0x20010000' -c resume -c 'sleep 2000' \
+    -c halt -c 'mdw 0x20020000 322' -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'

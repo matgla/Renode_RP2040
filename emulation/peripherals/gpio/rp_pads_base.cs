@@ -8,25 +8,43 @@
 
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
-using Antmicro.Renode.Logging;
-using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
 
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public abstract class RpPadsBase : RP2040PeripheralBase, IBlockResettable, IAccessibleInReset, IKnownSize
+    public abstract class RpPadsBase : RP2040PeripheralBase, IKnownSize
     {
-        // RP2350: numberOfPads is 48 regardless of package, pads have isolation latch (ISO)
-        protected RpPadsBase(IMachine machine, RpGpioBase gpio, ulong address, int numberOfPads, bool hasIsolation) : base(machine, address)
+        // One entry per pad register. A negative pin denotes a pad without a GPIO,
+        // such as SWCLK, SWD or GPIO30-47 of RP2350A.
+        protected struct PadDefinition
+        {
+            public PadDefinition(long offset, int pin, uint resetValue, bool hasIsolation = false)
+            {
+                Offset = offset;
+                Pin = pin;
+                ResetValue = resetValue;
+                HasIsolation = hasIsolation;
+            }
+
+            public long Offset { get; }
+            public int Pin { get; }
+            public uint ResetValue { get; }
+            public bool HasIsolation { get; }
+        }
+
+        protected RpPadsBase(IMachine machine, RpGpioBase gpio, ulong address, IReadOnlyList<PadDefinition> pads)
+            : base(machine, address)
         {
             this.gpio = gpio;
-            this.numberOfPads = numberOfPads > 0 ? numberOfPads : gpio.NumberOfPins;
-            this.hasIsolation = hasIsolation;
-            isolation = new IFlagRegisterField[this.numberOfPads];
+            this.pads = pads;
             DefineRegisters();
             Reset();
+            // GPIO reset restores its own pull defaults first. Apply the pad table
+            // afterwards as well, independently of the peripheral reset order.
+            gpio.SubscribeOnReset(ApplyResetValues);
         }
 
         public override void Reset()
@@ -34,214 +52,110 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             base.Reset();
             voltageSelect = false;
             PadsVoltage = 3.3;
-            // implement
+            ApplyResetValues();
         }
 
-        // ISO is not reset by RESETS, measured on RP2350. The level of a pin that is not driven follows the pull-down.
-        public void ResetBlock()
+        private void ApplyResetValues()
         {
-            var isolated = new bool[numberOfPads];
-            for (int i = 0; i < numberOfPads; ++i)
+            for (var i = 0; i < pads.Count; ++i)
             {
-                isolated[i] = hasIsolation && isolation[i].Value;
-            }
-            Reset();
-            for (int i = 0; i < numberOfPads; ++i)
-            {
-                if (hasIsolation)
+                var pad = pads[i];
+                if (pad.Pin < 0)
                 {
-                    isolation[i].Value = isolated[i];
+                    continue;
                 }
-                if (i < gpio.NumberOfPins)
-                {
-                    gpio.ForcePinOutputDisable(i, false);
-                    gpio.SetPullUp(i, false);
-                    // A pull acts when it is turned on
-                    gpio.SetPullDown(i, false);
-                    gpio.SetPullDown(i, true);
-                }
-            }
-        }
-
-        // RESETS holds the pads in reset: the registers read their reset values and only ISO can be written. Measured on
-        // RP2350, its bootrom isolates all pads this way.
-        public bool InReset { get; set; }
-
-        public override void WriteDoubleWord(long offset, uint value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset, value);
-                return;
-            }
-            base.WriteDoubleWord(offset, value);
-        }
-
-        public override void WriteDoubleWordXor(long offset, uint value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset, RegistersCollection.Read(offset) ^ value);
-                return;
-            }
-            base.WriteDoubleWordXor(offset, value);
-        }
-
-        public override void WriteDoubleWordSet(long offset, uint value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset, RegistersCollection.Read(offset) | value);
-                return;
-            }
-            base.WriteDoubleWordSet(offset, value);
-        }
-
-        public override void WriteDoubleWordClear(long offset, uint value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset, RegistersCollection.Read(offset) & ~value);
-                return;
-            }
-            base.WriteDoubleWordClear(offset, value);
-        }
-
-        public override void WriteByte(long offset, byte value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset & ~3L, value * 0x01010101u);
-                return;
-            }
-            base.WriteByte(offset, value);
-        }
-
-        public override void WriteWord(long offset, ushort value)
-        {
-            if (InReset)
-            {
-                WriteInReset(offset & ~3L, value * 0x00010001u);
-                return;
-            }
-            base.WriteWord(offset, value);
-        }
-
-        private void WriteInReset(long offset, uint value)
-        {
-            var writable = 0u;
-            var pad = offset / 4 - 1;
-            if (hasIsolation && pad >= 0 && pad < numberOfPads)
-            {
-                writable = IsolationBit;
-                isolation[pad].Value = (value & IsolationBit) != 0;
-            }
-            if (((RegistersCollection.Read(offset) ^ value) & ~writable) != 0)
-            {
-                this.Log(LogLevel.Warning, "Write of 0x{0:X} to offset 0x{1:X} is lost, the pads are in reset", value, offset);
+                gpio.ForcePinOutputDisable(pad.Pin, (pad.ResetValue & PadOd) != 0);
+                gpio.SetPullDown(pad.Pin, (pad.ResetValue & PadPde) != 0);
+                gpio.SetPullUp(pad.Pin, (pad.ResetValue & PadPue) != 0);
             }
         }
 
         private void DefineRegisters()
         {
-            var registersMap = new Dictionary<long, DoubleWordRegister>();
-            registersMap[0] = new DoubleWordRegister(this)
+            RegistersCollection.DefineRegister(0)
                 .WithFlag(0, valueProviderCallback: _ => voltageSelect,
                     writeCallback: (_, value) =>
                     {
                         voltageSelect = value;
-                        if (value)
-                        {
-                            PadsVoltage = 1.8;
-                        }
-                        else
-                        {
-                            PadsVoltage = 3.3;
-                        }
+                        PadsVoltage = value ? 1.8 : 3.3;
                     }, name: "VOLTAGE_SELECT")
                 .WithReservedBits(1, 31);
 
-            for (int p = 0; p < numberOfPads; ++p)
+            slewFast = new IFlagRegisterField[pads.Count];
+            schmitt = new IFlagRegisterField[pads.Count];
+            storedPullDown = new IFlagRegisterField[pads.Count];
+            storedPullUp = new IFlagRegisterField[pads.Count];
+            drive = new IValueRegisterField[pads.Count];
+            inputEnable = new IFlagRegisterField[pads.Count];
+            storedOutputDisable = new IFlagRegisterField[pads.Count];
+            isolation = new IFlagRegisterField[pads.Count];
+
+            for (var i = 0; i < pads.Count; ++i)
             {
-                int i = p;
-                var pad = new DoubleWordRegister(this)
-                    .WithTaggedFlag("SLEWFAST", 0)
-                    .WithTaggedFlag("SCHMITT", 1);
-                if (i < gpio.NumberOfPins)
+                var definition = pads[i];
+                var pin = definition.Pin;
+                var register = RegistersCollection.DefineRegister(definition.Offset, definition.ResetValue)
+                    .WithFlag(0, out slewFast[i], name: "SLEWFAST")
+                    .WithFlag(1, out schmitt[i], name: "SCHMITT");
+
+                if (pin >= 0)
                 {
-                    pad.WithFlag(2, valueProviderCallback: _ => gpio.GetPullDown(i),
-                            writeCallback: (_, value) => gpio.SetPullDown(i, value),
+                    register.WithFlag(2, valueProviderCallback: _ => gpio.GetPullDown(pin),
+                            writeCallback: (_, value) => gpio.SetPullDown(pin, value),
                             name: "PDE")
-                        .WithFlag(3, valueProviderCallback: _ => gpio.GetPullUp(i),
-                            writeCallback: (_, value) => gpio.SetPullUp(i, value),
+                        .WithFlag(3, valueProviderCallback: _ => gpio.GetPullUp(pin),
+                            writeCallback: (_, value) => gpio.SetPullUp(pin, value),
                             name: "PUE");
                 }
                 else
                 {
-                    // pad without GPIO in this package
-                    pad.WithFlag(2, name: "PDE").WithFlag(3, name: "PUE");
+                    register.WithFlag(2, out storedPullDown[i], name: "PDE")
+                        .WithFlag(3, out storedPullUp[i], name: "PUE");
                 }
-                pad.WithValueField(4, 2, name: "DRIVE")
-                    .WithTaggedFlag("IE", 6);
-                if (i < gpio.NumberOfPins)
+
+                register.WithValueField(4, 2, out drive[i], name: "DRIVE")
+                    .WithFlag(6, out inputEnable[i], name: "IE");
+
+                if (pin >= 0)
                 {
-                    pad.WithFlag(7, valueProviderCallback: _ => gpio.IsPinOutputForcedDisabled(i),
-                        writeCallback: (_, value) => gpio.ForcePinOutputDisable(i, value),
+                    register.WithFlag(7, valueProviderCallback: _ => gpio.IsPinOutputForcedDisabled(pin),
+                        writeCallback: (_, value) => gpio.ForcePinOutputDisable(pin, value),
                         name: "OD");
                 }
                 else
                 {
-                    pad.WithFlag(7, name: "OD");
+                    register.WithFlag(7, out storedOutputDisable[i], name: "OD");
                 }
-                if (hasIsolation)
+
+                if (definition.HasIsolation)
                 {
-                    pad.WithFlag(8, out isolation[i], name: "ISO").WithReservedBits(9, 23);
+                    register.WithFlag(8, out isolation[i], name: "ISO")
+                        .WithReservedBits(9, 23);
                 }
                 else
                 {
-                    pad.WithReservedBits(8, 24);
+                    register.WithReservedBits(8, 24);
                 }
-                registersMap[0x4 + i * 4] = pad;
-            }
-
-
-            // SWD pins can be ignored
-            // SWCLK
-            registersMap[0x4 + numberOfPads * 4] = new DoubleWordRegister(this)
-                .WithTaggedFlag("SLEWFAST", 0)
-                .WithTaggedFlag("SCHMITT", 1)
-                .WithTaggedFlag("PDE", 2)
-                .WithTaggedFlag("PUE", 3)
-                .WithValueField(4, 2, name: "DRIVE")
-                .WithTaggedFlag("IE", 6)
-                .WithTaggedFlag("OD", 7)
-                .WithReservedBits(8, 24);
-            // SWD
-            registersMap[0x8 + numberOfPads * 4] = new DoubleWordRegister(this)
-                .WithTaggedFlag("SLEWFAST", 0)
-                .WithTaggedFlag("SCHMITT", 1)
-                .WithTaggedFlag("PDE", 2)
-                .WithTaggedFlag("PUE", 3)
-                .WithValueField(4, 2, name: "DRIVE")
-                .WithTaggedFlag("IE", 6)
-                .WithTaggedFlag("OD", 7)
-                .WithReservedBits(8, 24);
-
-            // base RegistersCollection, so XOR/SET/CLEAR aliases reach these registers too
-            foreach (var register in registersMap)
-            {
-                RegistersCollection.AddRegister(register.Key, register.Value);
             }
         }
 
-
         public double PadsVoltage { get; private set; }
 
+        private const uint PadPde = 0x4;
+        private const uint PadPue = 0x8;
+        private const uint PadOd = 0x80;
+
         private readonly RpGpioBase gpio;
-        private readonly int numberOfPads;
-        private readonly bool hasIsolation;
-        private readonly IFlagRegisterField[] isolation;
-        private const uint IsolationBit = 1u << 8;
+        private readonly IReadOnlyList<PadDefinition> pads;
+
+        private IFlagRegisterField[] slewFast;
+        private IFlagRegisterField[] schmitt;
+        private IFlagRegisterField[] storedPullDown;
+        private IFlagRegisterField[] storedPullUp;
+        private IValueRegisterField[] drive;
+        private IFlagRegisterField[] inputEnable;
+        private IFlagRegisterField[] storedOutputDisable;
+        private IFlagRegisterField[] isolation;
 
         private bool voltageSelect;
     }
