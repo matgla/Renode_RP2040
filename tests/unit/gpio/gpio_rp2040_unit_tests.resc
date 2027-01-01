@@ -1,7 +1,7 @@
-# GPIO Unit Test Setup for Renode
+# GPIO Unit Test Setup for Renode (RP2040)
 # Drives IO_BANK0 directly from the monitor, with the cores halted so firmware does not touch it.
 
-$machine_name="gpio_unit_tests"
+$machine_name="gpio_rp2040_unit_tests"
 path add $ORIGIN/../..
 
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
