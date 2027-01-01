@@ -25,6 +25,7 @@
 - testcases/rp2350/system/boot_info/boot_info.robot
 - testcases/rp2350/timer/hello_timer/hello_timer.robot
 - testcases/rp2350/timer/timer_lowlevel/timer_lowlevel.robot
+- testcases/rp2350/timer/periodic_sampler/periodic_sampler.robot
 - testcases/rp2350/spi/spi_dma/spi_dma.robot
 - testcases/rp2350/spi/spi_flash/spi_flash.robot
 - testcases/rp2350/spi/spi_master_slave/spi_master_slave.robot

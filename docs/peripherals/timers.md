@@ -1,6 +1,10 @@
 # Timers and ticks
 
-The model `RP2040Timer` (`emulation/peripherals/timer/rp2040_timer.cs`) is used on both chips. The time base of RP2350 is `RP2350Ticks`.
+The common implementation is `RpTimerBase`
+(`emulation/peripherals/timer/rp_timer_base.cs`). `RP2040Timer` uses the
+watchdog `TICK` generator and interrupt registers at `0x34`; `RP2350Timer`
+uses its own `RP2350Ticks` generator and interrupt registers at `0x3c`.
+RP2350 has `sysbus.timer0` and `sysbus.timer1`, with independent tick generators.
 
 ## Compatibility
 
@@ -14,7 +18,10 @@ The model `RP2040Timer` (`emulation/peripherals/timer/rp2040_timer.cs`) is used 
 ## What works
 
 - The 64-bit counter through `TIMERAWH` and `TIMERAWL`, used by `time_us_64` and `sleep_ms` of the SDK
-- 4 alarms per timer with interrupts
+- Writing `TIMEHW` after the `TIMELW` latch sets both counter halves
+- 4 alarms per timer with target readback, independent arming, cancellation and re-arming
+- Alarm matching on the low 32 bits, including a target in the past and a target across the 2^32 µs wrap
+- Raw `INTR`, `INTE`, `INTF` and computed `INTS = (INTR & INTE) | INTF`, with the corresponding IRQ outputs
 - The counter follows the tick: it stops when the tick is off and changes its speed with `clk_ref`
 - All six tick generators of RP2350
 
@@ -22,19 +29,26 @@ The model `RP2040Timer` (`emulation/peripherals/timer/rp2040_timer.cs`) is used 
 
 **Do not work**
 
-- `TIMEHR`, `TIMELR` (latched read), `TIMEHW`, `TIMELW` (setting the time), `PAUSE` and `DBGPAUSE`
-- `ARMED` always reads 0
+- `TIMEHR`, `TIMELR` (latched read), `PAUSE` and `DBGPAUSE`
+- RP2350 `LOCKED` and `SOURCE`
+- Peripheral reset by `RESETS`
 - Alarm interrupts on core 1, see [Interrupts](interrupts.md)
 
-**Differ from the hardware**
+## Measured on hardware
 
-- Cancelling an alarm through `ARMED` arms all the others. Those with an old target fire at once, if interrupts are enabled
-- Any write to `INTE` enables the interrupts of all 4 alarms, they can't be disabled
-- `INTS` shows the enabled interrupts and not the active ones, `INTR` reads 0
-- `ALARMn` reads the current time and not the target
-- An alarm set in the past fires at once. The hardware compares only the low 32 bits and would wait for the next match
-- The target is compared with the whole counter, so after 2^32 µs (71 minutes of virtual time) every alarm fires at once
+The register and alarm rules were measured on RP2350 timer0 with
+`tests/hardware/timer_questions` (results in its README). RP2040 and RP2350
+timer1 are not measured and use the same rules.
+
+- `ARMED`: a plain write and all three aliases disarm the named alarms, also
+  `SET`; writing 0 changes nothing
+- `INTR`: a plain write, `XOR` and `CLEAR` clear the named bits, `SET` clears
+  nothing. `INTE` and `INTF` are ordinary registers, `INTS` ignores writes
+- A target equal to the counter fires at the write, a target in the past waits
+  for the next match after the 2^32 µs wrap
+- Without the tick the counter stops and armed alarms keep their remaining time
 
 ## Tests
 
+- `tests/unit/timer`
 - `tests/testcases/timer`, `tests/testcases/rp2350/timer`

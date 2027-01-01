@@ -60,9 +60,10 @@ Arm Alarm Relative
     ${actual_now}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
     ${actual_target}=    Evaluate    (int("${actual_now}", 0) + ${delta}) & 0xffffffff
     Write Register    ${TIMER_BASE}    ${alarm}    ${actual_target}
+    RETURN    ${actual_target}
 
 # --- Reproductions from PLAN_timer.txt section 4.1 ---
-# Expected values are the datasheet/Q1-Q4 defaults, not values of the old model.
+# Expected values come from tests/hardware/timer_questions (RP2350) and the datasheet.
 
 R1 Armed Readback
     Arm Alarm Relative    ${ALARM0}    1000
@@ -76,9 +77,13 @@ R1 Armed Readback
     Should Be Equal As Integers    ${actual_armed_after}    0x2
 
 R2 Cancelled Alarm Does Not Fire Again
+    # Alarm 0 really fires first. Clear its interrupt, so IRQ0 can only come
+    # back if cancelling alarm 1 arms alarm 0 again (T1).
     Write Register    ${TIMER_BASE}    ${INTE}    0x1
     Arm Alarm Relative    ${ALARM0}    100
     Run For    0.0002
+    Write Register    ${TIMER_BASE}    ${INTR}    0x1
+    Timer Irq Should Be    0    False
     Arm Alarm Relative    ${ALARM1}    10000
     Write Register    ${TIMER_BASE}    ${ARMED}    0x2
     Run For    0.0002
@@ -149,3 +154,241 @@ R8 Past Target Does Not Fire
     Log    R8 target=${actual_target}, INTR=${actual_intr}, IRQ0=${actual_irq.strip()}; expected INTR=0 and IRQ0=False
     Timer Register Should Be    ${INTR}    0
     Timer Irq Should Be    0    False
+    # Q4, measured on RP2350: the alarm stays armed until the next match.
+    Timer Register Should Be    ${ARMED}    0x1
+
+# --- Additional register, alias and low-word tests from PLAN_timer.txt ---
+
+Set Quantum
+    [Arguments]    ${seconds}
+    Execute Command    emulation SetGlobalQuantum "${seconds}"
+
+Reset Timer
+    Execute Command    sysbus.${TIMER} Reset
+
+Set Counter
+    [Arguments]    ${high}    ${low}
+    Write Register    ${TIMER_BASE}    ${TIMELW}    ${low}
+    Write Register    ${TIMER_BASE}    ${TIMEHW}    ${high}
+
+Arm All Far
+    ${now}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    ${target}=    Evaluate    (int("${now}", 0) + 0x100000) & 0xffffffff
+    Write Register    ${TIMER_BASE}    ${ALARM0}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM1}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM2}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM3}    ${target}
+
+Fire All
+    # Leave INTR = 0xf with both masking and forcing disabled.
+    Reset Timer
+    Set Quantum    0.000001
+    ${now}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    ${target}=    Evaluate    (int("${now}", 0) + 1) & 0xffffffff
+    Write Register    ${TIMER_BASE}    ${ALARM0}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM1}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM2}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM3}    ${target}
+    Run For    0.000003
+
+Aliases Should Follow Register Types
+    # ARMED: plain zero changes nothing; a plain write and all three aliases
+    # disarm the named alarms, also SET (Q1, measured on RP2350).
+    FOR    ${alias}    ${write}    ${expected}    IN
+    ...    0x0000    0x0    0xf
+    ...    0x0000    0x5    0xa
+    ...    0x2000    0x5    0xa
+    ...    0x1000    0x5    0xa
+    ...    0x3000    0x5    0xa
+        Reset Timer
+        Arm All Far
+        ${offset}=    Evaluate    hex(${ARMED} + ${alias})
+        Write Register    ${TIMER_BASE}    ${offset}    ${write}
+        Timer Register Should Be    ${ARMED}    ${expected}
+    END
+
+    # INTR: XOR and CLEAR clear the named bits, SET clears nothing (Q3, measured
+    # on RP2350).
+    FOR    ${alias}    ${write}    ${expected}    IN
+    ...    0x0000    0x0    0xf
+    ...    0x0000    0x5    0xa
+    ...    0x2000    0x5    0xf
+    ...    0x1000    0x5    0xa
+    ...    0x3000    0x5    0xa
+        Fire All
+        ${offset}=    Evaluate    hex(${INTR} + ${alias})
+        Write Register    ${TIMER_BASE}    ${offset}    ${write}
+        Timer Register Should Be    ${INTR}    ${expected}
+    END
+
+    Rw Aliases Should Work    ${INTE}
+    Rw Aliases Should Work    ${INTF}
+
+    # INTS is read-only, including through its aliases.
+    Reset Timer
+    Write Register    ${TIMER_BASE}    ${INTE}    0x5
+    Write Register    ${TIMER_BASE}    ${INTF}    0xa
+    FOR    ${alias}    IN    0x0    0x1000    0x2000    0x3000
+        ${offset}=    Evaluate    hex(${INTS} + ${alias})
+        Write Register    ${TIMER_BASE}    ${offset}    0xf
+        Timer Register Should Be    ${INTS}    0xa
+    END
+
+Rw Aliases Should Work
+    [Arguments]    ${register}
+    # INTE and INTF are ordinary RW registers.
+    FOR    ${alias}    ${expected}    IN
+    ...    0x0000    0xa
+    ...    0x2000    0xf
+    ...    0x1000    0xf
+    ...    0x3000    0x5
+        Reset Timer
+        Write Register    ${TIMER_BASE}    ${register}    0x5
+        ${offset}=    Evaluate    hex(${register} + ${alias})
+        Write Register    ${TIMER_BASE}    ${offset}    0xa
+        Timer Register Should Be    ${register}    ${expected}
+    END
+
+Interrupt Combination Should Be
+    [Arguments]    ${alarm}    ${raw}    ${enable}    ${force}
+    Reset Timer
+    Set Quantum    0.000001
+    ${bit}=    Evaluate    hex(1 << ${alarm})
+    ${alarm_offset}=    Evaluate    hex(0x10 + 4 * ${alarm})
+    IF    ${raw}
+        Arm Alarm Relative    ${alarm_offset}    1
+        Run For    0.000003
+    END
+    IF    ${enable}
+        Write Register    ${TIMER_BASE}    ${INTE}    ${bit}
+    ELSE
+        Write Register    ${TIMER_BASE}    ${INTE}    0
+    END
+    IF    ${force}
+        Write Register    ${TIMER_BASE}    ${INTF}    ${bit}
+    ELSE
+        Write Register    ${TIMER_BASE}    ${INTF}    0
+    END
+    ${raw_expected}=    Evaluate    ${raw} << ${alarm}
+    ${expected}=    Evaluate    ((${raw} & ${enable}) | ${force}) << ${alarm}
+    ${irq_expected}=    Evaluate    str(bool(((${raw} & ${enable}) | ${force})))
+    Timer Register Should Be    ${INTR}    ${raw_expected}
+    Timer Register Should Be    ${INTS}    ${expected}
+    Timer Irq Should Be    ${alarm}    ${irq_expected}
+
+Interrupt State Follows All Combinations
+    # Eight raw/enable/forced combinations for each of the four alarms (Q2).
+    FOR    ${alarm}    IN RANGE    4
+        FOR    ${bits}    IN RANGE    8
+            ${raw}=    Evaluate    (${bits} >> 2) & 1
+            ${enable}=    Evaluate    (${bits} >> 1) & 1
+            ${force}=    Evaluate    ${bits} & 1
+            Interrupt Combination Should Be    ${alarm}    ${raw}    ${enable}    ${force}
+        END
+    END
+
+All Alarms Are Independent
+    Reset Timer
+    Set Quantum    0.000001
+    ${now}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    ${target}=    Evaluate    (int("${now}", 0) + 100) & 0xffffffff
+    Write Register    ${TIMER_BASE}    ${ALARM0}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM1}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM2}    ${target}
+    Write Register    ${TIMER_BASE}    ${ALARM3}    ${target}
+    Run For    0.0002
+    Timer Register Should Be    ${INTR}    0xf
+    Timer Register Should Be    ${ARMED}    0
+    FOR    ${alarm}    IN    ${ALARM0}    ${ALARM1}    ${ALARM2}    ${ALARM3}
+        Timer Register Should Be    ${alarm}    ${target}
+    END
+
+    # Cancel alarm 1 without reviving alarm 0, then re-arm alarm 1.
+    Write Register    ${TIMER_BASE}    ${INTR}    0xf
+    Arm Alarm Relative    ${ALARM0}    1000
+    ${target1}=    Arm Alarm Relative    ${ALARM1}    2000
+    Write Register    ${TIMER_BASE}    ${ARMED}    0x2
+    Timer Register Should Be    ${ARMED}    0x1
+    # A cancelled alarm keeps its target (Q4).
+    Timer Register Should Be    ${ALARM1}    ${target1}
+    Run For    0.0015
+    Timer Register Should Be    ${INTR}    0x1
+    Timer Register Should Be    ${ARMED}    0
+    Write Register    ${TIMER_BASE}    ${INTR}    0x1
+    Arm Alarm Relative    ${ALARM1}    1000
+    Run For    0.0012
+    Timer Register Should Be    ${INTR}    0x2
+    Timer Register Should Be    ${ARMED}    0
+
+Reset Registers Should Be Zero
+    Fire All
+    Write Register    ${TIMER_BASE}    ${INTE}    0xf
+    Write Register    ${TIMER_BASE}    ${INTF}    0xf
+    Reset Timer
+    FOR    ${register}    IN    ${ARMED}    ${INTR}    ${INTE}    ${INTF}    ${INTS}    ${ALARM0}    ${ALARM1}    ${ALARM2}    ${ALARM3}
+        Timer Register Should Be    ${register}    0
+    END
+    FOR    ${irq}    IN RANGE    4
+        Timer Irq Should Be    ${irq}    False
+    END
+
+Low Word Wrap
+    Set Quantum    0.000001
+    Set Counter    0    0xfffffff0
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x10
+    Run For    0.000016
+    Timer Register Should Be    ${INTR}    0
+    Timer Register Should Be    ${ARMED}    0x1
+    Run For    0.000016
+    Timer Register Should Be    ${INTR}    0x1
+    Timer Register Should Be    ${ARMED}    0
+    Timer Register Should Be    ${ALARM0}    0x10
+
+Alarm At Current Time Fires Immediately
+    # Q4, measured on RP2350: a target equal to the counter fires at the write,
+    # also with the timer paused.
+    Set Quantum    0.000001
+    Set Counter    0    0x2000
+    ${now}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Write Register    ${TIMER_BASE}    ${ALARM0}    ${now}
+    Timer Register Should Be    ${ALARM0}    ${now}
+    Timer Register Should Be    ${ARMED}    0
+    Timer Register Should Be    ${INTR}    0x1
+
+Alarm At Current Plus One Fires On Next Tick
+    Set Quantum    0.000001
+    Set Counter    0    0x2000
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x2001
+    Timer Register Should Be    ${ARMED}    0x1
+    Timer Register Should Be    ${INTR}    0
+    Run For    0.000001
+    Timer Register Should Be    ${ARMED}    0
+    Timer Register Should Be    ${INTR}    0x1
+
+Stopped Tick Keeps The Alarm
+    # Q5, measured on RP2350: without the tick the counter stops and the alarm
+    # stays armed; after a restart it counts on and fires.
+    Arm Alarm Relative    ${ALARM0}    1000
+    Stop Timer Tick
+    ${actual_before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Run For    0.002
+    Timer Register Should Be    ${TIMERAWL}    ${actual_before}
+    Timer Register Should Be    ${ARMED}    0x1
+    Timer Register Should Be    ${INTR}    0
+    Configure Timer Tick
+    Run For    0.0011
+    Timer Register Should Be    ${ARMED}    0
+    Timer Register Should Be    ${INTR}    0x1
+
+Cancel And Rearm Near Wrap
+    Set Quantum    0.000001
+    Set Counter    0    0xfffffff0
+    Arm Alarm Relative    ${ALARM0}    16
+    Write Register    ${TIMER_BASE}    ${ARMED}    0x1
+    Run For    0.000020
+    Timer Register Should Be    ${INTR}    0
+    Timer Register Should Be    ${ARMED}    0
+    Arm Alarm Relative    ${ALARM0}    10
+    Run For    0.000020
+    Timer Register Should Be    ${INTR}    0x1
+    Timer Register Should Be    ${ARMED}    0

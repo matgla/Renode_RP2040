@@ -16,8 +16,7 @@ Found while the pages of the models were written, checked in Renode:
 
 | Model | Bug |
 | :--- | :--- |
-| [Timer](peripherals/timers.md) | Cancelling one alarm with `ARMED` arms the others, so old alarms fire again |
-| [Timer](peripherals/timers.md) | A write to `INTE` enables all alarms, `INTS` and `INTR` do not show the state of the interrupts |
+| [ADC](peripherals/adc.md) | The FIFO interrupt stops the whole Renode with an exception, its output is never created |
 | [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
 
 ## pico-examples without a test
@@ -51,7 +50,6 @@ Nobody has checked if they work. Those in the first row need a model of an exter
 | freertos | [freertos/hello_freertos](https://github.com/raspberrypi/pico-examples/tree/master/freertos/hello_freertos) |
 | pio | [pio/ir_nec](https://github.com/raspberrypi/pico-examples/tree/master/pio/ir_nec), [pio/logic_analyser](https://github.com/raspberrypi/pico-examples/tree/master/pio/logic_analyser), [pio/pwm](https://github.com/raspberrypi/pico-examples/tree/master/pio/pwm), [pio/quadrature_encoder](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder), [pio/quadrature_encoder_substep](https://github.com/raspberrypi/pico-examples/tree/master/pio/quadrature_encoder_substep), [pio/squarewave](https://github.com/raspberrypi/pico-examples/tree/master/pio/squarewave), [pio/uart_dma](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_dma) \*, [pio/uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx), [pio/uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx) |
 | system | [system/hello_double_tap](https://github.com/raspberrypi/pico-examples/tree/master/system/hello_double_tap), [system/narrow_io_write](https://github.com/raspberrypi/pico-examples/tree/master/system/narrow_io_write), [system/rand](https://github.com/raspberrypi/pico-examples/tree/master/system/rand), [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) |
-| timer | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) |
 | uart | [uart/hello_uart](https://github.com/raspberrypi/pico-examples/tree/master/uart/hello_uart), [uart/uart_advanced](https://github.com/raspberrypi/pico-examples/tree/master/uart/uart_advanced) |
 | other | [async_context/simple_at_time_worker](https://github.com/raspberrypi/pico-examples/tree/master/async_context/simple_at_time_worker) \*, [binary_info/blink_any](https://github.com/raspberrypi/pico-examples/tree/master/binary_info/blink_any), [binary_info/hello_anything](https://github.com/raspberrypi/pico-examples/tree/master/binary_info/hello_anything), [cmake/build_variants](https://github.com/raspberrypi/pico-examples/tree/master/cmake/build_variants), [picoboard/blinky](https://github.com/raspberrypi/pico-examples/tree/master/picoboard/blinky), [picoboard/button](https://github.com/raspberrypi/pico-examples/tree/master/picoboard/button), [status_led/color_blink](https://github.com/raspberrypi/pico-examples/tree/master/status_led/color_blink) \*, [status_led/status_blink](https://github.com/raspberrypi/pico-examples/tree/master/status_led/status_blink) \*, [universal/blink_universal](https://github.com/raspberrypi/pico-examples/tree/master/universal/blink_universal) \*, [universal/hello_universal](https://github.com/raspberrypi/pico-examples/tree/master/universal/hello_universal) |
 

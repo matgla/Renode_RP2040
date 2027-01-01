@@ -27,35 +27,74 @@ Configure Timer Tick
     # TICK: ENABLE, CYCLES = 12, so 12 MHz / 12 = 1 MHz.
     Write Register    ${WATCHDOG_BASE}    0x2c    0x20c
 
+Stop Timer Tick
+    Write Register    ${WATCHDOG_BASE}    0x2c    0x00c
+
 *** Test Cases ***
 
-# R1-R6 and R8 reproduce PLAN_timer.txt section 4.1. R7 needs TIMEHW/TIMELW
-# and is deliberately left for step 4.
+# R1-R6 and R8 reproduce PLAN_timer.txt section 4.1. R7 and the additional
+# register tests cover the fixes and the low-32-bit matching.
 
 R1 Armed Readback
-    [Tags]    R1    robot:skip-on-failure
+    [Tags]    R1
     R1 Armed Readback
 
 R2 Cancelled Alarm Does Not Fire Again
-    [Tags]    R2    robot:skip-on-failure
+    [Tags]    R2
     R2 Cancelled Alarm Does Not Fire Again
 
 R3 Alarm Readback Is The Target
-    [Tags]    R3    robot:skip-on-failure
+    [Tags]    R3
     R3 Alarm Readback Is The Target
 
 R4 Inte And Ints Are Independent
-    [Tags]    R4    robot:skip-on-failure
+    [Tags]    R4
     R4 Inte And Ints Are Independent
 
 R5 Raw Interrupt And Forced Interrupt Are Independent
-    [Tags]    R5    robot:skip-on-failure
+    [Tags]    R5
     R5 Raw Interrupt And Forced Interrupt Are Independent
 
 R6 Clear Alias Does Not Arm Every Alarm
-    [Tags]    R6    robot:skip-on-failure
+    [Tags]    R6
     R6 Clear Alias Does Not Arm Every Alarm
 
 R8 Past Target Does Not Fire
-    [Tags]    R8    robot:skip-on-failure
+    [Tags]    R8
     R8 Past Target Does Not Fire
+
+Aliases Follow Register Types
+    [Tags]    Q1    Q3    T6
+    Aliases Should Follow Register Types
+
+Interrupt State Follows All Combinations
+    [Tags]    Q2
+    Interrupt State Follows All Combinations
+
+All Alarms Are Independent
+    [Tags]    T1    T2
+    All Alarms Are Independent
+
+Reset Registers Are Zero
+    [Tags]    DS
+    Reset Registers Should Be Zero
+
+R7 Low Word Wrap
+    [Tags]    R7    T5    Q4
+    Low Word Wrap
+
+Alarm At Current Time Fires Immediately
+    [Tags]    Q4
+    Alarm At Current Time Fires Immediately
+
+Alarm At Current Plus One Fires On Next Tick
+    [Tags]    Q4
+    Alarm At Current Plus One Fires On Next Tick
+
+Stopped Tick Keeps The Alarm
+    [Tags]    Q5
+    Stopped Tick Keeps The Alarm
+
+Cancel And Rearm Near Wrap
+    [Tags]    Q4
+    Cancel And Rearm Near Wrap
