@@ -514,41 +514,7 @@ logLevel 3 sysbus.i2c0
 
 ## Continuous Integration
 
-To add I2C unit tests to CI:
-
-```yaml
-# .github/workflows/i2c-tests.yml
-name: I2C Unit Tests
-
-on: [push, pull_request]
-
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v1
-        with:
-          dotnet-version: '8.0.x'
-      
-      - name: Run C# Unit Tests
-        run: |
-          cd emulation
-          dotnet test Peripherals.Tests.csproj
-      
-      - name: Install Renode
-        run: |
-          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
-          tar -xzf renode-1.17.1.linux-portable.tar.gz
-          echo "$PWD/renode_1.17.1-portable" >> $GITHUB_PATH
-      
-      - name: Run Renode Python Tests
-        run: |
-          cd tests/unit/i2c
-          renode-test i2c_unit_tests.robot
-```
+The tests run in `.github/workflows/unit_tests.yml`, see [ci.md](ci.md).
 
 ## Contributing
 

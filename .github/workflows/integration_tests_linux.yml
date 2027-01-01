@@ -2,6 +2,11 @@ name: Integration Tests - Linux
 
 on:
   workflow_call:
+    inputs:
+      image:
+        description: Image from ci_image.yml
+        required: true
+        type: string
 
 jobs:
   tests_linux:
@@ -12,64 +17,29 @@ jobs:
         include:
           - chip: RP2040
             test_list: tests/tests.yaml
-            examples_artifact: pico-examples
-            examples_dir: tests/pico-examples/build
           - chip: RP2350
             test_list: tests/tests_rp2350.yaml
-            examples_artifact: pico-examples-pico2
-            examples_dir: tests/pico-examples/build_pico2
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
-      - name: Install Ubuntu dependencies
-        shell: bash
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            binutils-arm-none-eabi \
-            gcc-arm-none-eabi \
-            libnewlib-arm-none-eabi \
-            libstdc++-arm-none-eabi-newlib \
-            ninja-build \
-            python3-pip \
-            wget
-      - name: Create GIT Identity
-        shell: bash
-        run: |
-          git config --global user.email "you@example.com" && git config --global user.name "Your Name"
-      - uses: actions/download-artifact@v4
-        with:
-          name: ${{ matrix.examples_artifact }}
-          path: ${{ matrix.examples_dir }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: peripherals-dll
           path: emulation/bin/Release
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Download Renode
+      - name: Use pico-examples of the image
         shell: bash
-        run: |
-          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
-          mkdir -p renode
-          tar -xzf renode-1.17.1.linux-portable.tar.gz -C renode --strip-components=1
-      - name: Install Renode Test Requirements
-        shell: bash
-        run: |
-          pip3 install -r tests/requirements.txt
+        run: ln -s "$PICO_EXAMPLES" tests/pico-examples
       - name: Run ${{ matrix.chip }} tests
         shell: bash
         run: |
           dotnet --info
-          export PATH=$PATH:$PWD/renode:$PWD/renode/tests
-          # Set PYTHONPATH so Renode can find installed Python packages
-          export PYTHONPATH=$(python3 -c "import site; print(site.getsitepackages()[0])")
-          python3 ./scripts/run_tests.py -r 3 -f ${{ matrix.test_list }} -j 0
-      - uses: actions/upload-artifact@v4
+          python3 ./scripts/run_tests.py -f ${{ matrix.test_list }} -j 2
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: run-artifacts-linux-${{ matrix.chip }}

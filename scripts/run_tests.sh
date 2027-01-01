@@ -107,7 +107,7 @@ mkdir -p "$OUTPUT_DIR"
 echo "Test output will be stored in: $OUTPUT_DIR"
 
 # Build Python arguments
-PYTHON_ARGS=(-u ./scripts/run_tests.py -r 3 -o "$OUTPUT_DIR")
+PYTHON_ARGS=(-u ./scripts/run_tests.py -o "$OUTPUT_DIR")
 for test_list in "${TEST_LISTS[@]}"; do
     PYTHON_ARGS+=(-f "$test_list")
 done

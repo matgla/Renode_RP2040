@@ -4,15 +4,17 @@
     <TargetFramework>net10.0</TargetFramework>
     <PlatformTarget>AnyCPU</PlatformTarget>
     <IsTestProject>true</IsTestProject>
+    <!-- Tests of xunit.v3 are a program -->
+    <OutputType>Exe</OutputType>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
-    <!-- xUnit packages -->
-    <PackageReference Include="xunit" Version="2.4.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.4.5" />
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.7.2" />
-    <PackageReference Include="coverlet.collector" Version="6.0.0" />
+    <!-- xUnit packages. mtp-off: `dotnet test` runs them with VSTest, which writes the trx report -->
+    <PackageReference Include="xunit.v3.mtp-off" Version="4.0.4" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.13.0" />
+    <PackageReference Include="coverlet.collector" Version="10.1.1" />
   </ItemGroup>
 
   <Import Project="RenodeReferences.props" />

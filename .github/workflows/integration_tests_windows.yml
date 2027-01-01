@@ -18,9 +18,9 @@ jobs:
             test_list: tests/tests_rp2350.yaml
             examples_artifact: pico-examples-pico2
             examples_dir: tests/pico-examples/build_pico2
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Create GIT Identity
         shell: cmd
@@ -36,20 +36,19 @@ jobs:
       - name: Download Renode
         shell: pwsh
         run: |
-          choco install wget
-          wget https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.windows-portable.zip
+          curl.exe -fsSLO https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.windows-portable.zip
           Expand-Archive '.\renode-1.17.1.windows-portable.zip' -DestinationPath .
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.examples_artifact }}
           path: ${{ matrix.examples_dir }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: peripherals-dll
           path: emulation/bin/Release
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.13'
           cache: 'pip' # caching pip dependencies
@@ -64,8 +63,8 @@ jobs:
           $SITE_PACKAGES = python -c "import site; print(site.getsitepackages()[0])"
           $env:PYTHONPATH = "$SITE_PACKAGES"
           python -c "import sys, psutil; print(sys.executable); print(psutil.__file__)"
-          python scripts/run_tests.py -r 3 -f ${{ matrix.test_list }} -j 0 -e "$RENODE_DIR\renode-test.bat"
-      - uses: actions/upload-artifact@v4
+          python scripts/run_tests.py -f ${{ matrix.test_list }} -j 2 -e "$RENODE_DIR\renode-test.bat"
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: run-artifacts-windows-${{ matrix.chip }}

@@ -81,4 +81,4 @@ echo "=========================================="
 echo "Running SMOKE TESTS (8 essential tests)"
 echo "=========================================="
 
-$PYTHON_CMD -u ./scripts/run_tests.py -r 3 -f "$SMOKE_TEST_LIST" -o "$OUTPUT_DIR"
+$PYTHON_CMD -u ./scripts/run_tests.py -f "$SMOKE_TEST_LIST" -o "$OUTPUT_DIR"
