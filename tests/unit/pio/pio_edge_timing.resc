@@ -3,6 +3,8 @@ $platform_file?=$ORIGIN/../../../boards/raspberry_pico.repl
 
 path add $ORIGIN/../../..
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
 include $ORIGIN/pio_edge_timing.py
 
 # Only the PIO runs, it is programmed from the monitor

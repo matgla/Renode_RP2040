@@ -211,6 +211,7 @@ Receive Interrupt Works Again After Reset
     Receive Interrupt Should Be    0x10
 
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     ${mask}=    Execute Command    sysbus ReadDoubleWord ${${UART0} + 0x38}
     Should Be Equal As Integers    ${mask.strip()}    0
     # The firmware writes the same values as before the reset
@@ -226,6 +227,7 @@ Registers Have Datasheet Values After Reset
         ${address}=    Evaluate    ${UART0} + ${offset}
         Execute Command    sysbus WriteDoubleWord ${address} 0x1
         Execute Command    machine Reset
+        Execute Command    sysbus.resets ReleaseAll
         ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
         Should Be Equal As Integers    ${value.strip()}    ${reset}
     END

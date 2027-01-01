@@ -114,6 +114,11 @@
     <Compile Include="peripherals/psm/rp_psm_base.cs" />
     <Compile Include="peripherals/psm/rp2040_psm.cs" />
     <Compile Include="peripherals/psm/rp2350_psm.cs" />
+
+    <!-- Resets -->
+    <Compile Include="peripherals/resets/rp_resets_base.cs" />
+    <Compile Include="peripherals/resets/rp2040_resets.cs" />
+    <Compile Include="peripherals/resets/rp2350_resets.cs" />
     
     <!-- External devices -->
     <Compile Include="externals/w25q16.cs" />

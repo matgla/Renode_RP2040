@@ -784,6 +784,7 @@ Two Controllers In One Machine
     [Arguments]    ${cr0}
     ${dr}=    Evaluate    int("${SSPDR}", 0)
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Write    ${CLOCKS_BASE}    0x48    0x800
     Write    ${SPI1_BASE}    ${SSPCR0}    ${cr0}
     Write    ${SPI1_BASE}    ${SSPCR1}    0x6

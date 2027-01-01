@@ -234,6 +234,25 @@ otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
     address: 0x40120000
 }
 
+resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
+    address: 0x40020000;
+    clocks: clocks;
+    watchdog: watchdog;
+    adc: adc;
+    dma: dma;
+    ioBank0: gpio;
+    padsBank0: pads;
+    pllSys: pll;
+    pllUsb: pll_usb;
+    pwm: pwm;
+    spi0: spi0;
+    spi1: spi1;
+    timer0: timer0;
+    timer1: timer1;
+    uart0: uart0;
+    uart1: uart1
+}
+
 psm: Miscellaneous.RP2350PSM @ sysbus 0x40018000 {
     address: 0x40018000;
     cpu0: cpu0;
@@ -255,13 +274,10 @@ watchdog: Timers.RP2350Watchdog @ sysbus 0x400d8000 {
 
 sysbus:
     init:
-        Tag <0x40020008 4> "RESETS:RESET_DONE" 0xFFFFFFFF
         # XIP cache maintenance: write-only, there is no cache to maintain
         SilenceRange <0x18000000 0x4000000>
         # Blocks that are not modelled. The bootrom only needs them to read 0: an OTP full of
         # zeros is a blank chip without secure boot. The XOR, SET and CLEAR aliases are included.
-        # RESETS aliases
-        SilenceRange <0x40021000 0x3000>
         # IO_QSPI, PADS_QSPI, ACCESSCTRL
         SilenceRange <0x40030000 0x4000>
         SilenceRange <0x40040000 0x4000>

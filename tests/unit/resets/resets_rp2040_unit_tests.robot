@@ -1,0 +1,247 @@
+*** Settings ***
+Resource        resets_common.resource
+Resource        ../../common.resource
+Suite Setup     Setup
+Suite Teardown  Teardown
+Test Setup      Prepare Released
+Test Teardown   Execute Command    Clear
+Test Timeout    120 seconds
+
+*** Variables ***
+${SETUP}            resets_rp2040_unit_tests.resc
+${RESETS_BASE}      0x4000c000
+${ALL_BITS}         0x01ffffff
+${ALWAYS_DONE}      0x00100000
+${XOSC_BASE}        0x40024000
+${CLOCKS_BASE}      0x40008000
+${REF_CTRL}         0x30
+${ADC_CTRL}         0x60
+${WATCHDOG_BASE}    0x40058000
+${PSM_BASE}         0x40010000
+${PSM_WDSEL_OF_SDK}  0x0001fff3
+${ADC_BASE}         0x4004c000
+${DMA_BASE}         0x50000000
+${DMA_BIT}          2
+${IO_BASE}          0x40014000
+${IO_BIT}           5
+${PADS_BASE}        0x4001c000
+${PADS_BIT}         8
+${PLL_BASE}         0x40028000
+${PLL_BIT}          12
+${PWM_BASE}         0x40050000
+${PWM_BIT}          14
+${SPI0_BASE}        0x4003c000
+${SPI0_BIT}         16
+${TIMER}            timer
+${TIMER_BASE}       0x40054000
+${TIMER_BIT}        21
+${UART0_BASE}       0x40034000
+${UART0_BIT}        22
+${SIO_BASE}         0xd0000000
+
+# The model has no SCHMITT, DRIVE and IE after a reset
+${PAD_RESET}        0x04
+${IO_INTR}          0xf0
+${IO_INTE}          0x100
+${SIO_OUT}          0x10
+${SIO_OUT_SET}      0x14
+${SIO_OE}           0x20
+${SIO_OE_SET}       0x24
+${SIO_OE_CLR}       0x28
+${PWM_INTR}         0xa4
+${PWM_INTE}         0xa8
+${PWM_IRQ}          IRQ
+${TIMER_INTR}       0x34
+${TIMER_INTE}       0x38
+# EN, words, increment of the write address, CHAIN_TO = 0, TREQ of timer 0
+${DMA_TIMER_CTRL}   0x1d8029
+# The same with a fixed write address
+${DMA_FIXED_CTRL}   0x1d8009
+# EN, bytes, TREQ 20, UART0 TX
+${DMA_UART_CTRL}    0xa0001
+${DMA_BUSY}         0x01000000
+${DMA_TIMER0}       0x420
+
+# Bit of RESET, a register, a value, and the value of the register after a reset
+@{BLOCKS}
+...    0    0x4004c010    0x1000    0x0
+...    2    0x50000000    0x20000000    0x0
+...    3    0x40044004    0x33    0x55
+...    4    0x40048004    0x33    0x55
+...    5    0x4001401c    0x5    0x1f
+...    10    0x502000c8    0x20000    0x10000
+...    11    0x503000c8    0x20000    0x10000
+...    12    0x40028008    0x64    0x0
+...    13    0x4002c008    0x64    0x0
+...    14    0x40050010    0x1234    0xffff
+...    16    0x4003c010    0x2    0x0
+...    17    0x40040010    0x2    0x0
+...    21    0x40054038    0x1    0x0
+...    22    0x40034028    0x5    0x0
+...    23    0x40038028    0x5    0x0
+
+*** Keywords ***
+Start Ticks
+    # 1 MHz for the timer and the watchdog
+    Write    ${WATCHDOG_BASE}    0x2c    0x20c
+
+Stop Ticks
+    Write    ${WATCHDOG_BASE}    0x2c    0
+
+*** Test Cases ***
+All Blocks Are In Reset After Loading
+    [Tags]    Q1
+    [Setup]    Prepare Resets
+    All Blocks Are In Reset After Loading
+
+Registers Keep What Was Written
+    [Tags]    R1    Q1
+    [Setup]    Prepare Resets
+    Registers Keep What Was Written
+
+Aliases And Narrow Writes Of Wdsel
+    [Tags]    R1    R8    Q7
+    [Setup]    Prepare Resets
+    Aliases And Narrow Writes
+
+Every Bit Of Reset Has Its Own Done
+    [Tags]    R1    Q2
+    [Setup]    Prepare Resets
+    Every Bit Of Reset Has Its Own Done
+
+Only The Selected Block Is Reset
+    [Tags]    R2    Q11
+    Only The Selected Block Is Reset
+
+Block In Reset Can Not Be Reached
+    [Tags]    R6    Q3
+    Blocks In Reset Can Not Be Reached
+
+Second Write Of The Same Bit
+    [Tags]    R2
+    A Second Write Of The Same Bit Does Not Matter
+
+Machine Reset
+    [Tags]    Q1
+    Machine Reset Puts All Blocks In Reset
+
+Snapshot
+    [Tags]    R6
+    Snapshot Keeps A Block In Reset
+
+Done Of Uart Waits For Clk Peri
+    [Tags]    Q4
+    Done Waits For The Clock    ${UART0_BIT}    0x48
+
+Done Of Spi Waits For Clk Peri
+    [Tags]    Q4
+    Done Waits For The Clock    ${SPI0_BIT}    0x48
+
+Done Of Adc Waits For Clk Adc
+    [Tags]    Q4
+    Done Waits For The Clock    0    ${ADC_CTRL}
+
+Uart Is Reset While It Works
+    [Tags]    R5    Q5
+    Uart Is Reset While It Sends
+
+Spi Is Reset While It Works
+    [Tags]    R5    Q5
+    Spi Is Reset While It Sends
+
+Pwm Is Reset While It Works
+    [Tags]    R5    Q5
+    Pwm Is Reset While It Drives A Pin
+
+Timer Is Reset While It Works
+    [Tags]    R5    Q5
+    Timer Is Reset While It Counts
+
+Adc Is Reset While It Works
+    [Tags]    R5    Q5
+    Adc Is Reset While It Converts
+
+Dma Is Reset While It Works
+    [Tags]    R5    Q5
+    Dma Is Reset While A Channel Is Busy
+
+Dma Paced By A Block In Reset
+    [Tags]    Q6
+    Dma Waits For A Block In Reset
+
+Dma And Its Target In One Write
+    [Tags]    R5
+    Dma And Its Target Are Reset Together
+
+Io Bank Alone
+    [Tags]    R3    R4    Q9
+    Io Bank Is Reset Alone
+
+Pads Alone
+    [Tags]    R3    Q8
+    Pads Are Reset Alone
+
+Pads In Reset
+    [Tags]    R6    Q3    Q8
+    Pads In Reset Read Their Reset Values
+
+Device Keeps Its Pin
+    [Tags]    R4
+    A Device Keeps Its Pin After The Output Is Released
+
+System Pll In Use
+    [Tags]    R5
+    System Pll Is Reset While It Is Used
+
+Watchdog Trigger
+    [Tags]    R7    Q10
+    Watchdog Trigger Resets The Selected Block
+
+Watchdog Timeout
+    [Tags]    R7    Q10
+    Watchdog Timeout Resets The Selected Block
+
+Watchdog With Two Blocks
+    [Tags]    R7    Q10
+    Watchdog Resets Two Blocks
+
+Watchdog Without Its Tick
+    [Tags]    R7    Q10
+    Watchdog Without Its Tick Keeps The Block In Reset
+
+Watchdog Reboot Clears Wdsel
+    [Tags]    Q10
+    Watchdog Reboot Of The Machine Clears Wdsel
+
+Two Cores Use The Aliases
+    [Tags]    R1
+    Both Cores Use The Aliases
+
+Qspi Blocks
+    [Tags]    R3    R4
+    # The BOOTSEL button holds CSn low
+    Execute Command    sysbus.gpio_qspi OnGPIO 1 false
+    Write    0x4001800c    0    5
+    Pulse    6
+    Should Read    0x4001800c    0    0x1f
+    ${level}=    Execute Command    sysbus.gpio_qspi GetGpioState 1
+    Should Be Equal As Strings    ${level.strip()}    False
+    Write    0x40020018    0    0x34
+    Pulse    9
+    Should Read    0x40020018    0    0x08
+
+Pio Is Reset While It Drives A Pin
+    [Tags]    R5
+    # set pindirs, 1; set pins, 1; jmp 2, on GPIO3
+    Write    ${IO_BASE}    0x1c    6
+    Write    0x50200048    0    0xe081
+    Write    0x5020004c    0    0xe001
+    Write    0x50200050    0    0x0002
+    Write    0x502000dc    0    0x04000060
+    Write    0x50200000    0    1
+    Run For    0.0001
+    Pin Should Be    3    True
+    Pulse    10
+    Run For    0.0001
+    Should Read    0x50200000    0    0
+    Pin Should Be    3    False
