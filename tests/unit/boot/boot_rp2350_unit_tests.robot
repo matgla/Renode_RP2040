@@ -13,6 +13,7 @@ ${POWMAN_BASE}       0x40100000
 ${PSM_WDSEL_OF_SDK}  0x01fffff3
 ${PROC1}             24
 ${PSM_DONE}          0x01ffffff
+${TICKS_BASE}       0x40108000
 ${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
 ${SRAM_CODE}         0x20010000
@@ -660,6 +661,7 @@ OTP Software Locks Only Advance
 Reset Restores The Bootrom
     Prepare Boot
     Bootrom Should Be Restored By    Execute Command    machine Reset
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Bootrom Should Be Restored By    Reboot By Watchdog
 
 BT20 Loaded Emulation Boots After Machine Reset

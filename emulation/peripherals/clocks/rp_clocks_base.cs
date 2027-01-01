@@ -25,7 +25,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public abstract class RpClocksBase : RP2040PeripheralBase, IKnownSize, IRPClocks
     {
-        protected RpClocksBase(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address,
+        protected RpClocksBase(Machine machine, RpXoscBase xosc, RpPllBase pll, RpPllBase pllusb, ulong address,
             ClockGenerator[] clocks, long resusOffset, uint en1Mask, ClockSource[] fc0Sources,
             NVIC nvic0 = null, NVIC nvic1 = null, uint enabled0ForcedMask = 0, bool hasEnabledStatus = false) : base(machine, address)
         {
@@ -567,9 +567,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // AUXSRC starts at bit 5 in every CTRL of both chips
         private const int AuxSourceLsb = 5;
 
-        private readonly RP2040XOSC xosc;
-        private readonly RP2040PLL pll;
-        private readonly RP2040PLL pllusb;
+        private readonly RpXoscBase xosc;
+        private readonly RpPllBase pll;
+        private readonly RpPllBase pllusb;
         private readonly ClockGenerator[] clocks;
         private readonly long resusOffset;
         private readonly uint en1Mask;

@@ -26,6 +26,10 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import renode_temp  # noqa: E402
+
 EXAMPLES = ROOT / "tests" / "pico-examples" / "build"
 
 BOARD = "boards/raspberry_pico.repl"
@@ -91,7 +95,7 @@ def run_renode(renode, tree, scenario, samples, timeout):
         try:
             process = subprocess.run(
                 [renode, "--disable-xwt", "--console", "--plain", "-e", "; ".join(commands)],
-                env=dict(os.environ, BENCHMARK=json.dumps(parameters)), cwd=directory, stdin=stdin,
+                env=dict(renode_temp.environment(), BENCHMARK=json.dumps(parameters)), cwd=directory, stdin=stdin,
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", timeout=timeout)
         except subprocess.TimeoutExpired:
             return None, f"timeout after {timeout} s"

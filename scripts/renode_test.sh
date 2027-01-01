@@ -8,6 +8,7 @@
 #
 # renode-test with its results (log.html, report.html, robot_output.xml, logs, snapshots) in output/renode-test
 # instead of the current directory. renode-test on Linux/macOS appends "-r $(pwd)", so it runs from there.
+# Temporary files of Renode go to tmp/renode, see renode_temp.py.
 # Usage: ./scripts/renode_test.sh tests/unit/sio/sio_rp2350_unit_tests.robot -f "*Doorbell*"
 
 set -e
@@ -27,4 +28,4 @@ done
 
 mkdir -p "$RESULTS_DIR"
 cd "$RESULTS_DIR"
-exec "$RENODE_TEST" "${ARGS[@]}"
+exec python3 "$REPO_DIR/scripts/renode_temp.py" "$RENODE_TEST" "${ARGS[@]}"

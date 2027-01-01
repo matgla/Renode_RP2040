@@ -32,7 +32,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // - RESET_SWCORE and RESET_PSM keep everything, only BOOTDIS changes
     public class RP2350Powman : RP2040PeripheralBase, IWatchdogResetLevel
     {
-        public RP2350Powman(IMachine machine, ulong address, RP2040Watchdog watchdog, RP2350PSM psm) : base(machine, address)
+        public RP2350Powman(IMachine machine, ulong address, RP2350Watchdog watchdog, RP2350PSM psm) : base(machine, address)
         {
             this.watchdog = watchdog;
             this.psm = psm;
@@ -44,6 +44,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // A reboot by the watchdog resets the whole chip, not only the stages selected in PSM
         public bool IsChipLevel => SelectedLevels != 0;
+
+        // The raw POWMAN selection matters even when PSM does not select CLOCKS:
+        // the watchdog still reboots, but without a chip-level POWMAN effect.
+        public bool HasResetLevel => stored[WdselIndex] != 0;
 
         public override void Reset()
         {
@@ -178,7 +182,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             stored[index] &= ~(value & WriteClearMasks[index]);
         }
 
-        private readonly RP2040Watchdog watchdog;
+        private readonly RP2350Watchdog watchdog;
         private readonly RP2350PSM psm;
         private readonly uint[] stored;
         private bool firstReset = true;

@@ -59,6 +59,14 @@ Write Watchdog Vector
     Write Register     ${WATCHDOG_BASE}    0x28    ${{ ${address} | 1 }}
 
 Reboot By Watchdog
+    # A real reboot needs the watchdog tick on RP2350 too. Do not change
+    # PSM.WDSEL here: some tests intentionally select zero or a custom level.
+    IF    ${TICKS_BASE} == 0
+        Write Register     ${WATCHDOG_BASE}    0x2c    0x20c
+    ELSE
+        Write Register     ${TICKS_BASE}    0x34    12
+        Write Register     ${TICKS_BASE}    0x30    1
+    END
     Write Register     ${WATCHDOG_BASE}    0x00    0x80000000
 
 Bootrom Should Start Watchdog Vector

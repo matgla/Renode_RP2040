@@ -15,6 +15,7 @@ import subprocess
 import signal
 import psutil
 
+import renode_temp
 import repo_lock
 
 
@@ -177,9 +178,6 @@ def collect_failure_artifacts(results_dir):
 
 def run_test(command, test, retries, output_dir=None, timeout=300, status_interval=STATUS_INTERVAL_SECONDS, status_callback=None):
     """Run a single test with retries and proper process cleanup."""
-    # Pass current environment to subprocess
-    env = os.environ.copy()
-
     # renode-test on Linux/macOS appends "-r $(pwd)" after our arguments, overriding any -r we pass, while the Windows
     # script lets ours win. Run it from the per-test directory and pass -r as well, so both point to the same place.
     results_dir = test_results_directory(test, output_dir)
@@ -196,6 +194,9 @@ def run_test(command, test, retries, output_dir=None, timeout=300, status_interv
         for attempt in range(1, retries + 1):
             attempts = attempt
             cmd = [command, test, '-r', str(results_dir)]
+
+            # Every attempt also removes the temporary files of a Renode killed before
+            env = renode_temp.environment()
 
             # Use Popen for better process control
             process = Popen(cmd, env=env, stdout=PIPE, stderr=PIPE, text=True, cwd=results_dir)

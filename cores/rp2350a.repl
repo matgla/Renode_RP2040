@@ -85,26 +85,21 @@ sio:
     Core0DoorbellIRQ -> nvic0@26
     Core1DoorbellIRQ -> nvic1@26
 
-xosc: Miscellaneous.RP2040XOSC @ sysbus 0x40048000 {
+xosc: Miscellaneous.RP2350XOSC @ sysbus 0x40048000 {
     frequency: 12000000;
     address: 0x40048000;
-    countOffset: 0x10;
-    countWidth: 16;
-    rp2350: true
 }
 
 rosc: Miscellaneous.RP2350ROSC @ sysbus 0x400e8000 {
     address: 0x400e8000
 }
 
-pll: Miscellaneous.RP2040PLL @ sysbus 0x40050000 {
+pll: Miscellaneous.RP2350PLL @ sysbus 0x40050000 {
     address: 0x40050000;
-    hasLockInterrupt: true
 }
 
-pll_usb: Miscellaneous.RP2040PLL @ sysbus 0x40058000 {
+pll_usb: Miscellaneous.RP2350PLL @ sysbus 0x40058000 {
     address: 0x40058000;
-    hasLockInterrupt: true
 }
 
 pll:
@@ -166,7 +161,7 @@ pwm:
     IRQ1 -> nvic0@9 | nvic1@9
     [0-11] -> dma@[32-43]
 
-uart0: UART.RP2040Uart @ sysbus 0x40070000
+uart0: UART.RP2350Uart @ sysbus 0x40070000
     address: 0x40070000
 
 uart0:
@@ -174,7 +169,7 @@ uart0:
     DMATransmitRequest -> dma@28
     DMAReceiveRequest -> dma@29
 
-uart1: UART.RP2040Uart @ sysbus 0x40078000
+uart1: UART.RP2350Uart @ sysbus 0x40078000
     address: 0x40078000
 
 uart1:
@@ -182,12 +177,11 @@ uart1:
     DMATransmitRequest -> dma@30
     DMAReceiveRequest -> dma@31
 
-spi0: SPI.PL022 @ sysbus 0x40080000 {
+spi0: SPI.RP2350SPI @ sysbus 0x40080000 {
     gpio: gpio;
     id: 0;
     clocks: clocks;
     address: 0x40080000;
-    rp2350: true
 }
 
 spi0:
@@ -195,12 +189,11 @@ spi0:
     DMATransmitRequest -> dma@24
     DMAReceiveRequest -> dma@25
 
-spi1: SPI.PL022 @ sysbus 0x40088000 {
+spi1: SPI.RP2350SPI @ sysbus 0x40088000 {
     gpio: gpio;
     id: 1;
     clocks: clocks;
     address: 0x40088000;
-    rp2350: true
 }
 
 spi1:
@@ -208,10 +201,9 @@ spi1:
     DMATransmitRequest -> dma@26
     DMAReceiveRequest -> dma@27
 
-adc: Analog.RP2040ADC @ sysbus 0x400a0000 {
+adc: Analog.RP2350ADC @ sysbus 0x400a0000 {
     address: 0x400a0000;
     clocks: clocks;
-    rp2350: true
 }
 adc:
     IRQ -> nvic0@35 | nvic1@35
@@ -255,7 +247,7 @@ powman: Miscellaneous.RP2350Powman @ sysbus 0x40100000 {
     psm: psm
 }
 
-watchdog: Timers.RP2040Watchdog @ sysbus 0x400d8000 {
+watchdog: Timers.RP2350Watchdog @ sysbus 0x400d8000 {
     address: 0x400d8000;
     clocks: clocks;
     ticks: ticks
@@ -280,9 +272,7 @@ sysbus:
         # OTP data
         SilenceRange <0x40124000 0x1c000>
 
-pads: GPIOPort.RP2040Pads @ sysbus 0x40038000 {
+pads: GPIOPort.RP2350Pads @ sysbus 0x40038000 {
     gpio: gpio;
     address: 0x40038000;
-    numberOfPads: 48;
-    hasIsolation: true
 }

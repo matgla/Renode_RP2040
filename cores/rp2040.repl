@@ -138,7 +138,7 @@ sio:
     Core0IRQ -> nvic0@15 | nvic1@15
     Core1IRQ -> nvic0@16 | nvic1@16
 
-spi0: SPI.PL022 @ sysbus 0x4003c000 {
+spi0: SPI.RP2040SPI @ sysbus 0x4003c000 {
     gpio: gpio;
     id: 0;
     clocks: clocks;
@@ -150,7 +150,7 @@ spi0:
     DMATransmitRequest -> dma@16
     DMAReceiveRequest -> dma@17
 
-spi1: SPI.PL022 @ sysbus 0x40040000 {
+spi1: SPI.RP2040SPI @ sysbus 0x40040000 {
     gpio: gpio;
     id: 1;
     clocks: clocks;
@@ -242,7 +242,8 @@ pwm:
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
     address: 0x40010000;
     cpu0: cpu0;
-    cpu1: cpu1
+    cpu1: cpu1;
+    watchdog: watchdog
 }
 
 pio0: Miscellaneous.RP2040ManagedPio @ sysbus 0x50200000

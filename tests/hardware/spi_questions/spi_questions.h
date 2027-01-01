@@ -83,7 +83,30 @@
     X(pick1_high, "  CSn high again: SR") \
     X(pick1_sent, "  CSn low, a frame: sent") \
     X(pick1_after, "  SR after it") \
-    X(cut1_sent, "  the same with CSn high after 4 bits, then a whole frame: sent")
+    X(cut1_sent, "  the same with CSn high after 4 bits, then a whole frame: sent") \
+    X(ti_rx, "TI master, 8-bit frame, RX read") \
+    X(ti_rx_count, "  TI master, RX words") \
+    X(ti_rx_phase, "TI master, SPO = SPH = 1, RX read") \
+    X(ti_rx_phase_count, "  TI master, SPO = SPH = 1, RX words") \
+    X(mwire_rx, "Microwire master, 8-bit data, RX read") \
+    X(mwire_rx_count, "  Microwire master, RX words") \
+    X(mwire_rx16, "Microwire master, 16-bit data, RX read") \
+    X(mwire_rx16_count, "  Microwire master, 16-bit RX words") \
+    X(mwire_back_rx_count, "Microwire master, 3 back-to-back frames, RX words") \
+    X(ti_slave_idle, "TI slave, idle pins") \
+    X(ti_slave_oe, "TI slave, FSS pulse done: pins") \
+    X(ti_slave_rx_count, "TI slave, RX words") \
+    X(ti_slave_rx, "TI slave, RX read") \
+    X(ti_slave_sent, "TI slave, TX had 0x96: sent") \
+    X(ti_slave_empty_sent, "TI slave, TX empty: sent") \
+    X(mwire_slave_control_oe, "Microwire slave, after control: pins") \
+    X(mwire_slave_data_oe, "Microwire slave, after wait: pins") \
+    X(mwire_slave_rx_count, "Microwire slave, control RX words") \
+    X(mwire_slave_rx, "Microwire slave, control RX read") \
+    X(mwire_slave_sent, "Microwire slave, TX had 0x96: sent") \
+    X(ti_slave_end, "TI slave, LSB 1, no next frame: TX + 2 * OE at the last rise, fall, 1 period later") \
+    X(ti_slave_back10, "TI slave, LSB 1, next MSB 0: TX + 2 * OE at the last rise, fall, next rise, fall") \
+    X(ti_slave_back01, "TI slave, LSB 0, next MSB 1: the same")
 
 // Changes seen by polling. One trace is the number of changes, then pairs: time in cycles of clk_peri from the start, state.
 // State: CSn, SCK, TX, output enable of TX | SR << 4 | RIS << 12
@@ -101,10 +124,21 @@
     X("mode 0, 1 frame, 6 bit periods after the end CR0 is written")                        \
     X("mode 0, 1 frame of 8 bits (0xa5)")                                                   \
     X("mode 0, 1 frame, its word read 40 bit periods after the end")                        \
-    X("mode 0, 1 frame, its word read 16 bit periods after the end")
+    X("mode 0, 1 frame, its word read 16 bit periods after the end")                        \
+    X("TI, 1 frame of 8 bits")                                                               \
+    X("TI, 1 frame of 8 bits, SPO = 1")                                                      \
+    X("TI, 1 frame of 8 bits, SPH = 1")                                                      \
+    X("TI, 1 frame of 8 bits, SPO = SPH = 1")                                                \
+    X("TI, 3 back-to-back frames of 8 bits")                                                 \
+    X("TI, 3 back-to-back frames, SPO = SPH = 1")                                            \
+    X("Microwire, 1 frame, 8-bit control and 8-bit data")                                    \
+    X("Microwire, 3 back-to-back frames, 8-bit control and data")                            \
+    X("Microwire, 1 frame, 8-bit control and 16-bit data")                                   \
+    X("Microwire, 1 frame, SPO = SPH = 1")                                                   \
+    X("TI, 2 back-to-back frames of 8 bits, the last bit is 1")
 
-#define SPI_TRACE_COUNT 14
-#define SPI_TRACE_LENGTH 60
+#define SPI_TRACE_COUNT 25
+#define SPI_TRACE_LENGTH 120
 
 struct spi_trace
 {

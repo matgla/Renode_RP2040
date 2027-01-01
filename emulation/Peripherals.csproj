@@ -18,11 +18,15 @@
     <Compile Include="peripherals/memory/rp2350_bootram.cs" />
     
     <!-- Clocks -->
+    <Compile Include="peripherals/clocks/rp_xosc_base.cs" />
     <Compile Include="peripherals/clocks/rp2040_xosc.cs" />
+    <Compile Include="peripherals/clocks/rp2350_xosc.cs" />
     <Compile Include="peripherals/clocks/rp_rosc_base.cs" />
     <Compile Include="peripherals/clocks/rp2040_rosc.cs" />
     <Compile Include="peripherals/clocks/rp2350_rosc.cs" />
+    <Compile Include="peripherals/clocks/rp_pll_base.cs" />
     <Compile Include="peripherals/clocks/rp2040_pll.cs" />
+    <Compile Include="peripherals/clocks/rp2350_pll.cs" />
     <Compile Include="peripherals/clocks/rp_clocks.cs" />
     <Compile Include="peripherals/clocks/rp_clocks_base.cs" />
     <Compile Include="peripherals/clocks/rp_clock_output.cs" />
@@ -43,7 +47,9 @@
     <Compile Include="peripherals/gpio/rp_gpio_base.cs" />
     <Compile Include="peripherals/gpio/rp2040_gpio.cs" />
     <Compile Include="peripherals/gpio/rp2350_gpio.cs" />
+    <Compile Include="peripherals/gpio/rp_pads_base.cs" />
     <Compile Include="peripherals/gpio/rp2040_pads.cs" />
+    <Compile Include="peripherals/gpio/rp2350_pads.cs" />
     <Compile Include="peripherals/gpio/rp2040_qspi_pads.cs" />
     
     <!-- Timer -->
@@ -64,7 +70,9 @@
     <Compile Include="peripherals/pio/rp2040_pio_pins.cs" />
     
     <!-- SPI -->
+    <Compile Include="peripherals/spi/rp_spi_base.cs" />
     <Compile Include="peripherals/spi/rp2040_spi.cs" />
+    <Compile Include="peripherals/spi/rp2350_spi.cs" />
     <Compile Include="peripherals/spi/rp2040_xip_ssi.cs" />
     <Compile Include="peripherals/spi/rp2350_qmi.cs" />
     
@@ -75,10 +83,14 @@
     <Compile Include="peripherals/sio/rp2350_sio.cs" />
     
     <!-- ADC -->
+    <Compile Include="peripherals/adc/rp_adc_base.cs" />
     <Compile Include="peripherals/adc/rp2040_adc.cs" />
+    <Compile Include="peripherals/adc/rp2350_adc.cs" />
     
     <!-- UART -->
+    <Compile Include="peripherals/uart/rp_uart_base.cs" />
     <Compile Include="peripherals/uart/rp2040_uart.cs" />
+    <Compile Include="peripherals/uart/rp2350_uart.cs" />
     
     <!-- DMA -->
     <Compile Include="peripherals/dma/dma_stream.cs" />
@@ -86,7 +98,9 @@
     <Compile Include="peripherals/dma/rp_dma_streams.cs" />
     
     <!-- Watchdog -->
+    <Compile Include="peripherals/watchdog/rp_watchdog_base.cs" />
     <Compile Include="peripherals/watchdog/rp2040_watchdog.cs" />
+    <Compile Include="peripherals/watchdog/rp2350_watchdog.cs" />
     
     <!-- I2C -->
     <Compile Include="peripherals/i2c/rp2040_i2c.cs" />

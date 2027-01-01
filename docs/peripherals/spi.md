@@ -1,6 +1,10 @@
 # SPI
 
-The model `PL022` (`emulation/peripherals/spi/rp2040_spi.cs`) is a master and a slave for both chips. It changes the pins edge by edge at the configured speed, so it can work with a [PIO](pio.md), with devices on pins and with the SPI models of Renode. The controllers are `sysbus.spi0` and `sysbus.spi1`.
+The common implementation is `RpSpiBase`
+(`emulation/peripherals/spi/rp_spi_base.cs`), with `RP2040SPI` and `RP2350SPI`
+for the respective chips. It is a master and a slave. It changes the pins edge by edge
+at the configured speed, so it can work with a [PIO](pio.md), with devices on pins and
+with the SPI models of Renode. The controllers are `sysbus.spi0` and `sysbus.spi1`.
 
 The controller of the flash is another one, see [Flash and XIP](flash.md).
 
@@ -40,7 +44,9 @@ spi0:
 
 The device then gets data only while the pin is low, and `FinishTransmission` when it goes high. Without `chipSelectPin`, a pin with the function `SPI0 CSn` ends the transmission.
 
-Frames of 4 to 8 bits are sent as one byte, frames of 16 bits as two, the high one first.
+Frames of 4 to 8 bits are sent as one byte, frames of 9 to 16 bits as two, the high one first
+and aligned to the right. The response is cut to the frame width. In Microwire a registered
+`ISPIPeripheral` gets the 8-bit control byte and then zeros while it answers.
 
 **Several models** are connected through `SPIMultiplexer` of Renode, with one chip select input for each:
 
@@ -69,7 +75,8 @@ gpio:
 ## What works
 
 - Master and slave in all 4 modes, frames of 4 to 16 bits, 8-word FIFOs, loopback
-- CSn, SCK and TX with the levels and times of the hardware, also between frames
+- Motorola, TI and Microwire frames, including back-to-back frames; Microwire is half duplex
+- CSn/FSS, SCK and TX with the levels and times of the hardware, also between frames
 - Speed from `clk_peri` and both dividers. Nothing is sent while `clk_peri` is off
 - Interrupts of both cores: receive, transmit, timeout (32 bit periods) and overrun
 - [DMA](dma.md) requests
@@ -79,16 +86,18 @@ gpio:
 
 **Do not work**
 
-- TI and Microwire frames. They are sent in the Motorola format with a warning
-- Frames of 9 to 15 bits to an `ISPIPeripheral`: only the low byte is sent, with a warning
+- FRF = 3 is reserved and undefined. It is transferred as Motorola with a warning
+- A real device model for the exact width of a 9 to 15-bit frame is not provided; the controller
+  sends two bytes and logs a warning once per width
 
 **Differ from the hardware**
 
 - An `ISPIPeripheral` gets the whole frame when it starts and works in every mode, also in one that the real device does not support
+- A TI slave releases TX with the last falling edge, the chip up to 1.5 periods later
 - The DMA requests of a slave wait for the end of the quantum. At high speed the FIFO can overrun, set a shorter quantum then
 - The reset of the block in `RESETS` does not reset the model
 
-Times, idle levels and the rules of the slave are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet.
+Times, idle levels and the rules of the slave, including TI and Microwire, are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet. FRF = 3 remains the documented Motorola-with-warning default.
 
 ## Tests
 

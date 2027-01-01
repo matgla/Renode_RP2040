@@ -10,6 +10,7 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
@@ -21,7 +22,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // starts from the bootrom (vector table 0), with its NVIC reset, too. The
     // SIO FIFOs stay. DONE is the valid bits with FRCE_OFF cleared. Other bits
     // are only stored, and a core that switches itself off stays off.
-    public abstract class RpPsmBase : RP2040PeripheralBase
+    public abstract class RpPsmBase : RP2040PeripheralBase, IWatchdogResetSelection
     {
         protected RpPsmBase(IMachine machine, ulong address, int proc0Bit, int proc1Bit, int numberOfStages, CortexM cpu0, CortexM cpu1)
             : base(machine, address)
@@ -91,6 +92,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected IValueRegisterField frceOff;
         protected IValueRegisterField wdsel;
+
+        public bool HasResetSelection => wdsel.Value != 0;
 
         private readonly CortexM[] cpus;
         private readonly int[] procBits;
