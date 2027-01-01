@@ -278,7 +278,7 @@ class TestRunner:
         success, output = self.run_command(
             test_cmd,
             f"Running {name} tests",
-            timeout=300  # about 3 minutes in CI
+            timeout=600  # 3 to 5 minutes in CI
         )
         
         test_log.write_text(output, encoding="utf-8")

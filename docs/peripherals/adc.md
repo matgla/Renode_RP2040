@@ -9,7 +9,7 @@ The model `RP2040ADC` (`emulation/peripherals/adc/rp2040_adc.cs`) is `sysbus.adc
 | Address | `0x4004c000` | ❌ |
 | Inputs | 0-3 on GPIO26-29, 4 is the temperature sensor | ❌ |
 | DMA request | 36 | ❌ |
-| Interrupt | ❌, see below | ❌ |
+| Interrupt | 22, both cores | ❌ |
 
 ## Setting the voltage
 
@@ -33,25 +33,28 @@ When the samples end, the default voltage is used.
 ## What works
 
 - Single and free-running conversions of 96 cycles of `clk_adc`, the clock divider
-- Round robin
+- Round robin, after every conversion `AINSEL` moves to the next input
 - The FIFO with the 8-bit shift, underflow and overflow flags
 - Transfers by the DMA
+- The FIFO interrupt with its threshold, `INTE` and `INTF`
 - The reference is the pad voltage, 3.3 V or 1.8 V after `VOLTAGE_SELECT`
 
 ## Limitations
 
 **Do not work**
 
-- FIFO interrupt. **Do not enable it: when the FIFO reaches the threshold, the whole Renode stops with an exception.** Poll or use the DMA
 - Conversion errors (`ERR`) never happen
 
 **Differ from the hardware**
 
-- `INTS` ignores `INTE`, and with a threshold of 0 `INTR` is always set
+- `START_ONCE` reads as 1 until the conversion ends, the chip reads 0
+- Clearing `START_MANY` drops the conversion in progress, the chip finishes it
+- Values 5-7 of `AINSEL` are read as 0 V and followed by the first input of `RROBIN`
 - Noise and nonlinearity are not simulated
-- The FIFO and the samples given by the user are kept over a reset, the temperature returns to 25.5 °C
+- The samples given by the user are kept over a reset, the temperature returns to 25.5 °C
 - The pad and function of the pin are not checked
 
 ## Tests
 
+- `tests/unit/adc`
 - `tests/testcases/adc`

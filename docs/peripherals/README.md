@@ -7,7 +7,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | Peripheral | RP2040 | RP2350 | Main limitations |
 | :--- | :---: | :---: | :--- |
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no partition tables, OTP boot or secure boot. No USB boot. No cache or wait states, constant speed of the cores |
-| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Not connected: ADC. Timers, UART and I2C reach only core 0 |
+| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Timers, UART and I2C reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
 | **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from I2C. RP2350: no effect of the security registers |
@@ -20,7 +20,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No TI and Microwire frames |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Master with whole bytes. No DMA, register aliases or slave mode |
-| **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Voltages are set by commands. The FIFO interrupt stops Renode |
+| **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Voltages are set by commands |
 | **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
 | **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | `INOVER` has no effect. RP2350: no pins of slices 8-11 |

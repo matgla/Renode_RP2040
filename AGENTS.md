@@ -32,7 +32,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator (RP2040-E1 doubling in the counter only). RP2350: TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
-| **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified, the FIFO interrupt crashes Renode |
+| **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
 | **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |

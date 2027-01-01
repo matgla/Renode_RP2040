@@ -198,6 +198,7 @@ adc: Analog.RP2040ADC @ sysbus 0x4004c000 {
     pads: pads
 }
 adc: 
+    IRQ -> nvic0@22 | nvic1@22
     DMARequest -> dma@36
 
 gpio_qspi:

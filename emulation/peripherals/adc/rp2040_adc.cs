@@ -42,6 +42,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       this.samplingThread = machine.ObtainManagedThread(Sample, 1);
       this.samplingThread.Stop();
       this.pads = pads;
+      this.IRQ = new GPIO();
       this.DMARequest = new GPIO();
       DefineRegisters();
       Reset();
@@ -144,6 +145,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       fifoThreshold = 0;
       fifoOverflowed = false;
       fifoUnderflowed = false;
+      fifo.Clear();
 
       dividerIntegral = 0;
       dividerFrac = 0;
@@ -154,6 +156,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       samplingThread.Stop();
 
       onboardTemperature = 25.5;
+      UpdateInterrupt();
     }
 
     private void Sample()
@@ -205,18 +208,13 @@ namespace Antmicro.Renode.Peripherals.Analog
                 }
               }
 
-              if (fifo.Count >= fifoThreshold)
-              {
-                if (fifoIrqEnabled)
-                {
-                  IRQ.Set(true);
-                }
-              }
+              UpdateInterrupt();
               if (dreqEnabled)
               {
                 DMARequest.Blink();
               }
             }
+            IterateInput();
             if (trigger == Trigger.StartOnce)
             {
               samplingThread.Stop();
@@ -227,7 +225,6 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             else
             {
-              IterateInput();
               ScheduleNext();
             }
             return;
@@ -291,6 +288,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       state = State.Sampling;
     }
 
+    // AINSEL moves to the next input selected in RROBIN after every conversion
     private void IterateInput()
     {
       if (roundRobinChannels != 0)
@@ -315,7 +313,7 @@ namespace Antmicro.Renode.Peripherals.Analog
           return;
         }
 
-        for (byte c = selectedInput; c < channelsCount; ++c)
+        for (byte c = (byte)(selectedInput + 1); c < channelsCount; ++c)
         {
           if (BitHelper.IsBitSet(roundRobinChannels, c))
           {
@@ -326,8 +324,13 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
     }
 
-    private void SampleChannel()
+    private bool FifoReachedThreshold => fifo.Count >= fifoThreshold;
+
+    private bool InterruptStatus => fifoIrqForced || (fifoIrqEnabled && FifoReachedThreshold);
+
+    private void UpdateInterrupt()
     {
+      IRQ.Set(InterruptStatus);
     }
 
     private void UpdateFrequency(long frequency)
@@ -469,7 +472,8 @@ namespace Antmicro.Renode.Peripherals.Analog
         .WithValueField(24, 4, valueProviderCallback: _ => fifoThreshold,
           writeCallback: (_, value) => fifoThreshold = (byte)value,
           name: "THRESH")
-        .WithReservedBits(28, 4);
+        .WithReservedBits(28, 4)
+        .WithWriteCallback((_, __) => UpdateInterrupt());
 
       Registers.FIFO.Define(this)
         .WithValueField(0, 16, valueProviderCallback: _ =>
@@ -479,6 +483,7 @@ namespace Antmicro.Renode.Peripherals.Analog
           {
             fifoUnderflowed = true;
           }
+          UpdateInterrupt();
           return ret;
         }, name: "VAL_AND_ERR");
 
@@ -504,23 +509,25 @@ namespace Antmicro.Renode.Peripherals.Analog
         .WithReservedBits(24, 8);
 
       Registers.INTR.Define(this)
-        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => fifo.Count >= fifoThreshold,
+        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => FifoReachedThreshold,
           name: "FIFO")
         .WithReservedBits(1, 31);
 
       Registers.INTE.Define(this)
         .WithFlag(0, valueProviderCallback: _ => fifoIrqEnabled,
           writeCallback: (_, value) => fifoIrqEnabled = value,
-          name: "FIFO");
+          name: "FIFO")
+        .WithWriteCallback((_, __) => UpdateInterrupt());
 
       Registers.INTF.Define(this)
         .WithFlag(0, valueProviderCallback: _ => fifoIrqForced,
           writeCallback: (_, value) => fifoIrqForced = value,
-          name: "FIFO");
+          name: "FIFO")
+        .WithWriteCallback((_, __) => UpdateInterrupt());
 
       Registers.INTS.Define(this)
         .WithFlag(0, FieldMode.Read,
-          valueProviderCallback: _ => fifoIrqForced || (fifo.Count >= fifoThreshold),
+          valueProviderCallback: _ => InterruptStatus,
           name: "FIFO");
     }
 
@@ -544,7 +551,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       INTS = 0x20
     };
 
-    public GPIO IRQ;
+    public GPIO IRQ { get; }
     public GPIO DMARequest { get; }
 
 
