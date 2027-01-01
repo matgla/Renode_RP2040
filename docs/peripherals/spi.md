@@ -93,6 +93,7 @@ gpio:
 **Differ from the hardware**
 
 - An `ISPIPeripheral` gets the whole frame when it starts and works in every mode, also in one that the real device does not support
+- A TI slave releases TX with the last falling edge, the chip up to 1.5 periods later
 - The DMA requests of a slave wait for the end of the quantum. At high speed the FIFO can overrun, set a shorter quantum then
 - The reset of the block in `RESETS` does not reset the model
 

@@ -295,29 +295,148 @@ Waveform Should Match The Mode
     Waveform Of Mode    0x87    2    32    2    2    False    5
 
 Format Waveform
-    [Arguments]    ${cr0}    ${sck}    ${cs}    ${idle_sck}    ${idle_cs}
+    [Arguments]    ${cr0}    ${sck}    ${cs}    ${idle_sck}    ${idle_cs}    ${idle_tx}=False
     Execute Command    sysbus.spi0 Reset
     Select SPI Pins
     Write SPI    ${SSPCPSR}    0x2
     Write SPI    ${SSPCR0}    ${cr0}
     Write SPI    ${SSPCR1}    0x2
-    Count Pin Changes    ${SCK_PIN}    format_sck
-    Count Pin Changes    ${CS_PIN}    format_cs
+    Count Pin Changes    ${SCK_PIN}    format_sck${cr0}
+    Count Pin Changes    ${CS_PIN}    format_cs${cr0}
     Write SPI    ${SSPDR}    0xa5
     Run For    0.001
-    Pin Change Count Is    format_sck    ${sck}
-    Pin Change Count Is    format_cs    ${cs}
+    Pin Change Count Is    format_sck${cr0}    ${sck}
+    Pin Change Count Is    format_cs${cr0}    ${cs}
     Pin Should Be    ${SCK_PIN}    ${idle_sck}
     Pin Should Be    ${CS_PIN}    ${idle_cs}
-    Pin Should Be    ${TX_PIN}    False
+    Pin Should Be    ${TX_PIN}    ${idle_tx}
 
 Ti Frame Waveform
     # The FSS/SCK pulse precedes 8 data bits; SPO and SPH do not change TI.
-    Format Waveform    0x17    18    2    False    False
+    # After the frame TX is released on RP2350, its level stays at the last bit
+    Format Waveform    0x17    18    2    False    False    ${TI_IDLE_TX}
+    Format Waveform    0xd7    18    2    False    False    ${TI_IDLE_TX}
 
 Microwire Frame Waveform
     # 8 control bits, one wait clock and 8 data bits.
     Format Waveform    0x27    34    2    False    True
+    Format Waveform    0xe7    34    2    False    True
+
+Idle Sck Should Ignore Spo Outside Motorola
+    # Measured with SPO = 1: SCK is low between TI and Microwire frames
+    Select SPI Pins
+    Write SPI    ${SSPCR0}    0x57
+    Pin Should Be    ${SCK_PIN}    False
+    Write SPI    ${SSPCR0}    0x47
+    Pin Should Be    ${SCK_PIN}    True
+    Write SPI    ${SSPCR0}    0x67
+    Pin Should Be    ${SCK_PIN}    False
+    # FRF = 3 works as Motorola
+    Write SPI    ${SSPCR0}    0x77
+    Pin Should Be    ${SCK_PIN}    True
+
+Record Edges
+    # Times of the edges in python: sck[level] and tx. Once for a machine, hooks can not be removed
+    Execute Command    python "sck = {True: [], False: []}; tx = []; now = lambda: monitor.Machine.ElapsedVirtualTime.TimeElapsed.TotalMicroseconds"
+    Execute Command    python "monitor.Machine['sysbus.gpio'].GetGpio(${SCK_PIN}).AddStateChangedHook(lambda state: sck[bool(state)].append(now()))"
+    Execute Command    python "monitor.Machine['sysbus.gpio'].GetGpio(${TX_PIN}).AddStateChangedHook(lambda state: tx.append(now()))"
+
+Tx Should Change Only With Sck
+    # A half period is about 600 us, every change of TX has to be at an edge of SCK to ${level}
+    [Arguments]    ${cr0}    ${level}    ${changes}    @{words}
+    Execute Command    sysbus.spi0 Reset
+    Set Quantum    0.000001
+    Write SPI    ${SSPCPSR}    254
+    Write SPI    ${SSPCR0}    ${{ hex(0x3100 | ${cr0}) }}
+    Select SPI Pins
+    FOR    ${word}    IN    @{words}
+        Write SPI    ${SSPDR}    ${word}
+    END
+    Execute Command    python "tx[:] = []; sck[True][:] = []; sck[False][:] = []"
+    Write SPI    ${SSPCR1}    0x2
+    Run For    0.1
+    ${count}=    Execute Command    python "print(len(tx))"
+    Should Be Equal As Integers    ${count.strip()}    ${changes}
+    ${far}=    Execute Command    python "print(len([t for t in tx if min(abs(t - e) for e in sck[${level}]) > 50]))"
+    Should Be Equal As Integers    ${far.strip()}    0    changes of TX away from SCK ${level}
+
+Ti Should Keep The Last Bit
+    # The receiver samples the last bit on the falling edge, TX keeps it for another half period
+    Record Edges
+    Tx Should Change Only With Sck    0x17    True    2    0x01    0x00
+    Tx Should Change Only With Sck    0x17    True    6    0x81    0x02
+
+Microwire Should Change Tx On Falling Edges
+    Record Edges
+    Tx Should Change Only With Sck    0x27    False    8    0x0a    0x05    0x00
+
+Tx Output Should Be Enabled
+    [Arguments]    ${expected}
+    ${status}=    Read    ${GPIO_BASE}    ${{ hex(8 * ${TX_PIN}) }}
+    # OETOPAD
+    Should Be Equal As Integers    ${{ (int($status, 0) >> 13) & 1 }}    ${expected}
+
+Microwire Should Release Tx After The Control Packet
+    # Measured: TX is released with the rising edge of the wait clock, 9 periods after CSn
+    Set Quantum    0.000001
+    Write SPI    ${SSPCPSR}    254
+    Write SPI    ${SSPCR0}    0x3127
+    Select SPI Pins
+    Record Edges
+    Write SPI    ${SSPDR}    0xa5
+    Write SPI    ${SSPCR1}    0x2
+    Wait For Sck Edges    False    8
+    Tx Output Should Be Enabled    1
+    Wait For Sck Edges    True    9
+    Tx Output Should Be Enabled    0
+
+Wait For Sck Edges
+    [Arguments]    ${level}    ${count}
+    FOR    ${i}    IN RANGE    400
+        ${seen}=    Execute Command    python "print(len(sck[${level}]))"
+        IF    ${seen.strip()} >= ${count}    RETURN
+        Run For    0.0001
+    END
+    Fail    SCK did not change
+
+Ti Slave Last Bit
+    # TX of the slave at the last rising edge, after the falling one and, with a second frame,
+    # at its first rising edge. Its FSS pulse is high during the last bit
+    [Arguments]    ${first}    ${second}    ${expected}    ${fss_first}
+    Execute Command    sysbus.spi0 Reset
+    Write SPI    ${SSPCR0}    0x17
+    Write SPI    ${SSPCR1}    0x6
+    Select SPI Pins
+    Drive Gpio    ${SCK_PIN}    False
+    Drive Gpio    ${CS_PIN}    False
+    Write SPI    ${SSPDR}    ${first}
+    Write SPI    ${SSPDR}    ${second}
+    Drive Gpio    ${CS_PIN}    True
+    Drive Gpio    ${SCK_PIN}    True
+    Drive Gpio    ${SCK_PIN}    False
+    Drive Gpio    ${CS_PIN}    False
+    FOR    ${i}    IN RANGE    7
+        Drive Gpio    ${SCK_PIN}    True
+        Drive Gpio    ${SCK_PIN}    False
+    END
+    FOR    ${pin}    IN    @{{ [$CS_PIN, $SCK_PIN] if $fss_first else [$SCK_PIN, $CS_PIN] }}
+        Drive Gpio    ${pin}    True
+    END
+    ${last}=    Pin Level    ${TX_PIN}
+    Drive Gpio    ${SCK_PIN}    False
+    ${held}=    Pin Level    ${TX_PIN}
+    Drive Gpio    ${CS_PIN}    False
+    Drive Gpio    ${SCK_PIN}    True
+    ${next}=    Pin Level    ${TX_PIN}
+    Should Be Equal    ${last}${held}${next}    ${expected}
+
+Ti Slave Should Keep The Last Bit
+    # ti_slave_back10 and ti_slave_back01 of spi_questions
+    # FSS and SCK of the chip change together, a model gets one of them first
+    FOR    ${fss_first}    IN    ${True}    ${False}
+        Ti Slave Last Bit    0x01    0x00    110    ${fss_first}
+        Ti Slave Last Bit    0x00    0x80    001    ${fss_first}
+    END
 
 Reserved Frame Format
     # FRF = 3 is undefined; the documented default is Motorola with a warning.

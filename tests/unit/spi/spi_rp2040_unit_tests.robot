@@ -15,6 +15,7 @@ ${SPI1_BASE}    0x40040000
 ${CLOCKS_BASE}  0x40008000
 ${GPIO_BASE}    0x40014000
 ${SIO_OE_SET}   0xd0000024
+${TI_IDLE_TX}   True
 ${SPI_IRQ}      18
 ${DREQ_TX}      16
 ${DREQ_RX}      17
@@ -75,6 +76,18 @@ Microwire Frame Waveform
 
 Reserved Frame Format
     Reserved Frame Format
+
+Idle Sck Ignores Spo Outside Motorola
+    Idle Sck Should Ignore Spo Outside Motorola
+
+Ti Keeps The Last Bit
+    Ti Should Keep The Last Bit
+
+Ti Slave Keeps The Last Bit
+    Ti Slave Should Keep The Last Bit
+
+Microwire Changes Tx On Falling Edges
+    Microwire Should Change Tx On Falling Edges
 
 Timing Does Not Depend On Pins Or Phase
     Timing Should Not Depend On Pins Or Phase

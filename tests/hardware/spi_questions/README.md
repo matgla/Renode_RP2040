@@ -41,9 +41,12 @@ not measured.
 | Slave, output enable of TX | only while CSn is low and `SOD` = 0 |
 | Q6, TI master | Idle SCK/FSS/TX = 0, TX released; FSS high for one SCK period, then data with TX changed on rising edges and RX sampled on falling edges. SPO/SPH do not affect TI. |
 | Q6, TI back-to-back | The next FSS pulse overlaps the previous LSB; 8-bit frames start every 8 periods. A single 8-bit frame ends after about 9.5 periods. |
+| Q6, TI, last bit | TX keeps it after the falling edge that samples it: until the next rising edge, or to the end of the last frame. There TX is released and its level stays. |
 | Q7, TI slave | Received `0xa5`, sent `0x96`; an empty TX FIFO sends zeros. |
+| Q7, TI slave, last bit | With a next frame TX keeps it until the next rising edge. Without one TX is 0 half a period after the falling edge, still enabled, and released one period later. |
 | Q8, Microwire master | 8 control bits, one wait clock, then DSS + 1 data bits. RX forced high gives `0xff` (8 bits) or `0xffff` (16 bits). A single 8+8-bit frame ends after about 18 periods; back-to-back control follows directly after data. |
 | Q9, Microwire slave | Received control `0xa5`; after the wait clock sent TX `0x96`. TX is released during control/wait. |
+| Q8, output enable of TX | The master releases TX on the rising edge of the wait clock, 9 periods after FSS low. |
 | Q10, FRF = 3 | Reserved and undefined, not measured. The model keeps Motorola with a warning as its documented default. |
 
 SPI0 is on GPIO16-19. The pads are isolated and their outputs disabled, so nothing outside of the

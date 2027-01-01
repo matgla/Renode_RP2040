@@ -103,7 +103,10 @@
     X(mwire_slave_data_oe, "Microwire slave, after wait: pins") \
     X(mwire_slave_rx_count, "Microwire slave, control RX words") \
     X(mwire_slave_rx, "Microwire slave, control RX read") \
-    X(mwire_slave_sent, "Microwire slave, TX had 0x96: sent")
+    X(mwire_slave_sent, "Microwire slave, TX had 0x96: sent") \
+    X(ti_slave_end, "TI slave, LSB 1, no next frame: TX + 2 * OE at the last rise, fall, 1 period later") \
+    X(ti_slave_back10, "TI slave, LSB 1, next MSB 0: TX + 2 * OE at the last rise, fall, next rise, fall") \
+    X(ti_slave_back01, "TI slave, LSB 0, next MSB 1: the same")
 
 // Changes seen by polling. One trace is the number of changes, then pairs: time in cycles of clk_peri from the start, state.
 // State: CSn, SCK, TX, output enable of TX | SR << 4 | RIS << 12
@@ -131,9 +134,10 @@
     X("Microwire, 1 frame, 8-bit control and 8-bit data")                                    \
     X("Microwire, 3 back-to-back frames, 8-bit control and data")                            \
     X("Microwire, 1 frame, 8-bit control and 16-bit data")                                   \
-    X("Microwire, 1 frame, SPO = SPH = 1")
+    X("Microwire, 1 frame, SPO = SPH = 1")                                                   \
+    X("TI, 2 back-to-back frames of 8 bits, the last bit is 1")
 
-#define SPI_TRACE_COUNT 24
+#define SPI_TRACE_COUNT 25
 #define SPI_TRACE_LENGTH 120
 
 struct spi_trace

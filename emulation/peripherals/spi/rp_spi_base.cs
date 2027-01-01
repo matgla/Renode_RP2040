@@ -361,7 +361,10 @@ namespace Antmicro.Renode.Peripherals.SPI
       return Mask(Func(RpGpioFunction.SPI0_CSN)) != 0;
     }
 
-    // SCK and CSn are inputs of a slave
+    // FRF = 3 is reserved, it works as Motorola
+    private bool IsMotorola => frameFormat != 1 && frameFormat != 2;
+
+    // SCK and CSn are inputs of a slave. SPO is only used by Motorola frames
     private void DriveIdle()
     {
       if (frameFormat == 1)
@@ -371,7 +374,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       else
       {
-        DriveSck(frameFormat == 0 ? clockPolarity : false);
+        DriveSck(IsMotorola && clockPolarity);
         DriveCs(true);
       }
       DriveTx(false, false);
@@ -735,7 +738,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
             deviceResponse = deviceActive ? DeviceTransmitFrame(shiftTx) : (ushort)0;
             nextFrameValid = false;
-            DriveTx(false, true);
+            // TX keeps the last bit until the next rising edge, this one samples it
           }
           else
           {
@@ -763,12 +766,11 @@ namespace Antmicro.Renode.Peripherals.SPI
       ++tailStep;
       if (tailStep == 1)
       {
-        DriveSck(false);
-        DriveTx(false, true);
         return;
       }
+      // TX is released, its level stays at the last bit
       DriveCs(false);
-      DriveTx(false, false);
+      DriveTx(txLevel, false);
       FinishDeviceFrameLocked();
       if (MasterCanStart())
       {
@@ -819,14 +821,16 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       if (half == 17)
       {
-        // The falling edge after the control packet; TX is released.
+        // The falling edge after the control packet
         DriveSck(false);
-        DriveTx(false, false);
+        DriveTx(false, true);
         return;
       }
       if (half == 18)
       {
-        DriveSck(true); // One wait clock before the data packet.
+        // One wait clock before the data packet, TX is released on its rising edge
+        DriveSck(true);
+        DriveTx(false, false);
         return;
       }
       if (half == 19)
@@ -1178,7 +1182,13 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
         if (slaveTiSync)
         {
-          if (!sck && slaveInFrame && slaveBitsCaptured == frameBits - 1)
+          bool lastBit = slaveInFrame && slaveBitsCaptured == frameBits - 1;
+          if (sck && lastBit)
+          {
+            // FSS of the next frame rises together with SCK and can be seen first
+            level = SlaveBitLocked();
+          }
+          else if (lastBit)
           {
             // This is both the previous LSB capture and the first half of the
             // next FSS pulse. Start the next frame without losing that bit.
@@ -1196,7 +1206,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             slaveFrameDone = false;
             slaveSelected = true;
             slaveTiSync = false;
-            level = SlaveBitLocked();
+            // TX keeps the last bit, the next rising edge presents the new frame
           }
         }
         else if (slaveInFrame)
@@ -1343,7 +1353,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool BeginSlaveFrame()
     {
       frameBits = dataSize;
-      framePhase = frameFormat == 0 ? clockPhase : false;
+      framePhase = IsMotorola && clockPhase;
       slaveShiftTx = 0;
       slaveShiftRx = 0;
       slaveNextShiftTx = 0;
@@ -1380,7 +1390,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void DriveSlaveTx(bool level)
     {
-      bool formatEnabled = frameFormat == 0
+      bool formatEnabled = IsMotorola
         || (frameFormat == 1 && (!slaveTiSync || slaveBitsCaptured == frameBits - 1))
         || (frameFormat == 2 && slaveMicrowireData);
       var enable = slaveSelected && !slaveModeDisabled && formatEnabled;
@@ -1510,7 +1520,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             clockPolarity = (bool)value;
             if (state == FrameState.Idle || state == FrameState.Timeout)
             {
-              DriveSck(clockPolarity);
+              DriveIdle();
             }
           }, name: "SSPCR0_SPO")
         .WithFlag(7, valueProviderCallback: _ => clockPhase,

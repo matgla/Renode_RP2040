@@ -397,6 +397,61 @@ static uint32_t ti_slave(uint32_t cr0, int write_tx, volatile uint32_t *idle, vo
     return sent;
 }
 
+static uint32_t tx_state(void)
+{
+    uint32_t value = pins();
+    return ((value >> 2) & 1) | ((value >> 6) & 1) << 1;
+}
+
+// TX of a TI slave around the last bit, one hex digit for each step. With frames = 2 the FSS
+// pulse of the next frame is high during the last bit, as the master sends it.
+static uint32_t ti_slave_last_bit(uint32_t first, uint32_t second, uint32_t frames)
+{
+    start(7 | 1u << 4, 0);
+    input(SCK_PIN, 0);
+    input(RX_PIN, 0);
+    input(CS_PIN, 0);
+    CR1 = MS;
+    CR1 = MS | SSE;
+    wait(BIT_PERIOD);
+    DR = first;
+    if (frames == 2)
+    {
+        DR = second;
+    }
+    wait(BIT_PERIOD);
+    input(CS_PIN, 1);
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    input(CS_PIN, 0);
+    (void)clock_bits(0, 7, 1);
+    input(CS_PIN, frames == 2);
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    uint32_t result = tx_state() << 12;
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    result |= tx_state() << 8;
+    if (frames == 2)
+    {
+        input(CS_PIN, 0);
+        input(SCK_PIN, 1);
+        wait(BIT_PERIOD / 2);
+        result |= tx_state() << 4;
+        input(SCK_PIN, 0);
+        wait(BIT_PERIOD / 2);
+        result |= tx_state();
+    }
+    else
+    {
+        wait(BIT_PERIOD);
+        result |= tx_state() << 4;
+    }
+    return result;
+}
+
 // Microwire slave: receive 8 control bits, insert one wait clock, then send the TX word.
 static uint32_t mwire_slave(uint32_t cr0, volatile uint32_t *control_oe, volatile uint32_t *data_oe,
                             volatile uint32_t *rx_count, volatile uint32_t *rx)
@@ -609,6 +664,9 @@ void spi_measure(volatile struct spi_results *r)
         r->mwire_slave_sent = mwire_slave(7 | 2u << 4, &r->mwire_slave_control_oe,
                                           &r->mwire_slave_data_oe, &r->mwire_slave_rx_count,
                                           &r->mwire_slave_rx);
+        r->ti_slave_end = ti_slave_last_bit(0x01, 0, 1);
+        r->ti_slave_back10 = ti_slave_last_bit(0x01, 0x00, 2);
+        r->ti_slave_back01 = ti_slave_last_bit(0x00, 0x80, 2);
     }
 
     trace_frames(&r->trace[0], 3, 1);
@@ -662,6 +720,7 @@ void spi_measure(volatile struct spi_results *r)
     r->mwire_rx16_count = format_frames(15 | 2u << 4, 1, &r->trace[22], &last);
     r->mwire_rx16 = last;
     (void)format_frames(7 | 2u << 4 | SPO | SPH, 1, &r->trace[23], &last);
+    (void)format_frames(7 | 1u << 4, 2, &r->trace[24], &last);
 
     REG(resets + SET) = spi_reset;
     r->done = SPI_QUESTIONS_DONE;
