@@ -22,7 +22,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
     // Common IO_BANK implementation for RP2040 and RP2350, chip specific parts
     // (function select table, register differences) are provided by derived classes.
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public abstract class RpGpioBase : BaseGPIOPort, IRP2040Peripheral, IDoubleWordPeripheral, IGPIOReceiver, IKnownSize
+    public abstract class RpGpioBase : BaseGPIOPort, IRP2040Peripheral, IBlockResettable, IDoubleWordPeripheral, IGPIOReceiver, IKnownSize
     {
         protected RpGpioBase(IMachine machine, int numberOfPins, int numberOfCores, ulong address, RpGpioFunction[,] pinMapping) : base(machine, numberOfPins)
         {
@@ -36,6 +36,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             pullDown = new bool[NumberOfPins];
             pullUp = new bool[NumberOfPins];
             externallyDriven = new bool[NumberOfPins];
+            externalLevel = new bool[NumberOfPins];
             outputEnableOverride = new OutputEnableOverride[NumberOfPins];
             peripheralOutputEnable = new bool[NumberOfPins];
             peripheralLevel = new bool[NumberOfPins];
@@ -98,6 +99,32 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             foreach (var callback in resetCallbacks)
             {
                 callback();
+            }
+        }
+
+        // IO_BANK0 or IO_QSPI alone. The pulls and OD belong to the pads, and a device keeps driving its pin. Functions are
+        // told that they lost their pins. OUT and OE of SIO stay, measured on RP2350.
+        public void ResetBlock()
+        {
+            for (int i = 0; i < NumberOfPins; ++i)
+            {
+                WriteControl(i, FunctionSelectNull);
+            }
+            lock (State)
+            {
+                // INOVER, IRQOVER and DORMANT_WAKE are only stored
+                registers.Reset();
+                for (int i = 0; i < NumberOfPins; ++i)
+                {
+                    edgeLowState[i] = false;
+                    edgeHighState[i] = false;
+                    for (int c = 0; c < numberOfCores; ++c)
+                    {
+                        irqProc[c, i] = new GpioIrqEnableState();
+                        irqForced[c, i] = new GpioIrqEnableState();
+                    }
+                }
+                UpdateInterrupts();
             }
         }
 
@@ -405,6 +432,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             if (externallyDriven[pin])
             {
+                // The output of the chip may have changed the level meanwhile
+                DriveLevel(pin, externalLevel[pin]);
                 return;
             }
             if (pullDown[pin] == true)
@@ -749,6 +778,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             lock (State)
             {
                 externallyDriven[number] = true;
+                externalLevel[number] = value;
                 WritePin(number, value, GetFunction(number), true);
                 base.OnGPIO(number, value);
             }
@@ -829,9 +859,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     DrivePeripheralLevel(pin);
                 }
-                else if (driven && (pullUp[pin] || pullDown[pin]))
+                else if (driven)
                 {
-                    DriveLevel(pin, pullUp[pin]);
+                    SetPinAccordingToPulls(pin);
                 }
             }
         }
@@ -1053,6 +1083,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private bool[] pullUp;
         // pin driven by a connected device, pulls are weaker and don't change its level
         private bool[] externallyDriven;
+        private bool[] externalLevel;
         private enum OutputOverride
         {
             Peripheral = 0,

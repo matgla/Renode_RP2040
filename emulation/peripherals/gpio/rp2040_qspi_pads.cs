@@ -18,7 +18,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 {
 
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public class RP2040QspiPads : RP2040PeripheralBase, IKnownSize
+    public class RP2040QspiPads : RP2040PeripheralBase, IBlockResettable, IKnownSize
     {
         public RP2040QspiPads(IMachine machine, RP2040GPIO gpio, ulong address) : base(machine, address)
         {
@@ -45,6 +45,20 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         public override void Reset()
         {
             InitializeDefaultStates();
+        }
+
+        // Only the pads, the levels belong to IO_QSPI. Reset values: SCLK pull-down, SS pull-up, SD0-SD3 none
+        public void ResetBlock()
+        {
+            RegistersCollection.Reset();
+            for (int i = 0; i < gpio.NumberOfPins; ++i)
+            {
+                gpio.ForcePinOutputDisable(i, false);
+                gpio.SetPullUp(i, false);
+                gpio.SetPullDown(i, false);
+            }
+            gpio.SetPullDown(0, true);
+            gpio.SetPullUp(1, true);
         }
 
         private void DefineRegisters()

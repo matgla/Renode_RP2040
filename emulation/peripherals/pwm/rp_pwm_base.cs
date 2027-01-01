@@ -45,7 +45,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // takes the new one. While a slice has such an input, Refresh() moves all
     // followed slices together from one output edge to the next, so that a
     // slice can measure another one.
-    public abstract class RpPwmBase : RP2040PeripheralBase, INumberedGPIOOutput
+    public abstract class RpPwmBase : RP2040PeripheralBase, IBlockResettable, INumberedGPIOOutput
     {
         protected RpPwmBase(Machine machine, ulong address, int sliceCount, RpGpioBase gpio, IRPClocks clocks,
             long enOffset, long intrOffset, int interruptGroups) : base(machine, address)
@@ -130,6 +130,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 intf[i] = 0;
                 irqLines[i].Unset();
             }
+        }
+
+        // RESETS resets the PWM while its pins are in use, they follow the cleared counters at once
+        public void ResetBlock()
+        {
+            Refresh(Now());
+            Reset();
+            AfterWrite();
         }
 
         // INTR is write-one-to-clear. The XOR and CLEAR aliases clear a bit
