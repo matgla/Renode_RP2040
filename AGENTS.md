@@ -35,7 +35,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **ADC** | 🟡 Partial | 🟡 Partial | Shared `RpAdcBase` with `RP2040ADC`/`RP2350ADC`: polling, FIFO interrupts and DMA. Voltages are set by commands, RESD files are not verified, conversion errors and noise are not modelled. RP2350B's nine inputs are not modelled. Q1-Q10 were measured on RP2350B; RP2040 is assumed to follow the same rules |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
-| **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine when a reset is selected, while `WDSEL=0` only sets `REASON` |
+| **Resets** | 🟢 Full | 🟢 Full | Shared `RpResetsBase` with `RP2040Resets`/`RP2350Resets`: every block with a model is reset by its bit and can not be reached until it is released (`SetPeripheralEnabled`), `DONE` of UART/SPI/ADC waits for the clock, `WDSEL` resets single blocks by the watchdog. All blocks are in reset after loading and `machine Reset`: scripts without firmware need `sysbus.resets ReleaseAll`. A model whose `Reset()` also touches other blocks implements `IBlockResettable` (GPIO, pads, PWM, DMA). Measured with `tests/hardware/resets_questions` |
 | **PSM** | 🟡 Partial | 🟡 Partial | Common `RpPsmBase` (`psm/rp_psm_base.cs`): `DONE` is the valid stages with `FRCE_OFF` cleared (`0x0001ffff` on RP2040, `0x01ffffff` on RP2350 after reset). `FRCE_OFF` of a core halts it on 0→1 and resets it to the bootrom on 1→0, its NVIC is reset too and the SIO FIFOs stay, so `multicore_reset_core1` works. The reset is executed at the next synchronisation. Other stages are only stored. RP2350 `WDSEL` is kept over a watchdog reboot |
 | **Coprocessors** | — | 🟡 Partial | RP2350: RCP and GPIO emulated with CPU hooks, no DCP arithmetic |
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
@@ -82,6 +82,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   │   ├── gpio/             # GPIO and pads
 │   │   ├── pio/              # PIO integration
 │   │   ├── spi/              # SPI controllers
+│   │   ├── resets/           # RESETS
 │   │   ├── timer/            # Timers and watchdog
 │   │   ├── uart/             # UART
 │   │   └── ...
