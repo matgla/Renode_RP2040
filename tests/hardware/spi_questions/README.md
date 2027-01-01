@@ -2,11 +2,14 @@
 
 Measures SPI behaviour that the datasheets do not settle: the gaps between frames, the receive
 timeout, `SSE` cleared in a frame, `CPSR` = 0, idle levels, narrow writes and aliases of `DR`,
-and the slave mode.
+the slave mode, and the TI and Microwire frame formats (Q6-Q10 of the generalization plan).
 
 RP2350 was measured on a Pico Plus 2 (`CPUID` 0x411fd210), twice, each time after a rescue
-reset. The registers were the same, the measured times differed by at most 2 cycles. RP2040 is not
-measured.
+reset. The registers were the same, the measured times differed by at most 2 cycles. The final
+Q6-Q10 run was repeated on both boards twice (`run1_a` through `run4_b`); all four runs completed
+and restored the board firmware, and the scalar format results were identical. Polling traces can
+differ by a sample, so their edge sequence and scalar results are used for expectations. RP2040 is
+not measured.
 
 `n` is the number of bits of a frame, times are in periods of SCK.
 
@@ -36,6 +39,12 @@ measured.
 | Slave, CSn high in the middle of a frame | the frame is lost, the next one is right |
 | Slave, CSn low without a clock | takes a word from the TX FIFO at once. The word is lost when CSn goes high, also in the middle of a frame |
 | Slave, output enable of TX | only while CSn is low and `SOD` = 0 |
+| Q6, TI master | Idle SCK/FSS/TX = 0, TX released; FSS high for one SCK period, then data with TX changed on rising edges and RX sampled on falling edges. SPO/SPH do not affect TI. |
+| Q6, TI back-to-back | The next FSS pulse overlaps the previous LSB; 8-bit frames start every 8 periods. A single 8-bit frame ends after about 9.5 periods. |
+| Q7, TI slave | Received `0xa5`, sent `0x96`; an empty TX FIFO sends zeros. |
+| Q8, Microwire master | 8 control bits, one wait clock, then DSS + 1 data bits. RX forced high gives `0xff` (8 bits) or `0xffff` (16 bits). A single 8+8-bit frame ends after about 18 periods; back-to-back control follows directly after data. |
+| Q9, Microwire slave | Received control `0xa5`; after the wait clock sent TX `0x96`. TX is released during control/wait. |
+| Q10, FRF = 3 | Reserved and undefined, not measured. The model keeps Motorola with a warning as its documented default. |
 
 SPI0 is on GPIO16-19. The pads are isolated and their outputs disabled, so nothing outside of the
 chip is driven and no wires are needed. The levels are read from `GPIOx_STATUS`, the inputs of the

@@ -294,6 +294,39 @@ Waveform Should Match The Mode
     Waveform Of Mode    0x7    2    32    4    4    False    4
     Waveform Of Mode    0x87    2    32    2    2    False    5
 
+Format Waveform
+    [Arguments]    ${cr0}    ${sck}    ${cs}    ${idle_sck}    ${idle_cs}
+    Execute Command    sysbus.spi0 Reset
+    Select SPI Pins
+    Write SPI    ${SSPCPSR}    0x2
+    Write SPI    ${SSPCR0}    ${cr0}
+    Write SPI    ${SSPCR1}    0x2
+    Count Pin Changes    ${SCK_PIN}    format_sck
+    Count Pin Changes    ${CS_PIN}    format_cs
+    Write SPI    ${SSPDR}    0xa5
+    Run For    0.001
+    Pin Change Count Is    format_sck    ${sck}
+    Pin Change Count Is    format_cs    ${cs}
+    Pin Should Be    ${SCK_PIN}    ${idle_sck}
+    Pin Should Be    ${CS_PIN}    ${idle_cs}
+    Pin Should Be    ${TX_PIN}    False
+
+Ti Frame Waveform
+    # The FSS/SCK pulse precedes 8 data bits; SPO and SPH do not change TI.
+    Format Waveform    0x17    18    2    False    False
+
+Microwire Frame Waveform
+    # 8 control bits, one wait clock and 8 data bits.
+    Format Waveform    0x27    34    2    False    True
+
+Reserved Frame Format
+    # FRF = 3 is undefined; the documented default is Motorola with a warning.
+    Configure Loopback    0x2    0x37    0x3
+    Write Frames    0xa5
+    Run For    0.001
+    Should Receive    0xa5
+    SPI Should Be    ${SSPCR0}    0x37
+
 Timing Of Eight Frames
     [Arguments]    ${cr0}    ${min}    ${max}    ${pins}
     Set Quantum    0.000001
@@ -623,6 +656,10 @@ Slave Raises The Interrupt Without A Register Access
     Exchange Bits With Slave    0x87    0x11
     Nvic Pending Bit Should Be    0    ${SPI_IRQ}    1
 
+Connect Controllers
+    # Master CSn, SCK, TX to the slave and TX of the slave back
+    Execute Command    python "g = monitor.Machine['sysbus.gpio']; [g.GetGpio(a).Connect(g, b) for a, b in ((1, 9), (2, 10), (3, 8), (11, 0))]"
+
 Two Controllers In One Machine
     # spi0 is the master, spi1 on GPIO8-11 the slave
     [Arguments]    ${cr0}
@@ -649,8 +686,7 @@ Two Controllers In One Machine
     END
 
 Master And Slave Exchange Frames In All Modes
-    # Master CSn, SCK, TX to the slave and TX of the slave back
-    Execute Command    python "g = monitor.Machine['sysbus.gpio']; [g.GetGpio(a).Connect(g, b) for a, b in ((1, 9), (2, 10), (3, 8), (11, 0))]"
+    Connect Controllers
     FOR    ${cr0}    IN    0x7    0x87    0x47    0xc7
         Two Controllers In One Machine    ${cr0}
     END
@@ -808,6 +844,45 @@ Sixteen Bit Device Frames
     Should Receive    0x00ef
     Should Receive    0x4014
 
+Nine Bit Device Frames
+    Prepare Chip Select
+    Execute Command    include @${CURDIR}/spi_recorder.cs
+    Execute Command    machine LoadPlatformDescriptionFromString "recorder: SPI.SpiRecorder @ spi0"
+    Execute Command    sysbus.spi0.recorder Reset
+    Configure Loopback    0x2    0x8    0x2
+    Set Chip Select    0
+    Write Frames    0x1a5
+    Run For    0.001
+    Set Chip Select    1
+    # A 9-bit frame is two bytes, high first and aligned to the right
+    Recorded Should Be    sysbus.spi0.recorder    01 a5 |
+
+Ti Device Frame
+    Prepare Chip Select
+    Execute Command    include @${CURDIR}/spi_recorder.cs
+    Execute Command    machine LoadPlatformDescriptionFromString "recorder: SPI.SpiRecorder @ spi0"
+    Execute Command    sysbus.spi0.recorder Reset
+    Configure Loopback    0x2    0x17    0x2
+    Set Chip Select    0
+    Write Frames    0xa5
+    Run For    0.001
+    Set Chip Select    1
+    Recorded Should Be    sysbus.spi0.recorder    a5 |
+    Should Receive    0x5a
+
+Microwire Device Frame
+    Prepare Chip Select
+    Execute Command    include @${CURDIR}/spi_recorder.cs
+    Execute Command    machine LoadPlatformDescriptionFromString "recorder: SPI.SpiRecorder @ spi0"
+    Execute Command    sysbus.spi0.recorder Reset
+    Configure Loopback    0x2    0x27    0x2
+    Set Chip Select    0
+    Write Frames    0xa5
+    Run For    0.001
+    Set Chip Select    1
+    Recorded Should Be    sysbus.spi0.recorder    a5 00 |
+    Should Receive    0xff
+
 Chip Select Pin Ends The Transmission
     Prepare Chip Select
     Connect Flash
@@ -917,6 +992,43 @@ Dma Transfer Should Be Right
     # RORRIS
     ${ris}=    Read    ${base}    ${SSPRIS}
     Should Be Equal As Integers    ${{int($ris, 0) & 1}}    0    overrun of spi${id}
+
+Long Format Exchange
+    [Arguments]    ${cr0}
+    Execute Command    Clear
+    Prepare SPI
+    Set Quantum    0.0000001
+    Connect Controllers
+    Write    ${CLOCKS_BASE}    0x48    0x800
+    Write    ${SPI1_BASE}    ${SSPCPSR}    0x2
+    Write    ${SPI1_BASE}    ${SSPCR0}    ${cr0}
+    Write    ${SPI1_BASE}    ${SSPCR1}    0x6
+    FOR    ${pin}    IN    8    9    10    11
+        Select Pin Function    ${pin}    1
+    END
+    Write    ${SPI_BASE}    ${SSPCPSR}    0x2
+    Write    ${SPI_BASE}    ${SSPCR0}    ${cr0}
+    Write    ${SPI_BASE}    ${SSPCR1}    0x0
+    Select SPI Pins
+    # Master control/data source and slave data/control source
+    Execute Command    python "[monitor.Machine['sysbus'].WriteByte(0x20010000 + i, (i * 37 + 1) & 0xff) for i in range(256)]"
+    Execute Command    python "[monitor.Machine['sysbus'].WriteByte(0x20012000 + i, (i * 53 + 7) & 0xff) for i in range(256)]"
+    Write    ${SPI_BASE}    ${SSPDMACR}    0x3
+    Write    ${SPI1_BASE}    ${SSPDMACR}    0x3
+    ${dr0}=    Evaluate    hex(int("${SPI_BASE}", 0) + 8)
+    ${dr1}=    Evaluate    hex(int("${SPI1_BASE}", 0) + 8)
+    Start Dma Channel    0    ${dr0}    0x20011000    256    0    ${DMA_INCR_WRITE}    ${DREQ_RX}
+    Start Dma Channel    1    0x20010000    ${dr0}    256    0    4    ${DREQ_TX}
+    Start Dma Channel    2    ${dr1}    0x20013000    256    0    ${DMA_INCR_WRITE}    ${{${DREQ_RX} + 2}}
+    Start Dma Channel    3    0x20012000    ${dr1}    256    0    4    ${{${DREQ_TX} + 2}}
+    Write    ${SPI_BASE}    ${SSPCR1}    0x2
+    Run For    0.1
+    ${master_sent}=    Execute Command    sysbus ReadBytes 0x20010000 256
+    ${slave_sent}=    Execute Command    sysbus ReadBytes 0x20012000 256
+    ${master_received}=    Execute Command    sysbus ReadBytes 0x20011000 256
+    ${slave_received}=    Execute Command    sysbus ReadBytes 0x20013000 256
+    Should Be Equal    ${master_received}    ${slave_sent}    master RX, CR0 ${cr0}
+    Should Be Equal    ${slave_received}    ${master_sent}    slave RX, CR0 ${cr0}
 
 Dma Transfers On Both Controllers
     FOR    ${quantum}    IN    0.00001    0.001

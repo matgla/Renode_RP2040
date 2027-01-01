@@ -44,7 +44,9 @@ spi0:
 
 The device then gets data only while the pin is low, and `FinishTransmission` when it goes high. Without `chipSelectPin`, a pin with the function `SPI0 CSn` ends the transmission.
 
-Frames of 4 to 8 bits are sent as one byte, frames of 16 bits as two, the high one first.
+Frames of 4 to 8 bits are sent as one byte, frames of 9 to 16 bits as two, the high one first
+and aligned to the right. The response is cut to the frame width. In Microwire a registered
+`ISPIPeripheral` gets the 8-bit control byte and then zeros while it answers.
 
 **Several models** are connected through `SPIMultiplexer` of Renode, with one chip select input for each:
 
@@ -73,7 +75,8 @@ gpio:
 ## What works
 
 - Master and slave in all 4 modes, frames of 4 to 16 bits, 8-word FIFOs, loopback
-- CSn, SCK and TX with the levels and times of the hardware, also between frames
+- Motorola, TI and Microwire frames, including back-to-back frames; Microwire is half duplex
+- CSn/FSS, SCK and TX with the levels and times of the hardware, also between frames
 - Speed from `clk_peri` and both dividers. Nothing is sent while `clk_peri` is off
 - Interrupts of both cores: receive, transmit, timeout (32 bit periods) and overrun
 - [DMA](dma.md) requests
@@ -83,8 +86,9 @@ gpio:
 
 **Do not work**
 
-- TI and Microwire frames. They are sent in the Motorola format with a warning
-- Frames of 9 to 15 bits to an `ISPIPeripheral`: only the low byte is sent, with a warning
+- FRF = 3 is reserved and undefined. It is transferred as Motorola with a warning
+- A real device model for the exact width of a 9 to 15-bit frame is not provided; the controller
+  sends two bytes and logs a warning once per width
 
 **Differ from the hardware**
 
@@ -92,7 +96,7 @@ gpio:
 - The DMA requests of a slave wait for the end of the quantum. At high speed the FIFO can overrun, set a shorter quantum then
 - The reset of the block in `RESETS` does not reset the model
 
-Times, idle levels and the rules of the slave are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet.
+Times, idle levels and the rules of the slave, including TI and Microwire, are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet. FRF = 3 remains the documented Motorola-with-warning default.
 
 ## Tests
 

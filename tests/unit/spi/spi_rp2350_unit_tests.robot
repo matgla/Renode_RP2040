@@ -67,6 +67,15 @@ Idle Levels Follow Spo And Cs Stays High
 Waveform Matches The Mode
     Waveform Should Match The Mode
 
+Ti Frame Waveform
+    Ti Frame Waveform
+
+Microwire Frame Waveform
+    Microwire Frame Waveform
+
+Reserved Frame Format
+    Reserved Frame Format
+
 Timing Does Not Depend On Pins Or Phase
     Timing Should Not Depend On Pins Or Phase
 
@@ -118,6 +127,14 @@ Slave Raises The Interrupt Without A Register Access
 Master And Slave Exchange Frames In All Modes
     Master And Slave Exchange Frames In All Modes
 
+Ti Controllers Exchange
+    Connect Controllers
+    Two Controllers In One Machine    0x17
+
+Microwire Controllers Exchange
+    Connect Controllers
+    Two Controllers In One Machine    0x27
+
 Status Register Follows The Fifos
     Status Register Follows The Fifos
 
@@ -144,6 +161,15 @@ Chip Select Pin Ends The Transmission
 Sixteen Bit Device Frames
     Sixteen Bit Device Frames
 
+Nine Bit Device Frames
+    Nine Bit Device Frames
+
+Ti Device Frame
+    Ti Device Frame
+
+Microwire Device Frame
+    Microwire Device Frame
+
 Finish Transmission Comes Once Per Selection
     Finish Transmission Comes Once Per Selection
 
@@ -152,6 +178,12 @@ Multiplexer Connects Two Devices
 
 Dma Transfers On Both Controllers
     Dma Transfers On Both Controllers
+
+Ti Long Exchange
+    Long Format Exchange    0x17
+
+Microwire Long Exchange
+    Long Format Exchange    0x27
 
 Slave Takes A Word When It Is Selected
     Slave Takes A Word When It Is Selected

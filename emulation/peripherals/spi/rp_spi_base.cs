@@ -364,8 +364,16 @@ namespace Antmicro.Renode.Peripherals.SPI
     // SCK and CSn are inputs of a slave
     private void DriveIdle()
     {
-      DriveSck(clockPolarity);
-      DriveCs(true);
+      if (frameFormat == 1)
+      {
+        DriveSck(false);
+        DriveCs(false);
+      }
+      else
+      {
+        DriveSck(frameFormat == 0 ? clockPolarity : false);
+        DriveCs(true);
+      }
       DriveTx(false, false);
     }
 
@@ -427,10 +435,32 @@ namespace Antmicro.Renode.Peripherals.SPI
       switch (state)
       {
         case FrameState.Bits:
-          StepBitsLocked();
+          if (frameFormat == 1)
+          {
+            StepTiBitsLocked();
+          }
+          else if (frameFormat == 2)
+          {
+            StepMicrowireBitsLocked();
+          }
+          else
+          {
+            StepBitsLocked();
+          }
           break;
         case FrameState.Tail:
-          StepTailLocked();
+          if (frameFormat == 1)
+          {
+            StepTiTailLocked();
+          }
+          else if (frameFormat == 2)
+          {
+            StepMicrowireTailLocked();
+          }
+          else
+          {
+            StepTailLocked();
+          }
           break;
         case FrameState.Gap:
           // One half period with CSn high between frames, SPH = 0. The new frame
@@ -467,6 +497,16 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void StartFrameLocked(bool fromFrame = false)
     {
+      if (frameFormat == 1)
+      {
+        StartTiFrameLocked();
+        return;
+      }
+      if (frameFormat == 2)
+      {
+        StartMicrowireFrameLocked(fromFrame, false);
+        return;
+      }
       if (!TakeTx(out shiftTx))
       {
         state = FrameState.Idle;
@@ -481,7 +521,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       // The loopback is inside of the controller
       deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
       deviceResponse = deviceActive ? DeviceTransmitFrame(shiftTx) : (ushort)0;
-      if (frameFormat != 0)
+      if (frameFormat == 3)
       {
         this.Log(LogLevel.Warning, "SPI{0}: Frame format {1} is not implemented, transferring as Motorola", id, frameFormat);
       }
@@ -498,21 +538,97 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
     }
 
+    private void StartTiFrameLocked()
+    {
+      if (!TakeTx(out shiftTx))
+      {
+        state = FrameState.Idle;
+        return;
+      }
+      frameBits = dataSize;
+      framePhase = false; // SPO and SPH do not affect TI
+      shiftTx &= FrameMask(frameBits);
+      half = 0;
+      shiftRx = 0;
+      nextFrameValid = false;
+      deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
+      deviceResponse = deviceActive ? DeviceTransmitFrame(shiftTx) : (ushort)0;
+      state = FrameState.Bits;
+      DriveCs(true);
+      DriveSck(true);
+      DriveTx(false, false);
+      if (!threadRunning)
+      {
+        _executionThread.Start();
+        threadRunning = true;
+      }
+    }
+
+    private void StartMicrowireFrameLocked(bool fromFrame, bool continuation)
+    {
+      if (!TakeTx(out shiftTx))
+      {
+        state = FrameState.Idle;
+        return;
+      }
+      frameBits = dataSize;
+      framePhase = false; // SPO and SPH do not affect Microwire
+      shiftTx &= 0xff; // The control packet is always 8 bits
+      half = 0;
+      shiftRx = 0;
+      microwireContinuation = continuation;
+      deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
+      deviceResponse = deviceActive ? DeviceTransmitMicrowireFrame(shiftTx) : (ushort)0;
+      state = FrameState.Bits;
+      if (!continuation)
+      {
+        DriveCs(false);
+        DriveSck(false);
+        DriveTx(false, !fromFrame);
+      }
+      if (!threadRunning)
+      {
+        _executionThread.Start();
+        threadRunning = true;
+      }
+    }
+
     // Feeds one frame to a registered device: 1 byte for 4-8 bits, 2 bytes high first
-    // for 16 bits. Frames of 9-15 bits have no unit in ISPIPeripheral.
+    // for 9-16 bits. The response is cut to the size of the frame.
     private ushort DeviceTransmitFrame(ushort value)
     {
-      if (frameBits == 16)
+      if (frameBits > 8)
       {
         byte high = RegisteredPeripheral.Transmit((byte)(value >> 8));
         byte low = RegisteredPeripheral.Transmit((byte)value);
-        return (ushort)((high << 8) | low);
-      }
-      if (frameBits > 8)
-      {
-        this.Log(LogLevel.Warning, "SPI{0}: {1}-bit frames cannot be sent to an ISPIPeripheral, sending one byte", id, frameBits);
+        ushort response = (ushort)((high << 8) | low);
+        if (frameBits != 16 && deviceFrameBitsWarned != frameBits)
+        {
+          this.Log(LogLevel.Warning, "SPI{0}: {1}-bit frames need a device model for their exact width", id, frameBits);
+          deviceFrameBitsWarned = frameBits;
+        }
+        return (ushort)(response & FrameMask(frameBits));
       }
       return (ushort)(RegisteredPeripheral.Transmit((byte)value) & FrameMask(frameBits));
+    }
+
+    // Microwire sends an 8-bit control packet, then zeros while the device answers.
+    // The response of the control packet is not received by the master.
+    private ushort DeviceTransmitMicrowireFrame(ushort value)
+    {
+      RegisteredPeripheral.Transmit((byte)value);
+      if (frameBits > 8)
+      {
+        byte high = RegisteredPeripheral.Transmit(0);
+        byte low = RegisteredPeripheral.Transmit(0);
+        if (frameBits != 16 && deviceFrameBitsWarned != frameBits)
+        {
+          this.Log(LogLevel.Warning, "SPI{0}: {1}-bit frames need a device model for their exact width", id, frameBits);
+          deviceFrameBitsWarned = frameBits;
+        }
+        return (ushort)(((high << 8) | low) & FrameMask(frameBits));
+      }
+      return (ushort)(RegisteredPeripheral.Transmit(0) & FrameMask(frameBits));
     }
 
     private static ushort FrameMask(int bits)
@@ -573,9 +689,208 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       if (loopbackMode)
       {
-        return ((shiftTx >> (frameBits - 1 - index)) & 1) != 0;
+        // Microwire is half duplex: TX is released during the data packet.
+        return frameFormat == 2 ? false : ((shiftTx >> (frameBits - 1 - index)) & 1) != 0;
       }
       return ReadRx();
+    }
+
+    private void StepTiBitsLocked()
+    {
+      ++half;
+      if (half == 1)
+      {
+        // The first half of the FSS pulse: SCK falls and TX becomes enabled.
+        DriveSck(false);
+        DriveTx(false, true);
+        return;
+      }
+      if (half == 2)
+      {
+        // FSS goes low and the first data bit is presented on the rising edge.
+        DriveCs(false);
+        PresentBitLocked(0);
+        DriveSck(true);
+        return;
+      }
+      if ((half & 1) == 1)
+      {
+        // TI samples RX on the falling edge.
+        int index = (half - 3) / 2;
+        bool bit = CaptureBitLocked(index);
+        DriveSck(false);
+        shiftRx = (ushort)((shiftRx << 1) | Convert.ToUInt16(bit));
+        if (index == frameBits - 1)
+        {
+          PushReceivedLocked(shiftRx);
+          shiftRx = 0;
+          if (nextFrameValid)
+          {
+            // The next FSS pulse started on the previous LSB rising edge. This
+            // falling edge is its first half; the next rising edge starts data.
+            frameBits = dataSize;
+            framePhase = false;
+            shiftTx = (ushort)(nextShiftTx & FrameMask(frameBits));
+            half = 1;
+            deviceActive = !loopbackMode && RegisteredPeripheral != null && (chipSelectPin < 0 || chipSelectLow);
+            deviceResponse = deviceActive ? DeviceTransmitFrame(shiftTx) : (ushort)0;
+            nextFrameValid = false;
+            DriveTx(false, true);
+          }
+          else
+          {
+            state = FrameState.Tail;
+            tailStep = 0;
+          }
+        }
+        return;
+      }
+      // Both devices present TX on the rising edge. On the last LSB rising
+      // edge the next FSS pulse starts, before the LSB is captured.
+      int nextIndex = half / 2 - 1;
+      PresentBitLocked(nextIndex);
+      DriveSck(true);
+      if (half == 2 * frameBits && MasterCanStart() && TakeTx(out nextShiftTx))
+      {
+        nextFrameValid = true;
+        DriveCs(true);
+        FinishDeviceFrameLocked();
+      }
+    }
+
+    private void StepTiTailLocked()
+    {
+      ++tailStep;
+      if (tailStep == 1)
+      {
+        DriveSck(false);
+        DriveTx(false, true);
+        return;
+      }
+      DriveCs(false);
+      DriveTx(false, false);
+      FinishDeviceFrameLocked();
+      if (MasterCanStart())
+      {
+        StartFrameLocked();
+      }
+      else
+      {
+        state = FrameState.Idle;
+        EndBusyLocked();
+      }
+    }
+
+    private bool MicrowireControlBitLocked(int index)
+    {
+      return ((shiftTx >> (7 - index)) & 1) != 0;
+    }
+
+    private void StepMicrowireBitsLocked()
+    {
+      ++half;
+      if (half == 1)
+      {
+        DriveTx(MicrowireControlBitLocked(0), !microwireContinuation);
+        DriveSck(false);
+        return;
+      }
+      if (half == 2)
+      {
+        if (microwireContinuation)
+        {
+          DriveTx(MicrowireControlBitLocked(0), true);
+        }
+        DriveSck(true); // Control RX is sampled here, but is not stored yet.
+        return;
+      }
+      if (half <= 16)
+      {
+        if ((half & 1) == 1)
+        {
+          DriveTx(MicrowireControlBitLocked(half / 2), true);
+          DriveSck(false);
+        }
+        else
+        {
+          DriveSck(true);
+        }
+        return;
+      }
+      if (half == 17)
+      {
+        // The falling edge after the control packet; TX is released.
+        DriveSck(false);
+        DriveTx(false, false);
+        return;
+      }
+      if (half == 18)
+      {
+        DriveSck(true); // One wait clock before the data packet.
+        return;
+      }
+      if (half == 19)
+      {
+        DriveSck(false);
+        return;
+      }
+      if ((half & 1) == 0)
+      {
+        // Data RX is sampled on the rising edge, DSS + 1 bits.
+        int index = (half - 20) / 2;
+        bool bit = CaptureBitLocked(index);
+        DriveSck(true);
+        shiftRx = (ushort)((shiftRx << 1) | Convert.ToUInt16(bit));
+        if (index == frameBits - 1)
+        {
+          PushReceivedLocked(shiftRx);
+          shiftRx = 0;
+          if (MasterCanStart())
+          {
+            // The next control packet follows directly; no tail clock between frames.
+            StartMicrowireFrameLocked(true, true);
+          }
+          else
+          {
+            state = FrameState.Tail;
+            tailStep = 0;
+          }
+        }
+      }
+      else
+      {
+        DriveSck(false);
+      }
+    }
+
+    private void StepMicrowireTailLocked()
+    {
+      ++tailStep;
+      if (tailStep == 1)
+      {
+        DriveSck(false); // The falling edge after the last data bit.
+        return;
+      }
+      DriveCs(true);
+      DriveTx(false, false);
+      FinishDeviceFrameLocked();
+      if (MasterCanStart())
+      {
+        StartFrameLocked();
+      }
+      else
+      {
+        state = FrameState.Idle;
+        EndBusyLocked();
+      }
+    }
+
+    private void FinishDeviceFrameLocked()
+    {
+      if (chipSelectPin < 0 && RegisteredPeripheral != null && CsPinsSelected())
+      {
+        RegisteredPeripheral.FinishTransmission();
+      }
     }
 
     private void StepTailLocked()
@@ -637,6 +952,8 @@ namespace Antmicro.Renode.Peripherals.SPI
         return;
       }
       state = FrameState.Idle;
+      nextFrameValid = false;
+      microwireContinuation = false;
       if (chipSelectPin < 0 && RegisteredPeripheral != null && CsPinsSelected())
       {
         RegisteredPeripheral.FinishTransmission();
@@ -729,17 +1046,39 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       if ((Mask(Func(RpGpioFunction.SPI0_SCK)) >> pin & 1UL) != 0)
       {
-        SlaveClockEdge(value);
+        if (frameFormat == 1)
+        {
+          SlaveTiClockEdge(value);
+        }
+        else if (frameFormat == 2)
+        {
+          SlaveMicrowireClockEdge(value);
+        }
+        else
+        {
+          SlaveClockEdge(value);
+        }
       }
       else if ((Mask(Func(RpGpioFunction.SPI0_CSN)) >> pin & 1UL) != 0)
       {
-        UpdateSlaveSelect();
+        if (frameFormat == 1)
+        {
+          UpdateTiSlaveSelect(value);
+        }
+        else
+        {
+          UpdateSlaveSelect();
+        }
       }
     }
 
     // CSn high drops a frame that is not complete. Without a pin CSn is 0, the slave is selected
     private void UpdateSlaveSelect()
     {
+      if (frameFormat == 1)
+      {
+        return; // TI FSS is handled by UpdateTiSlaveSelect
+      }
       bool level;
       lock (fifoLock)
       {
@@ -752,7 +1091,203 @@ namespace Antmicro.Renode.Peripherals.SPI
         slaveSelected = selected;
         slaveInFrame = false;
         slaveFrameDone = false;
+        slaveNextValid = false;
+        slaveMicrowireWait = false;
+        slaveMicrowireData = false;
         level = selected && BeginSlaveFrame();
+        if (frameFormat == 2)
+        {
+          level = false;
+        }
+      }
+      DriveSlaveTx(level);
+      NotifySlave();
+    }
+
+    private bool SlaveBitLocked()
+    {
+      if (!slaveLoaded)
+      {
+        slaveLoaded = true;
+        slaveShiftTx = 0;
+      }
+      return slaveBitsCaptured < frameBits && ((slaveShiftTx >> (frameBits - 1 - slaveBitsCaptured)) & 1) != 0;
+    }
+
+    private void UpdateTiSlaveSelect(bool value)
+    {
+      bool level = txLevel;
+      lock (fifoLock)
+      {
+        if (!masterSlaveSelect || !synchronousSerialPort)
+        {
+          return;
+        }
+        if (value)
+        {
+          // FSS high starts a sync pulse. A pulse on the last LSB rising edge
+          // also announces the next frame.
+          if (!slaveInFrame || slaveFrameDone)
+          {
+            slaveSelected = true;
+            level = BeginSlaveFrame();
+            slaveTiSync = true;
+          }
+          else if (slaveBitsCaptured == frameBits - 1)
+          {
+            slaveNextValid = TakeTx(out slaveNextShiftTx);
+            slaveTiSync = true;
+          }
+          else
+          {
+            // An unexpected early FSS pulse starts a new selection.
+            slaveInFrame = false;
+            slaveFrameDone = true;
+            slaveSelected = true;
+            level = BeginSlaveFrame();
+            slaveTiSync = true;
+          }
+        }
+        else if (slaveTiSync)
+        {
+          slaveTiSync = false;
+          if (slaveInFrame)
+          {
+            level = SlaveBitLocked();
+          }
+        }
+        else if (slaveFrameDone)
+        {
+          slaveSelected = false;
+          slaveInFrame = false;
+          level = false;
+        }
+      }
+      DriveSlaveTx(level);
+      NotifySlave();
+    }
+
+    private void SlaveTiClockEdge(bool sck)
+    {
+      bool level = txLevel;
+      lock (fifoLock)
+      {
+        if (!slaveSelected)
+        {
+          return;
+        }
+        if (slaveTiSync)
+        {
+          if (!sck && slaveInFrame && slaveBitsCaptured == frameBits - 1)
+          {
+            // This is both the previous LSB capture and the first half of the
+            // next FSS pulse. Start the next frame without losing that bit.
+            bool hasNext = slaveNextValid;
+            ushort next = slaveNextShiftTx;
+            CaptureSlaveBit();
+            slaveNextValid = false;
+            frameBits = dataSize;
+            framePhase = false;
+            slaveShiftTx = hasNext ? next : (ushort)0;
+            slaveLoaded = hasNext;
+            slaveShiftRx = 0;
+            slaveBitsCaptured = 0;
+            slaveInFrame = true;
+            slaveFrameDone = false;
+            slaveSelected = true;
+            slaveTiSync = false;
+            level = SlaveBitLocked();
+          }
+        }
+        else if (slaveInFrame)
+        {
+          if (sck)
+          {
+            level = SlaveBitLocked(); // TI presents TX on the rising edge
+          }
+          else
+          {
+            CaptureSlaveBit(); // and samples RX on the falling edge
+            if (slaveFrameDone)
+            {
+              slaveSelected = false;
+              level = false;
+            }
+          }
+        }
+      }
+      DriveSlaveTx(level);
+      NotifySlave();
+    }
+
+    private void SlaveMicrowireClockEdge(bool sck)
+    {
+      bool level = txLevel;
+      lock (fifoLock)
+      {
+        if (!slaveSelected || !slaveInFrame)
+        {
+          return;
+        }
+        if (!slaveMicrowireData)
+        {
+          if (sck)
+          {
+            if (slaveMicrowireWait)
+            {
+              slaveMicrowireWait = false;
+              slaveMicrowireData = true; // The following falling edge drives data bit 0
+              slaveBitsCaptured = 0;
+            }
+            else
+            {
+              // Control RX is sampled on rising edges; no data is received yet.
+              slaveShiftRx = (ushort)((slaveShiftRx << 1) | Convert.ToUInt16(ReadRx()));
+              if (++slaveBitsCaptured == 8)
+              {
+                PushRx(slaveShiftRx);
+                dreqDirty = true;
+                interruptDirty = true;
+                slaveShiftRx = 0;
+                slaveBitsCaptured = 0;
+                slaveMicrowireWait = true;
+              }
+            }
+          }
+        }
+        else if (sck)
+        {
+          // The master samples data on rising edges. Count them to present the
+          // following bit on the next falling edge.
+          if (slaveBitsCaptured < frameBits)
+          {
+            ++slaveBitsCaptured;
+          }
+          if (slaveBitsCaptured == frameBits)
+          {
+            slaveNextValid = TakeTx(out slaveNextShiftTx);
+          }
+        }
+        else if (slaveNextValid)
+        {
+          // The next control packet follows the last data bit without a tail clock.
+          slaveShiftTx = slaveNextShiftTx;
+          slaveLoaded = true;
+          slaveNextValid = false;
+          slaveMicrowireData = false;
+          slaveMicrowireWait = false;
+          slaveShiftRx = 0;
+          slaveBitsCaptured = 0;
+          level = false;
+        }
+        else if (slaveBitsCaptured < frameBits)
+        {
+          level = SlaveBitLocked();
+        }
+        else
+        {
+          level = false;
+        }
       }
       DriveSlaveTx(level);
       NotifySlave();
@@ -808,9 +1343,14 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool BeginSlaveFrame()
     {
       frameBits = dataSize;
-      framePhase = clockPhase;
+      framePhase = frameFormat == 0 ? clockPhase : false;
       slaveShiftTx = 0;
       slaveShiftRx = 0;
+      slaveNextShiftTx = 0;
+      slaveNextValid = false;
+      slaveTiSync = false;
+      slaveMicrowireWait = false;
+      slaveMicrowireData = false;
       slaveBitsCaptured = 0;
       slaveInFrame = true;
       slaveFrameDone = false;
@@ -840,7 +1380,10 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void DriveSlaveTx(bool level)
     {
-      var enable = slaveSelected && !slaveModeDisabled;
+      bool formatEnabled = frameFormat == 0
+        || (frameFormat == 1 && (!slaveTiSync || slaveBitsCaptured == frameBits - 1))
+        || (frameFormat == 2 && slaveMicrowireData);
+      var enable = slaveSelected && !slaveModeDisabled && formatEnabled;
       if (level != txLevel || (enable || txAlwaysEnabled) != txEnable)
       {
         DriveTx(level, enable);
@@ -876,6 +1419,11 @@ namespace Antmicro.Renode.Peripherals.SPI
         slaveFrameDone = false;
         slaveSelected = false;
         slaveLoaded = false;
+        slaveNextShiftTx = 0;
+        slaveNextValid = false;
+        slaveTiSync = false;
+        slaveMicrowireWait = false;
+        slaveMicrowireData = false;
         lock (fifoLock)
         {
           rxBuffer.Clear();
@@ -900,8 +1448,12 @@ namespace Antmicro.Renode.Peripherals.SPI
         timeoutCount = 0;
         shiftTx = 0;
         shiftRx = 0;
+        nextShiftTx = 0;
+        nextFrameValid = false;
+        microwireContinuation = false;
         deviceActive = false;
         deviceResponse = 0;
+        deviceFrameBitsWarned = 0;
         interruptMask = 0;
         receiveOverrun = false;
         receiveTimeout = false;
@@ -926,9 +1478,8 @@ namespace Antmicro.Renode.Peripherals.SPI
       }
       if (state == FrameState.Idle || state == FrameState.Timeout)
       {
-        // The outputs of SCK and CSn depend on the mode
-        DriveSck(clockPolarity);
-        DriveCs(true);
+        // The outputs of SCK and CSn depend on the frame format
+        DriveIdle();
       }
       UpdateSlaveSelect();
       if (masterSlaveSelect)
@@ -945,7 +1496,14 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithValueField(0, 4, valueProviderCallback: _ => (ulong)(dataSize - 1),
           writeCallback: (_, value) => dataSize = (byte)(value + 1), name: "SSPCR0_DSS")
         .WithValueField(4, 2, valueProviderCallback: _ => (ulong)frameFormat,
-          writeCallback: (_, value) => frameFormat = (byte)value, name: "SSPCR0_FRF")
+          writeCallback: (_, value) =>
+          {
+            frameFormat = (byte)value;
+            if (state == FrameState.Idle || state == FrameState.Timeout)
+            {
+              DriveIdle();
+            }
+          }, name: "SSPCR0_FRF")
         .WithFlag(6, valueProviderCallback: _ => clockPolarity,
           writeCallback: (_, value) =>
           {
@@ -1179,8 +1737,12 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool receiveTimeout;
     private ushort shiftTx;
     private ushort shiftRx;
+    private ushort nextShiftTx;
+    private bool nextFrameValid;
+    private bool microwireContinuation;
     private bool deviceActive;
     private ushort deviceResponse;
+    private int deviceFrameBitsWarned;
     private bool threadRunning;
     private volatile bool interruptDirty;
     private volatile bool dreqDirty;
@@ -1202,6 +1764,11 @@ namespace Antmicro.Renode.Peripherals.SPI
     private bool slaveLoaded;
     private ushort slaveShiftTx;
     private ushort slaveShiftRx;
+    private ushort slaveNextShiftTx;
+    private bool slaveNextValid;
+    private bool slaveTiSync;
+    private bool slaveMicrowireWait;
+    private bool slaveMicrowireData;
     private int slaveBitsCaptured;
 
     private enum Registers
