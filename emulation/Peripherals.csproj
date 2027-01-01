@@ -47,7 +47,9 @@
     <Compile Include="peripherals/gpio/rp2040_qspi_pads.cs" />
     
     <!-- Timer -->
+    <Compile Include="peripherals/timer/rp_timer_base.cs" />
     <Compile Include="peripherals/timer/rp2040_timer.cs" />
+    <Compile Include="peripherals/timer/rp2350_timer.cs" />
     <Compile Include="peripherals/timer/rp2350_ticks.cs" />
     
     <!-- PWM -->

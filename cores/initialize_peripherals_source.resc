@@ -47,8 +47,12 @@ include $ORIGIN/../emulation/peripherals/timer/rp2350_ticks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Ticks"
 include $ORIGIN/../emulation/peripherals/watchdog/rp2040_watchdog.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2040Watchdog"
+include $ORIGIN/../emulation/peripherals/timer/rp_timer_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RpTimerBase"
 include $ORIGIN/../emulation/peripherals/timer/rp2040_timer.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2040Timer"
+include $ORIGIN/../emulation/peripherals/timer/rp2350_timer.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Timer"
 
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_pads.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040Pads"

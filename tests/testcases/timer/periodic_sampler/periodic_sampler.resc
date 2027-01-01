@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/timer/periodic_sampler/periodic_sampler.elf
+
+include $ORIGIN/../../../prepare.resc
+showAnalyzer sysbus.uart0

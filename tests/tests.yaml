@@ -14,6 +14,7 @@
 - testcases/clocks/hello_gpout/hello_gpout.robot
 - testcases/timer/hello_timer/hello_timer.robot
 - testcases/timer/timer_lowlevel/timer_lowlevel.robot
+- testcases/timer/periodic_sampler/periodic_sampler.robot
 - testcases/divider/hello_divider/hello_divider.robot
 - testcases/dma/channel_irq/channel_irq.robot
 - testcases/dma/control_blocks/control_blocks.robot

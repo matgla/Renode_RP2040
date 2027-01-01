@@ -132,9 +132,8 @@ ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
     clocks: clocks
 }
 
-timer0: Timers.RP2040Timer @ sysbus 0x400b0000 {
+timer0: Timers.RP2350Timer @ sysbus 0x400b0000 {
     address: 0x400b0000;
-    interruptRegistersOffset: 0x3c;
     ticks: ticks;
     tickGenerator: 2
 }
@@ -145,9 +144,8 @@ timer0:
     IRQ2 -> nvic0@2
     IRQ3 -> nvic0@3
 
-timer1: Timers.RP2040Timer @ sysbus 0x400b8000 {
+timer1: Timers.RP2350Timer @ sysbus 0x400b8000 {
     address: 0x400b8000;
-    interruptRegistersOffset: 0x3c;
     ticks: ticks;
     tickGenerator: 3
 }

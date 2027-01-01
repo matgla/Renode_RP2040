@@ -69,6 +69,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
+| [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | ✅ | ✅ |  |
 | [watchdog/hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | ✅ | ✅ |  |
 
 The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, to avoid floating-point formatting through the unmodelled DCP.
