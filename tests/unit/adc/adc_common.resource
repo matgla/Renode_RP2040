@@ -90,6 +90,12 @@ Set Quantum
     [Arguments]    ${seconds}
     Execute Command    emulation SetGlobalQuantum "${seconds}"
 
+# START_ONCE written together with EN is lost on hardware, so EN comes first
+Enable ADC
+    Write ADC    ${ADC_CS}    ${ADC_EN}
+    Run For    0.000002
+    ADC Bits Should Be    ${ADC_CS}    ${ADC_READY}    ${ADC_READY}
+
 Read Fifo
     ${value}=    Read ADC    ${ADC_FIFO}
     RETURN    ${value}

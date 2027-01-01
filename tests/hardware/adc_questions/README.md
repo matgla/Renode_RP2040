@@ -4,8 +4,8 @@ Measures ADC behaviour that the datasheets do not settle: `READY`, `DIV` below 9
 `EN` and `START_MANY` cleared in a conversion, `AINSEL` with `RROBIN`, thresholds, DMA requests, and the
 aliases of `FCS` and `FIFO`.
 
-RP2350 was measured on two Pico Plus 2 boards (`CPUID` 0x411fd210, RP2350B), twice on one and once on the
-other, each time after a rescue reset. Flags and levels were the same, times differed by less than 1 cycle
+RP2350 was measured on two Pico Plus 2 boards (`CPUID` 0x411fd210, RP2350B), several times on each,
+each time after a rescue reset. Flags and levels were the same, times differed by less than 1 cycle
 of `clk_adc`. RP2040 is not measured.
 
 Times are in cycles of `clk_adc`. An access to a register of the ADC takes 6-8 of them itself, so the
@@ -24,6 +24,7 @@ absolute times are not more exact than that. Periods are averages of 64 samples.
 | `START_MANY`, between conversions | `READY` = 1 |
 | `EN` = 0 in a conversion | `READY` = 0, the conversion is lost, `START_MANY` stays and works again after `EN` = 1 |
 | `START_ONCE` with `EN` = 0 | ignored, also after `EN` = 1 |
+| `EN` and `START_ONCE` in one write, `EN` was 0 | the start is lost, `READY` = 1 without a sample |
 | `START_ONCE` in a conversion | ignored |
 | `START_MANY` = 0 in a conversion | the conversion ends normally and its sample goes to the FIFO |
 | `AINSEL` changed in a conversion | no effect on its result, the input is sampled at the start |

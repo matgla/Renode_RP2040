@@ -28,15 +28,18 @@ Reset Values
 
 Single Conversion Takes 96 Cycles
     Write ADC    ${ADC_FCS}    ${FCS_EN}
-    Write ADC    ${ADC_CS}    ${ADC_EN}
+    Enable ADC
     Write ADC    ${ADC_CS}    0x5
-    Run For    0.000004
+    # 96 cycles are 8 us
+    Run For    0.000007
     ADC Bits Should Be    ${ADC_CS}    ${ADC_READY}    0
-    # The monitor quantum is 1 us; the 96-cycle conversion is observed at 9 us.
-    Run For    0.000005
+    ADC Bits Should Be    ${ADC_FCS}    ${ADC_LEVEL_MASK}    0
+    Run For    0.000002
     ADC Bits Should Be    ${ADC_CS}    ${ADC_READY}    ${ADC_READY}
+    ADC Bits Should Be    ${ADC_FCS}    ${ADC_LEVEL_MASK}    0x10000
 
 Fifo Shift Is Applied On The Write
+    Enable ADC
     Set Default Voltage    0    1.6
     Write ADC    ${ADC_FCS}    ${{${FCS_EN} | ${FCS_SHIFT}}}
     Write ADC    ${ADC_CS}    0x5
@@ -46,7 +49,9 @@ Fifo Shift Is Applied On The Write
     Should Be Equal As Integers    ${value}    0x7c
 
 Fifo Over Keeps Old Samples And Under Is Set
-    Set Default Voltage    0    0.4
+    Enable ADC
+    # 9 different voltages: 0.1, 0.2 ... 0.9 V, the last one has to be lost
+    Feed Samples    0    0.1    0.1    9
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     FOR    ${i}    IN RANGE    9
         Write ADC    ${ADC_CS}    0x5
@@ -57,7 +62,8 @@ Fifo Over Keeps Old Samples And Under Is Set
     Should Be Equal As Integers    ${over}    1
     FOR    ${i}    IN RANGE    8
         ${value}=    Read Fifo
-        Should Be Equal As Integers    ${value}    0x1f0
+        ${expected}=    Evaluate    round((${i} + 1) * 0.1 / 3.3 * 4095)
+        Should Be Equal As Integers    ${value}    ${expected}
     END
     Read Fifo
     ${fcs}=    Read ADC    ${ADC_FCS}
@@ -65,6 +71,7 @@ Fifo Over Keeps Old Samples And Under Is Set
     Should Be Equal As Integers    ${under}    1
 
 Clock Zero Pauses And Resumes
+    Enable ADC
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5
     Run For    0.000004
@@ -76,6 +83,7 @@ Clock Zero Pauses And Resumes
     ADC Bits Should Be    ${ADC_FCS}    ${ADC_LEVEL_MASK}    0x10000
 
 Fed Samples Are Used In Order
+    Enable ADC
     Feed Samples    0    0.4    0.8    2
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     FOR    ${i}    IN RANGE    2
@@ -147,18 +155,19 @@ A5 Stop Many Finishes The Conversion
 
 A6 Integer Divider
     [Tags]    robot:skip-on-failure    A6
-    Divider Sample Count    0xc800    0.032    1909    1910
+    Divider Sample Count    0xc800    0.032    1907    1909
 
 A6 Fractional Divider
     [Tags]    robot:skip-on-failure    A6
-    Divider Sample Count    0xc880    0.032    1905    1906
+    Divider Sample Count    0xc880    0.032    1903    1905
 
 A7 Divider Below Conversion Time
     [Tags]    robot:skip-on-failure    A7
-    Divider Sample Count    0x3200    0.016    1881    1883
+    Divider Sample Count    0x3200    0.016    1879    1881
 
 A9 Waiting Samples Are Requested By Dma
     [Tags]    robot:skip-on-failure    A9
+    Enable ADC
     Set Default Voltage    0    0.4
     Write ADC    ${ADC_FCS}    0x01000009
     FOR    ${i}    IN RANGE    4
@@ -171,6 +180,7 @@ A9 Waiting Samples Are Requested By Dma
     Should Be Equal As Integers    ${left}    0
 
 A10 Threshold Does Not Delay Dma
+    Enable ADC
     Set Default Voltage    0    0.4
     Write ADC    ${ADC_FCS}    0x04000009
     Start Adc Dma    4
@@ -188,10 +198,11 @@ A11 Positive Out Of Range Voltage Is Clamped
 
 A11 Negative Out Of Range Voltage Is Clamped
     [Tags]    robot:skip-on-failure    A11
-    Out Of Range Voltage Is Clamped    -1    0xfff
+    Out Of Range Voltage Is Clamped    -1    0
 
 A12 Reference Is The Adc Supply
     [Tags]    robot:skip-on-failure    A12
+    Enable ADC
     Write Register    ${PADS_BASE}    0x00    1
     Set Default Voltage    0    1.65
     Write ADC    ${ADC_FCS}    ${FCS_EN}
@@ -211,6 +222,7 @@ A13 Set Alias Does Not Clear Under
 
 A14 Reset Clears The Fifo
     [Tags]    robot:skip-on-failure    A14
+    Enable ADC
     Set Default Voltage    0    0.4
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5
@@ -220,6 +232,7 @@ A14 Reset Clears The Fifo
 
 A17 Start Once Reads Zero During Conversion
     [Tags]    robot:skip-on-failure    A17
+    Enable ADC
     Write ADC    ${ADC_CS}    0x5
     ADC Should Be    ${ADC_CS}    0x1
 
@@ -248,6 +261,7 @@ A18 Div Write Restarts Conversion
 
 A19 Round Robin Advances After Start Once
     [Tags]    robot:skip-on-failure    A19
+    Enable ADC
     Write ADC    ${ADC_CS}    0x60005
     Run For    0.00001
     ${cs}=    Read ADC    ${ADC_CS}
@@ -256,6 +270,7 @@ A19 Round Robin Advances After Start Once
 
 A20 Disable Clears Ready
     [Tags]    robot:skip-on-failure    A20
+    Enable ADC
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5
     Run For    0.00001
@@ -271,8 +286,17 @@ A20 Start Once While Disabled Is Ignored
     ${level}=    Fifo Level
     Should Be Equal As Integers    ${level}    0
 
+A22 Start Once Together With Enable Is Lost
+    [Tags]    robot:skip-on-failure    A22
+    Write ADC    ${ADC_FCS}    ${FCS_EN}
+    Write ADC    ${ADC_CS}    0x5
+    Run For    0.00002
+    ${level}=    Fifo Level
+    Should Be Equal As Integers    ${level}    0
+
 A21 Alias Fifo Read Does Not Pop
     [Tags]    robot:skip-on-failure    A21
+    Enable ADC
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     FOR    ${i}    IN RANGE    2
         Write ADC    ${ADC_CS}    0x5
@@ -284,6 +308,9 @@ A21 Alias Fifo Read Does Not Pop
 
 *** Keywords ***
 
+# The divider ticks every 1 + INT + FRAC/256 cycles from the write to DIV, the first conversion waits for the first
+# tick. A tick is lost when the previous conversion started less than 97 cycles before. RESULT is the index of the last
+# sample, counted from 0: 1908, 1904 and 1880 for the three dividers, +-1 for the end of the quantum.
 Divider Sample Count
     [Arguments]    ${div}    ${seconds}    ${minimum}    ${maximum}
     Feed Samples    0    0    0.000805860805860806    4000
@@ -298,6 +325,7 @@ Divider Sample Count
 
 Out Of Range Voltage Is Clamped
     [Arguments]    ${voltage}    ${expected}
+    Enable ADC
     Set Default Voltage    0    ${voltage}
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5

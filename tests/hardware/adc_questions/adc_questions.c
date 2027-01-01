@@ -414,6 +414,13 @@ void adc_measure(volatile struct adc_results *r)
     r->off_once_on = CS;
     r->off_once_level = FCS;
 
+    reset_adc();
+    FCS = F_EN;
+    CS = EN | ONCE;
+    wait(300);
+    r->same_cs = CS;
+    r->same_level = FCS;
+
     start(0, F_EN);
     begin = now();
     REG(adc + SET) = ONCE;

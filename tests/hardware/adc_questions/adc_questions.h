@@ -56,6 +56,8 @@
     X(off_once_later, "  200 later: CS")                                                                       \
     X(off_once_on, "  EN = 1, 200 later: CS")                                                                  \
     X(off_once_level, "  FCS")                                                                                 \
+    X(same_cs, "EN and START_ONCE in one write after a reset, 300 later: CS")                                  \
+    X(same_level, "  FCS")                                                                                     \
     X(twice_time, "T START_ONCE again at 50: first start to READY")                                            \
     X(twice_level, "  300 later: FCS")                                                                         \
     X(stop_cs, "START_MANY = 0 at 40: CS")                                                                     \
