@@ -2,36 +2,36 @@ name: Renode RP2040 Linux - PIO Benchmark
 
 on:
   workflow_call:
+    inputs:
+      image:
+        description: Image from ci_image.yml
+        required: true
+        type: string
 
 jobs:
   benchmark:
     name: "PIO Benchmark"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
+    container:
+      image: ${{ inputs.image }}
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ github.token }}
     timeout-minutes: 45
     permissions:
       contents: read
+      packages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
-        with:
-          name: pico-examples
-          path: tests/pico-examples/build
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: peripherals-dll
           path: emulation/bin/Release
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '10.0.x'
-      - name: Download Renode
+      - name: Use pico-examples of the image
         shell: bash
-        run: |
-          wget -q https://github.com/renode/renode/releases/download/v1.17.1/renode-1.17.1.linux-portable.tar.gz
-          mkdir -p renode
-          tar -xzf renode-1.17.1.linux-portable.tar.gz -C renode --strip-components=1
+        run: ln -s "$PICO_EXAMPLES" tests/pico-examples
       - name: Build the version to compare with
         shell: bash
         env:
@@ -43,14 +43,14 @@ jobs:
             exit 0
           fi
           git worktree add --detach "$RUNNER_TEMP/base" "$BASE"
-          dotnet build "$RUNNER_TEMP/base/emulation/Peripherals.csproj" -c Release /p:RenodePath="$PWD/renode"
+          dotnet build "$RUNNER_TEMP/base/emulation/Peripherals.csproj" -c Release
           echo "BASELINE=-b $RUNNER_TEMP/base" >> "$GITHUB_ENV"
       - name: Run Benchmark
         shell: bash
         run: |
-          python3 benchmarks/run_benchmarks.py -e renode/renode $BASELINE \
+          python3 benchmarks/run_benchmarks.py $BASELINE \
             --json benchmark.json --markdown "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark
@@ -60,14 +60,14 @@ jobs:
     name: "PIO Benchmark History"
     needs: [benchmark]
     if: github.event_name == 'push'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: write
     concurrency:
       group: benchmark-history
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
         with:
           name: benchmark
           path: ${{ runner.temp }}

@@ -69,7 +69,7 @@ python3 scripts/run_unit_tests.py             # unit tests
 - [Configuration](docs/configuration.md): boards, Pico 2, accuracy, building
 - [Peripherals](docs/peripherals/README.md), their limitations, and [what is missing](docs/todo.md)
 - [Board editor](docs/board_editor.md)
-- [Tested examples](docs/tests.md), [I2C unit tests](docs/i2c_unit_testing.md), [profiling of tests](docs/profiling.md)
+- [Tested examples](docs/tests.md), [I2C unit tests](docs/i2c_unit_testing.md), [profiling of tests](docs/profiling.md), [CI](docs/ci.md)
 
 # License
 

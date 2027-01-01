@@ -1,0 +1,7 @@
+# Only what ci/Dockerfile copies
+*
+!scripts/build_pico_examples.sh
+!scripts/repo_lock.py
+!tests/pico_examples_revision
+!tests/pico_examples_patches
+!tests/requirements.txt

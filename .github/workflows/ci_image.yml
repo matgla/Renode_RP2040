@@ -1,0 +1,66 @@
+name: CI image
+
+# Gives the image of the Linux jobs (ci/Dockerfile). It is built only when its tag, a hash of its inputs,
+# is not in the registry yet, otherwise this takes a few seconds.
+
+on:
+  workflow_call:
+    outputs:
+      image:
+        description: Image with its tag
+        value: ${{ jobs.image.outputs.image }}
+
+jobs:
+  image:
+    name: "Image"
+    runs-on: ubuntu-26.04
+    permissions:
+      contents: read
+      packages: write
+    # Unit and integration tests of one commit ask for the same image, the second one waits for the first
+    concurrency:
+      group: ci-image-${{ github.sha }}
+    outputs:
+      image: ${{ steps.tag.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Look for the image
+        id: tag
+        shell: bash
+        run: |
+          NAME="ghcr.io/${GITHUB_REPOSITORY,,}-ci"
+          IMAGE="$NAME:$(./ci/image_tag.sh)"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          if docker manifest inspect "$IMAGE" > /dev/null; then
+            echo "$IMAGE exists"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Forks can't push images
+        if: steps.tag.outputs.exists == 'false' && github.event.pull_request.head.repo.fork
+        shell: bash
+        run: |
+          echo "::error::This pull request changes the CI image (see ci/image_tag.sh) and a fork can't push it." \
+               "A maintainer has to push the branch to this repository first, see docs/ci.md"
+          exit 1
+      - uses: docker/setup-buildx-action@v4
+        if: steps.tag.outputs.exists == 'false'
+      - uses: docker/build-push-action@v7
+        if: steps.tag.outputs.exists == 'false'
+        with:
+          context: .
+          file: ci/Dockerfile
+          push: true
+          tags: ${{ steps.tag.outputs.image }}
+          # Links the package with this repository
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          # Keeps also the layers of pico-examples, so other changes do not build them again
+          cache-from: type=registry,ref=${{ steps.tag.outputs.name }}:buildcache
+          cache-to: type=registry,ref=${{ steps.tag.outputs.name }}:buildcache,mode=max

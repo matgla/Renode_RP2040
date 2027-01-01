@@ -18,11 +18,9 @@ jobs:
             test_list: tests/tests_rp2350.yaml
             examples_artifact: pico-examples-pico2
             examples_dir: tests/pico-examples/build_pico2
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v7
       - name: Create GIT Identity
         shell: bash
         run: |
@@ -39,14 +37,14 @@ jobs:
         run: |
           pip3 install --break-system-packages -r tests/requirements.txt
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: ${{ matrix.examples_artifact }}
           path: ${{ matrix.examples_dir }}
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: peripherals-dll
           path: emulation/bin/Release
@@ -57,7 +55,7 @@ jobs:
           # Set PYTHONPATH so Renode can find installed Python packages
           export PYTHONPATH=$(python3 -c "import site; print(site.getsitepackages()[0])")
           python3 ./scripts/run_tests.py -r 3 -f ${{ matrix.test_list }} -j 0
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: run-artifacts-macos-${{ matrix.chip }}

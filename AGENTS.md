@@ -73,6 +73,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── initialize_peripherals_source.resc # Source-mode peripheral loader
 │   ├── load_firmware.py      # `loadFirmware`, `loadBootrom`, `bootFromFlash` monitor commands
 │   └── load_peripherals.py   # DLL loader helper script
+├── ci/                        # Image of the Linux CI jobs, see docs/ci.md
 ├── emulation/                 # C# peripheral implementations
 │   ├── peripherals/          # Main peripheral implementations
 │   │   ├── adc/              # ADC peripheral
@@ -299,6 +300,10 @@ Run successfully 'example' example
 2. Create a `.robot` file with the same base name
 3. Add the test to `tests/tests.yaml` (RP2040) or `tests/tests_rp2350.yaml` (RP2350) and to the table in `docs/tests.md`
 4. If using pico-examples, add patches to `tests/pico_examples_patches/`
+
+### CI
+
+Linux jobs run in the image of `ci/Dockerfile`, which has Renode, .NET, Python packages and built pico-examples. Its tag is a hash of the files in `ci/image_tag.sh`, a change of any of them builds a new image. Details in `docs/ci.md`.
 
 ### Test Resources
 
