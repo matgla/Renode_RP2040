@@ -15,6 +15,7 @@ ${XOSC_BASE}       0x40024000
 ${ADC_CTRL}        0x60
 ${ADC_IRQ}         22
 ${PADS_BASE}       0x4001c000
+${PLLUSB_BASE}    0x4002c000
 ${DMA_BASE}        0x50000000
 ${DMA_DREQ}        36
 ${DMA_TREQ_SHIFT}  15
@@ -169,7 +170,6 @@ A1 Interrupt Handler Drains Eight Samples On Both Cores
     END
 
 A3 Round Robin Advances To The Next Input
-    [Tags]    robot:skip-on-failure    A3
     Set Default Voltage    0    0.4
     Set Default Voltage    1    0.8
     Set Default Voltage    2    1.6
@@ -182,7 +182,6 @@ A3 Round Robin Advances To The Next Input
     END
 
 A4 Disable Stops Start Many
-    [Tags]    robot:skip-on-failure    A4
     Set Default Voltage    0    0.4
     Set Default Voltage    1    0.8
     Set Default Voltage    2    1.6
@@ -203,7 +202,6 @@ A4 Disable Stops Start Many
     Should Be Equal As Integers    ${after40}    ${before}
 
 A5 Stop Many Finishes The Conversion
-    [Tags]    robot:skip-on-failure    A5
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x9
     Run For    0.000003
@@ -213,15 +211,12 @@ A5 Stop Many Finishes The Conversion
     ADC Bits Should Be    ${ADC_FCS}    ${ADC_LEVEL_MASK}    0x10000
 
 A6 Integer Divider
-    [Tags]    robot:skip-on-failure    A6
     Divider Sample Count    0xc800    0.032    1907    1909
 
 A6 Fractional Divider
-    [Tags]    robot:skip-on-failure    A6
     Divider Sample Count    0xc880    0.032    1903    1905
 
 A7 Divider Below Conversion Time
-    [Tags]    robot:skip-on-failure    A7
     Divider Sample Count    0x3200    0.016    1879    1881
 
 A9 Waiting Samples Are Requested By Dma
@@ -290,7 +285,6 @@ A17 Start Once Reads Zero During Conversion
     ADC Should Be    ${ADC_CS}    0x1
 
 A18 Divider Starts From The Div Write
-    [Tags]    robot:skip-on-failure    A18
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_DIV}    0x3e700
     Run For    0.000025
@@ -300,7 +294,6 @@ A18 Divider Starts From The Div Write
     Should Be True    0.000065 <= ${elapsed} <= 0.000068
 
 A18 Div Write Restarts Conversion
-    [Tags]    robot:skip-on-failure    A18
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_DIV}    0x3e700
     Write ADC    ${ADC_CS}    0x9
@@ -313,7 +306,6 @@ A18 Div Write Restarts Conversion
     Should Be True    0.000007 <= ${elapsed} <= 0.00001
 
 A19 Round Robin Advances After Start Once
-    [Tags]    robot:skip-on-failure    A19
     Enable ADC
     Write ADC    ${ADC_CS}    0x60005
     Run For    0.00001
@@ -322,7 +314,6 @@ A19 Round Robin Advances After Start Once
     Should Be Equal As Integers    ${ainsel}    1
 
 A20 Disable Clears Ready
-    [Tags]    robot:skip-on-failure    A20
     Enable ADC
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5
@@ -331,7 +322,6 @@ A20 Disable Clears Ready
     ADC Bits Should Be    ${ADC_CS}    0x101    0
 
 A20 Start Once While Disabled Is Ignored
-    [Tags]    robot:skip-on-failure    A20
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    ${ADC_ONCE}
     Write ADC Alias    ${ADC_SET}    ${ADC_CS}    ${ADC_EN}
@@ -340,7 +330,6 @@ A20 Start Once While Disabled Is Ignored
     Should Be Equal As Integers    ${level}    0
 
 A22 Start Once Together With Enable Is Lost
-    [Tags]    robot:skip-on-failure    A22
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_CS}    0x5
     Run For    0.00002
@@ -358,14 +347,50 @@ A21 Alias Fifo Read Does Not Pop
     ${level}=    Fifo Level
     Should Be Equal As Integers    ${level}    2
 
+Divider Rates Match Hardware
+    # Q2 periods, including the 97-cycle start guard. Each case runs about 1000
+    # conversions, rounded to a whole quantum so the end time is exact.
+    FOR    ${megahertz}    IN    12    48
+        Set Adc Clock Frequency    ${megahertz}
+        FOR    ${quantum}    IN    0.000001    0.0001
+            Set Quantum    ${quantum}
+            Divider Rate Case    ${megahertz}    ${quantum}    0x0    97    96
+            Divider Rate Case    ${megahertz}    ${quantum}    0x80    97    96
+            Divider Rate Case    ${megahertz}    ${quantum}    0x100    98    98
+            Divider Rate Case    ${megahertz}    ${quantum}    0x3200    147    102
+            Divider Rate Case    ${megahertz}    ${quantum}    0x3280    147    103
+            Divider Rate Case    ${megahertz}    ${quantum}    0x5e00    191    190
+            Divider Rate Case    ${megahertz}    ${quantum}    0x5f00    192    192
+            Divider Rate Case    ${megahertz}    ${quantum}    0x5f80    192    193
+            Divider Rate Case    ${megahertz}    ${quantum}    0x6000    193    97
+            Divider Rate Case    ${megahertz}    ${quantum}    0x6100    194    98
+            Divider Rate Case    ${megahertz}    ${quantum}    0xc800    297    201
+            Divider Rate Case    ${megahertz}    ${quantum}    0xc880    297    201.5
+        END
+    END
+
 *** Keywords ***
+
+Divider Rate Case
+    [Arguments]    ${megahertz}    ${quantum}    ${div}    ${firstEnd}    ${period}
+    # Fed samples survive ADC Reset by design, so use a fresh machine for each case.
+    Execute Command    Clear
+    Prepare ADC
+    Set Adc Clock Frequency    ${megahertz}
+    Set Quantum    ${quantum}
+    ${target}=    Evaluate    ${firstEnd} + 1000 * ${period}
+    ${quantumCycles}=    Evaluate    ${megahertz} * 1000000 * ${quantum}
+    ${cycles}=    Evaluate    (int(${target} / ${quantumCycles}) + 1) * ${quantumCycles}
+    ${seconds}=    Evaluate    ${cycles} / (${megahertz} * 1000000)
+    Divider Sample Count For Period    ${div}    ${seconds}    ${cycles}    ${firstEnd}    ${period}
 
 # The divider ticks every 1 + INT + FRAC/256 cycles from the write to DIV, the first conversion waits for the first
 # tick. A tick is lost when the previous conversion started less than 97 cycles before. RESULT is the index of the last
 # sample, counted from 0: 1908, 1904 and 1880 for the three dividers, +-1 for the end of the quantum.
 Divider Sample Count
     [Arguments]    ${div}    ${seconds}    ${minimum}    ${maximum}
-    Feed Samples    0    0    0.000805860805860806    4000
+    Execute Command    sysbus.adc Reset
+    Feed Samples    0    0    0.000805860805860806    20000
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Write ADC    ${ADC_DIV}    ${div}
     Write ADC    ${ADC_CS}    0x9
@@ -374,6 +399,13 @@ Divider Sample Count
     ${index}=    Evaluate    int("${result}", 0)
     Log    last sample index=${index}, DIV=${div}
     Should Be True    ${minimum} <= ${index} <= ${maximum}
+
+Divider Sample Count For Period
+    [Arguments]    ${div}    ${seconds}    ${cycles}    ${firstEnd}    ${period}
+    ${expected}=    Evaluate    int((${cycles} - ${firstEnd}) / ${period})
+    ${minimum}=    Evaluate    max(0, ${expected} - 1)
+    ${maximum}=    Evaluate    ${expected} + 1
+    Divider Sample Count    ${div}    ${seconds}    ${minimum}    ${maximum}
 
 Out Of Range Voltage Is Clamped
     [Arguments]    ${voltage}    ${expected}

@@ -839,10 +839,10 @@ C42 Adc Is Not Faster Than 96 Cycles
     [Tags]    C42
     Prepare Clocks
     Start Adc With Divider    0x5f00
-    # 480 cycles of 48 MHz are 5 conversions, the first one may start late
+    # DIV=95 has an effective period of 192 cycles (Q2): two samples finish in 480 cycles.
     Execute Command    emulation RunFor "0.00001"
     ${level}=    Adc Fifo Level
-    Should Be True    4 <= ${level} <= 5
+    Should Be Equal As Integers    ${level}    2
 
 C41 Watchdog Follows Ref Without Tick Write
     [Tags]    C41

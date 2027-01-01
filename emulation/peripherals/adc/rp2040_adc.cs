@@ -20,7 +20,9 @@ using Antmicro.Renode.Peripherals.Sensors;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Utilities.Collections;
 using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Peripherals.Timers;
 using Antmicro.Renode.Utilities.RESD;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Analog
 {
@@ -38,13 +40,16 @@ namespace Antmicro.Renode.Peripherals.Analog
         resdStream[channel] = null;
         defaultSample[channel] = new ScalarSample(0);
       }
-      clocks.OnAdcChange(UpdateFrequency);
-      this.samplingThread = machine.ObtainManagedThread(Sample, 1);
-      this.samplingThread.Stop();
       this.IRQ = new GPIO();
       this.DMARequest = new GPIO();
+      this.clockFrequency = clocks.AdcClockFrequency;
+      this.lastSyncNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
+      this.eventTimer = new LimitTimer(machine.ClockSource, Math.Max(1UL, clockFrequency), this, "ADC",
+        direction: Direction.Ascending, enabled: false, workMode: WorkMode.Periodic, eventEnabled: true);
+      this.eventTimer.LimitReached += OnEventTimer;
       DefineRegisters();
       Reset();
+      clocks.OnAdcChange(UpdateFrequency);
     }
 
     public void FeedVoltageSampleToChannel(int channel, string path)
@@ -54,16 +59,40 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      sampleProvider[channel].FeedSamplesFromFile(path);
+      lock (sync)
+      {
+        SynchronizeLocked();
+        RescheduleLocked();
+        sampleProvider[channel].FeedSamplesFromFile(path);
+      }
     }
 
     public void SetOnboardTemperature(double temperature)
     {
-      onboardTemperature = temperature;
+      lock (sync)
+      {
+        SynchronizeLocked();
+        RescheduleLocked();
+        onboardTemperature = temperature;
+      }
     }
 
     // ADC_AVDD is independent of IOVDD. It is an external input and survives a reset.
-    public double ReferenceVoltage { get; set; } = 3.3;
+    private double referenceVoltage = 3.3;
+    public double ReferenceVoltage
+    {
+      get => referenceVoltage;
+      set
+      {
+        lock (sync)
+        {
+          SynchronizeLocked();
+          RescheduleLocked();
+          referenceVoltage = value;
+        }
+        NotifyRequests();
+      }
+    }
 
     public void SetDefaultVoltageOnChannel(int channel, double voltage)
     {
@@ -72,9 +101,14 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      var sample = new ScalarSample((decimal)voltage);
-      defaultSample[channel] = sample;
+      lock (sync)
+      {
+        SynchronizeLocked();
+        RescheduleLocked();
+        defaultSample[channel] = new ScalarSample((decimal)voltage);
+      }
     }
+
     public void FeedVoltageSampleToChannel(int channel, decimal valueInV, uint repeat)
     {
       if (channel < 0 || channel >= channelsCount)
@@ -82,10 +116,15 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      var sample = new ScalarSample(valueInV);
-      for (int i = 0; i < repeat; ++i)
+      lock (sync)
       {
-        sampleProvider[channel].FeedSample(sample);
+        SynchronizeLocked();
+        RescheduleLocked();
+        var sample = new ScalarSample(valueInV);
+        for (int i = 0; i < repeat; ++i)
+        {
+          sampleProvider[channel].FeedSample(sample);
+        }
       }
     }
 
@@ -96,10 +135,18 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-
-      for (uint i = 0; i < numberOfSamples; ++i)
+      lock (sync)
       {
-        FeedVoltageSampleToChannel(channel, startValueInV + i * stepDeltaInV, repeatSample);
+        SynchronizeLocked();
+        RescheduleLocked();
+        for (uint i = 0; i < numberOfSamples; ++i)
+        {
+          var sample = new ScalarSample(startValueInV + i * stepDeltaInV);
+          for (uint j = 0; j < repeatSample; ++j)
+          {
+            sampleProvider[channel].FeedSample(sample);
+          }
+        }
       }
     }
 
@@ -110,106 +157,427 @@ namespace Antmicro.Renode.Peripherals.Analog
       {
         return;
       }
-      try
+      lock (sync)
       {
-        resdStream[channel] = this.CreateRESDStream<VoltageSample>(filePath, resdChannel, sampleOffsetType, sampleOffsetTime);
-      }
-      catch (RESDException)
-      {
-        for (var channelId = 0; channelId < channelsCount; channelId++)
+        SynchronizeLocked();
+        RescheduleLocked();
+        try
         {
-          if (resdStream[channelId] != null)
-          {
-            resdStream[channelId].Dispose();
-          }
+          resdStream[channel] = this.CreateRESDStream<VoltageSample>(filePath, resdChannel, sampleOffsetType, sampleOffsetTime);
         }
-        throw new RecoverableException($"Could not load RESD channel {resdChannel} from {filePath}");
+        catch (RESDException)
+        {
+          for (var channelId = 0; channelId < channelsCount; channelId++)
+          {
+            if (resdStream[channelId] != null)
+            {
+              resdStream[channelId].Dispose();
+            }
+          }
+          throw new RecoverableException($"Could not load RESD channel {resdChannel} from {filePath}");
+        }
       }
     }
 
     public override void Reset()
     {
-      dreqEnabled = false;
-      state = State.Waiting;
-      time = 0;
-      enabled = false;
-      ready = false;
-      temperatureSensorEnabled = false;
-      trigger = Trigger.Nothing;
-      error = false;
-      errorSticky = false;
-      selectedInput = 0;
-      roundRobinChannels = 0;
-      conversionResult = 0;
-      fifoEnabled = false;
-      fifoShift = false;
-      fifoError = false;
-      fifoThreshold = 0;
-      fifoOverflowed = false;
-      fifoUnderflowed = false;
+      lock (sync)
+      {
+        base.Reset();
+        dreqEnabled = false;
+        enabled = false;
+        ready = false;
+        temperatureSensorEnabled = false;
+        trigger = Trigger.Nothing;
+        error = false;
+        errorSticky = false;
+        selectedInput = 0;
+        roundRobinChannels = 0;
+        conversionResult = 0;
+        fifoEnabled = false;
+        fifoShift = false;
+        fifoError = false;
+        fifoThreshold = 0;
+        fifoUnderflowed = false;
+        fifoOverflowed = false;
+        Array.Clear(fifo, 0, fifo.Length);
+        fifoRead = 0;
+        fifoWrite = 0;
+        fifoCount = 0;
+        fifoIrqEnabled = false;
+        fifoIrqForced = false;
+        dividerIntegral = 0;
+        dividerFrac = 0;
 
-      dividerIntegral = 0;
-      dividerFrac = 0;
-
-      fifoIrqEnabled = false;
-      fifoIrqForced = false;
-      Array.Clear(fifo, 0, fifo.Length);
-      fifoRead = 0;
-      fifoWrite = 0;
-      fifoCount = 0;
-      running = false;
-      samplingThread.Stop();
-      IRQ.Set(false);
-      DMARequest.Unset();
+        converting = false;
+        conversionInput = 0;
+        conversionStartCycle = 0;
+        conversionEndCycle = 0;
+        lastConversionStartCycle = 0;
+        haveLastConversionStart = false;
+        dividerWriteCycle = 0;
+        dividerTicks = 0;
+        dividerFractionAccumulator = 0;
+        nextTickCycle = 1;
+        currentCycle = 0;
+        lastSyncNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
+        eventTimer.Enabled = false;
+        eventTimer.Limit = 0;
+        eventTimer.Value = 0;
+        timerScheduled = false;
+        irqDirty = true;
+        irqValue = false;
+        dreqPulseCount = 0;
+        dreqReset = true;
+      }
+      NotifyRequests();
     }
 
-    private void Sample()
+    private void OnEventTimer()
     {
-      switch (state)
+      lock (sync)
       {
-        case State.Waiting:
+        SynchronizeLocked();
+        RescheduleLocked();
+      }
+      NotifyRequests();
+    }
+
+    private void UpdateFrequency(long frequency)
+    {
+      if (frequency < 0)
+      {
+        return;
+      }
+      ulong newFrequency = (ulong)frequency;
+      lock (sync)
+      {
+        if (newFrequency == clockFrequency)
+        {
+          return;
+        }
+        ulong nowNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
+        if (clockFrequency == 0)
+        {
+          lastSyncNs = nowNs;
+        }
+        else
+        {
+          SynchronizeLocked();
+        }
+        clockFrequency = newFrequency;
+        lastSyncNs = nowNs;
+        if (newFrequency != 0)
+        {
+          eventTimer.Frequency = newFrequency;
+        }
+        RescheduleLocked();
+      }
+      NotifyRequests();
+    }
+
+    private ulong CyclesBetween(ulong nanoseconds, ulong frequency)
+    {
+      return (ulong)((UInt128)nanoseconds * frequency / 1000000000UL);
+    }
+
+    // Bring the logical clk_adc cycle counter up to the machine time and process every event due before it.
+    // The timer only supplies the next event; it does not run once per clk_adc cycle.
+    private void SynchronizeLocked()
+    {
+      ulong nowNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
+      if (clockFrequency == 0)
+      {
+        lastSyncNs = nowNs;
+        return;
+      }
+      if (nowNs <= lastSyncNs)
+      {
+        return;
+      }
+      currentCycle += CyclesBetween(nowNs - lastSyncNs, clockFrequency);
+      lastSyncNs = nowNs;
+      ProcessEventsLocked(currentCycle);
+    }
+
+    private void ProcessEventsLocked(ulong targetCycle)
+    {
+      while (true)
+      {
+        if (converting)
+        {
+          if (conversionEndCycle > targetCycle)
           {
-            ScheduleNext();
-            return;
+            break;
           }
-        case State.Delay:
-          {
-            time += 1;
-            if (time >= dividerIntegral + (decimal)dividerFrac / 256)
-            {
-              time = 1;
-              state = State.Sampling;
-            }
-            return;
-          }
-        case State.Sampling:
-          {
-            time += 1;
-            if (time >= (sampleTime - 1))
-            {
-              state = State.SamplingDone;
-            }
-            return;
-          }
-        case State.SamplingDone:
-          {
-            conversionResult = GetSampleFromChannel(selectedInput);
-            PushSample(conversionResult);
-            if (trigger == Trigger.StartOnce)
-            {
-              samplingThread.Stop();
-              trigger = Trigger.Nothing;
-              ready = true;
-              running = false;
-              state = State.Waiting;
-            }
-            else
-            {
-              IterateInput();
-              ScheduleNext();
-            }
-            return;
-          }
+          FinishConversionLocked(conversionEndCycle);
+          continue;
+        }
+        if (enabled && trigger == Trigger.StartMany && clockFrequency != 0 && nextTickCycle <= targetCycle)
+        {
+          OnTickLocked(nextTickCycle);
+          continue;
+        }
+        break;
+      }
+    }
+
+    private ulong? NextEventCycleLocked()
+    {
+      // Without IRQ or DMA there is no external observer between register accesses.
+      // Synchronize on the next ADC access instead of running a timer per cycle.
+      return RequestsActive ? NextConversionEventCycleLocked() : null;
+    }
+
+    private ulong? NextConversionEventCycleLocked()
+    {
+      if (clockFrequency == 0 || !enabled)
+      {
+        return null;
+      }
+      if (converting)
+      {
+        return conversionEndCycle;
+      }
+      if (trigger == Trigger.StartMany)
+      {
+        return nextTickCycle;
+      }
+      return null;
+    }
+
+    private bool RequestsActive => fifoIrqEnabled || fifoIrqForced || dreqEnabled;
+
+    private void RescheduleLocked()
+    {
+      ulong? next = NextEventCycleLocked();
+      if (!next.HasValue)
+      {
+        if (timerScheduled)
+        {
+          eventTimer.Enabled = false;
+          timerScheduled = false;
+        }
+        return;
+      }
+      ulong remaining = next.Value > currentCycle ? next.Value - currentCycle : 1;
+      if (!timerScheduled)
+      {
+        eventTimer.Limit = Math.Max(1UL, remaining);
+        eventTimer.Value = 0;
+        eventTimer.Enabled = true;
+        scheduledCycle = next.Value;
+        timerScheduled = true;
+        return;
+      }
+      if (scheduledCycle != next.Value)
+      {
+        // Periodic mode stays enabled. Only the period and its starting value
+        // need to change for the next event.
+        eventTimer.Limit = Math.Max(1UL, remaining);
+        eventTimer.Value = 0;
+        scheduledCycle = next.Value;
+      }
+    }
+
+    private void StartConversionLocked(ulong cycle)
+    {
+      converting = true;
+      conversionInput = selectedInput;
+      conversionStartCycle = cycle;
+      conversionEndCycle = cycle + sampleTime;
+      lastConversionStartCycle = cycle;
+      haveLastConversionStart = true;
+      ready = false;
+    }
+
+    private void FinishConversionLocked(ulong cycle)
+    {
+      converting = false;
+      conversionResult = GetSampleFromChannel(conversionInput);
+      PushSampleLocked(conversionResult);
+      IterateInputLocked();
+      if (trigger == Trigger.StartOnce)
+      {
+        trigger = Trigger.Nothing;
+      }
+      if (enabled && trigger == Trigger.StartMany)
+      {
+        if (dividerIntegral == 0)
+        {
+          // DIV = 0 ignores FRAC and starts the next conversion at the end of this one.
+          StartConversionLocked(cycle);
+        }
+        else
+        {
+          // Ticks during a conversion are lost. Skip them mathematically instead of
+          // scheduling an event for every divider cycle.
+          AdvanceDividerToLocked(cycle);
+          ready = true;
+        }
+      }
+      else
+      {
+        ready = enabled;
+      }
+    }
+
+    private void OnTickLocked(ulong cycle)
+    {
+      dividerTicks++;
+      dividerFractionAccumulator = (uint)((UInt128)dividerTicks * DividerFraction % 256);
+      nextTickCycle = DividerTickTime(dividerTicks + 1);
+      if (!enabled || trigger != Trigger.StartMany || converting)
+      {
+        return;
+      }
+      if (haveLastConversionStart && cycle - lastConversionStartCycle < 97)
+      {
+        return;
+      }
+      StartConversionLocked(cycle);
+    }
+
+    private ulong DividerBase => dividerIntegral == 0 ? 1UL : (ulong)dividerIntegral + 1;
+    private ulong DividerFraction => dividerIntegral == 0 ? 0UL : dividerFrac;
+
+    private ulong DividerTickTime(ulong tick)
+    {
+      UInt128 cycles = (UInt128)tick * DividerBase + (UInt128)tick * DividerFraction / 256;
+      return dividerWriteCycle + (ulong)cycles;
+    }
+
+    private ulong TicksSinceDividerWrite(ulong elapsed)
+    {
+      // tick(n) = write + n * base + floor(n * fraction / 256).
+      // Solve tick(n) <= elapsed without iterating over all ticks.
+      UInt128 numerator = ((UInt128)elapsed + 1) * 256 - 1;
+      UInt128 denominator = (UInt128)DividerBase * 256 + DividerFraction;
+      return (ulong)(numerator / denominator);
+    }
+
+    private void AdvanceDividerToLocked(ulong cycle)
+    {
+      if (cycle <= dividerWriteCycle)
+      {
+        return;
+      }
+      ulong ticks = TicksSinceDividerWrite(cycle - dividerWriteCycle);
+      if (ticks <= dividerTicks)
+      {
+        return;
+      }
+      dividerTicks = ticks;
+      dividerFractionAccumulator = (uint)((UInt128)dividerTicks * DividerFraction % 256);
+      nextTickCycle = DividerTickTime(dividerTicks + 1);
+    }
+
+    private void WriteDividerLocked(uint value)
+    {
+      dividerFrac = (byte)(value & 0xff);
+      dividerIntegral = (ushort)((value >> 8) & 0xffff);
+      dividerWriteCycle = currentCycle;
+      dividerTicks = 0;
+      dividerFractionAccumulator = 0;
+      nextTickCycle = DividerTickTime(1);
+      // A DIV write is itself a tick. It starts immediately only when free-running
+      // conversion is enabled and the previous start is old enough.
+      if (enabled && trigger == Trigger.StartMany && !converting &&
+          (!haveLastConversionStart || currentCycle - lastConversionStartCycle >= 97))
+      {
+        StartConversionLocked(currentCycle);
+      }
+    }
+
+    private uint GetCsValue()
+    {
+      return (enabled ? 1u : 0u) |
+        (temperatureSensorEnabled ? 2u : 0u) |
+        (trigger == Trigger.StartMany ? 8u : 0u) |
+        (ready ? 0x100u : 0u) |
+        (error ? 0x200u : 0u) |
+        (errorSticky ? 0x400u : 0u) |
+        ((uint)selectedInput << 12) |
+        ((uint)roundRobinChannels << 16);
+    }
+
+    private void WriteCsLocked(uint value)
+    {
+      bool oldEnabled = enabled;
+      bool enableSet = !oldEnabled && (value & 1) != 0;
+      Trigger oldTrigger = trigger;
+      enabled = (value & 1) != 0;
+      temperatureSensorEnabled = (value & 2) != 0;
+      selectedInput = (byte)((value >> 12) & 0x7);
+      roundRobinChannels = (byte)((value >> 16) & 0x1f);
+      if ((value & 0x400) != 0)
+      {
+        errorSticky = false;
+      }
+
+      if ((value & 8) != 0)
+      {
+        trigger = Trigger.StartMany;
+      }
+      else if (oldTrigger != Trigger.StartOnce)
+      {
+        trigger = Trigger.Nothing;
+      }
+
+      if (!enabled)
+      {
+        converting = false;
+        ready = false;
+        if (oldTrigger == Trigger.StartOnce)
+        {
+          trigger = Trigger.Nothing;
+        }
+      }
+      else if (!converting)
+      {
+        ready = true;
+      }
+
+      bool startOnce = (value & 4) != 0;
+      if (startOnce && enabled && !enableSet && !converting && trigger != Trigger.StartMany)
+      {
+        trigger = Trigger.StartOnce;
+        StartConversionLocked(currentCycle);
+      }
+      else if (enabled && trigger == Trigger.StartMany && !converting)
+      {
+        // Ticks while disabled are lost; START_MANY waits for the next one.
+        AdvanceDividerToLocked(currentCycle);
+        ready = true;
+      }
+      if (!enabled)
+      {
+        converting = false;
+        ready = false;
+      }
+    }
+
+    private void IterateInputLocked()
+    {
+      if (roundRobinChannels == 0)
+      {
+        return;
+      }
+      for (int channel = selectedInput + 1; channel < channelsCount; ++channel)
+      {
+        if (BitHelper.IsBitSet(roundRobinChannels, (byte)channel))
+        {
+          selectedInput = (byte)channel;
+          return;
+        }
+      }
+      for (int channel = 0; channel < channelsCount; ++channel)
+      {
+        if (BitHelper.IsBitSet(roundRobinChannels, (byte)channel))
+        {
+          selectedInput = (byte)channel;
+          return;
+        }
       }
     }
 
@@ -219,7 +587,6 @@ namespace Antmicro.Renode.Peripherals.Analog
       {
         return 0;
       }
-
       if (channel == 4)
       {
         double voltage = -0.001721 * (onboardTemperature - 27) + 0.706;
@@ -238,19 +605,24 @@ namespace Antmicro.Renode.Peripherals.Analog
           sample = (double)defaultSample[channel].Value;
         }
       }
-      else
+      else if (resdStream[channel].TryGetCurrentSample(this, (s) => s.Voltage, out var voltage, out _) == RESDStreamStatus.OK)
       {
-        if (resdStream[channel].TryGetCurrentSample(this, (s) => s.Voltage, out var voltage, out _) == RESDStreamStatus.OK)
-        {
-          sample = (double)voltage / 1000000;
-        }
+        sample = (double)voltage / 1000000;
       }
       return VoltageToCode(sample);
     }
 
     private ushort VoltageToCode(double voltage)
     {
-      double code = Math.Round(voltage / ReferenceVoltage * ((1 << 12) - 1));
+      if (double.IsNaN(voltage) || voltage <= 0)
+      {
+        return 0;
+      }
+      if (voltage >= referenceVoltage)
+      {
+        return (1 << 12) - 1;
+      }
+      double code = Math.Round(voltage / referenceVoltage * ((1 << 12) - 1));
       if (code <= 0)
       {
         return 0;
@@ -262,7 +634,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       return (ushort)code;
     }
 
-    private void PushSample(ushort sample)
+    private void PushSampleLocked(ushort sample)
     {
       if (!fifoEnabled)
       {
@@ -280,12 +652,12 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
       if (dreqEnabled)
       {
-        DMARequest.Blink();
+        dreqPulseCount++;
       }
-      UpdateRequests();
+      UpdateRequestsLocked();
     }
 
-    private ushort ReadFifo(bool pop)
+    private ushort ReadFifoLocked(bool pop)
     {
       ushort result = fifo[fifoRead];
       if (fifoCount == 0)
@@ -297,297 +669,127 @@ namespace Antmicro.Renode.Peripherals.Analog
         fifoRead = (fifoRead + 1) % fifoSize;
         fifoCount--;
       }
-      UpdateRequests();
+      UpdateRequestsLocked();
       return result;
     }
 
-    private void UpdateRequests()
+    private void UpdateRequestsLocked()
     {
-      IRQ.Set((fifoCount >= fifoThreshold && fifoIrqEnabled) || fifoIrqForced);
+      bool newValue = (fifoCount >= fifoThreshold && fifoIrqEnabled) || fifoIrqForced;
+      if (newValue || newValue != irqValue)
+      {
+        irqValue = newValue;
+        irqDirty = true;
+      }
     }
 
-    private void ScheduleNext()
+    private void NotifyRequests()
     {
-      if (trigger == Trigger.Nothing)
+      if (!irqDirty && dreqPulseCount == 0 && !dreqReset)
       {
         return;
       }
-      ready = false;
-      if (dividerFrac != 0 || dividerIntegral != 0)
+      bool setIrq;
+      bool irq;
+      bool resetDreq;
+      int pulses;
+      lock (sync)
       {
-        if (time < dividerIntegral + (decimal)dividerFrac / 256)
-        {
-          state = State.Delay;
-          return;
-        }
-        // DIV is not longer than the time already spent: start the next conversion at once
+        setIrq = irqDirty;
+        irq = irqValue;
+        resetDreq = dreqReset;
+        pulses = dreqPulseCount;
+        irqDirty = false;
+        dreqReset = false;
+        dreqPulseCount = 0;
       }
-      time = 1;
-      state = State.Sampling;
-    }
-
-    private void IterateInput()
-    {
-      if (roundRobinChannels != 0)
+      if (setIrq)
       {
-        byte firstChannel = channelsCount + 1;
-        byte lastChannel = 0;
-        for (byte i = 0; i < channelsCount; ++i)
-        {
-          if (BitHelper.IsBitSet(roundRobinChannels, i))
-          {
-            if (firstChannel > channelsCount)
-            {
-              firstChannel = i;
-            }
-            lastChannel = i;
-          }
-        }
-
-        if (selectedInput >= lastChannel)
-        {
-          selectedInput = firstChannel;
-          return;
-        }
-
-        for (byte c = selectedInput; c < channelsCount; ++c)
-        {
-          if (BitHelper.IsBitSet(roundRobinChannels, c))
-          {
-            selectedInput = c;
-            return;
-          }
-        }
+        IRQ.Set(irq);
+      }
+      if (resetDreq)
+      {
+        DMARequest.Unset();
+      }
+      for (int i = 0; i < pulses; ++i)
+      {
+        DMARequest.Blink();
       }
     }
 
-    private void SampleChannel()
+    private T ReadWithSync<T>(Func<T> read)
     {
+      T result;
+      lock (sync)
+      {
+        SynchronizeLocked();
+        result = read();
+        RescheduleLocked();
+      }
+      NotifyRequests();
+      return result;
     }
 
-    private void UpdateFrequency(long frequency)
+    private void WriteWithSync(Action write)
     {
-      uint newFrequency = (uint)frequency;
-      if (newFrequency == clockFrequency)
+      lock (sync)
       {
+        SynchronizeLocked();
+        write();
+        RescheduleLocked();
+      }
+      NotifyRequests();
+    }
+
+    private uint ReadAlias(long offset, Func<uint> read)
+    {
+      // An alias read returns the entry at the read pointer without popping it.
+      return offset == (long)Registers.FIFO ? ReadFifoLocked(false) : read();
+    }
+
+    public override uint ReadDoubleWord(long offset)
+    {
+      return ReadWithSync(() => base.ReadDoubleWord(offset));
+    }
+
+    public override void WriteDoubleWord(long offset, uint value)
+    {
+      if (offset == (long)Registers.FIFO)
+      {
+        WriteWithSync(() => { });
         return;
       }
-      clockFrequency = newFrequency;
-      samplingThread.Stop();
-      if (newFrequency == 0)
+      WriteWithSync(() => base.WriteDoubleWord(offset, value));
+    }
+
+    public override byte ReadByte(long offset)
+    {
+      return ReadWithSync(() => base.ReadByte(offset));
+    }
+
+    public override ushort ReadWord(long offset)
+    {
+      return ReadWithSync(() => base.ReadWord(offset));
+    }
+
+    public override void WriteByte(long offset, byte value)
+    {
+      if ((offset & ~3L) == (long)Registers.FIFO)
       {
-        // Clock stopped: pause conversions, keeping enabled and trigger
-        // so a later frequency resumes them. Do not set the thread
-        // frequency to 0.
-        running = false;
+        WriteWithSync(() => { });
         return;
       }
-      samplingThread.Frequency = newFrequency;
-      // Stop() leaves running set; clear it so Start() restarts the
-      // thread at the new frequency.
-      running = false;
-      Start();
+      WriteWithSync(() => base.WriteByte(offset, value));
     }
 
-    private void Start()
+    public override void WriteWord(long offset, ushort value)
     {
-      if (enabled && !running && clockFrequency != 0 && (trigger != Trigger.Nothing))
+      if ((offset & ~3L) == (long)Registers.FIFO)
       {
-        state = State.Waiting;
-        samplingThread.Start();
-        running = true;
+        WriteWithSync(() => { });
+        return;
       }
-    }
-
-    private void DefineRegisters()
-    {
-      Registers.CS.Define(this)
-        .WithFlag(0, valueProviderCallback: _ => enabled,
-          writeCallback: (_, value) =>
-          {
-            enabled = value;
-            if (trigger == Trigger.Nothing)
-            {
-              ready = true;
-            }
-            Start();
-          },
-          name: "EN")
-        .WithFlag(1, valueProviderCallback: _ => temperatureSensorEnabled,
-          writeCallback: (_, value) => temperatureSensorEnabled = value,
-          name: "TS_EN")
-        .WithFlag(2, valueProviderCallback: _ => false,
-          writeCallback: (_, value) =>
-          {
-            if (trigger == Trigger.StartMany)
-            {
-              return;
-            }
-            if (value)
-            {
-              trigger = Trigger.StartOnce;
-              ready = false;
-              Start();
-            }
-          }, name: "START_ONCE")
-        .WithFlag(3, valueProviderCallback: _ => trigger == Trigger.StartMany,
-          writeCallback: (_, value) =>
-          {
-            Trigger n = value ? Trigger.StartMany : Trigger.Nothing;
-            if (trigger == n || (!value && trigger == Trigger.StartOnce))
-            {
-              return;
-            }
-            trigger = n;
-            if (trigger == Trigger.Nothing)
-            {
-              running = false;
-              ready = true;
-              samplingThread.Stop();
-            }
-            else
-            {
-              Start();
-            }
-          },
-          name: "START_MANY")
-        .WithReservedBits(4, 4)
-        .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => ready, name: "READY")
-        .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => error, name: "ERR")
-        .WithFlag(10, valueProviderCallback: _ => errorSticky,
-          writeCallback: (_, value) =>
-          {
-            if (value)
-            {
-              errorSticky = false;
-            }
-          }, name: "ERR_STICKY")
-        .WithReservedBits(11, 1)
-        .WithValueField(12, 3, valueProviderCallback: _ => selectedInput,
-          writeCallback: (_, value) => selectedInput = (byte)value,
-          name: "AINSEL")
-        .WithReservedBits(15, 1)
-        .WithValueField(16, 5, valueProviderCallback: _ => roundRobinChannels,
-          writeCallback: (_, value) => roundRobinChannels = (byte)value,
-          name: "RROBIN")
-        .WithReservedBits(21, 11);
-
-      Registers.RESULT.Define(this)
-        .WithValueField(0, 12, FieldMode.Read,
-          valueProviderCallback: _ =>
-          {
-            return conversionResult;
-          },
-          name: "RESULT");
-
-      Registers.FCS.Define(this)
-        .WithFlag(0, valueProviderCallback: _ => fifoEnabled,
-          writeCallback: (_, value) =>
-          {
-            fifoEnabled = value;
-            UpdateRequests();
-          }, name: "EN")
-        .WithFlag(1, valueProviderCallback: _ => fifoShift,
-          writeCallback: (_, value) =>
-          {
-            fifoShift = value;
-            UpdateRequests();
-          }, name: "SHIFT")
-        .WithFlag(2, valueProviderCallback: _ => fifoError,
-          writeCallback: (_, value) =>
-          {
-            fifoError = value;
-            UpdateRequests();
-          }, name: "ERR")
-        .WithFlag(3, valueProviderCallback: _ => dreqEnabled,
-          writeCallback: (_, value) =>
-          {
-            dreqEnabled = value;
-            UpdateRequests();
-          }, name: "DREQ")
-        .WithReservedBits(4, 4)
-        .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => fifoCount == 0,
-          name: "EMPTY")
-        .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => fifoCount == fifoSize,
-          name: "FULL")
-        .WithFlag(10, valueProviderCallback: _ => fifoUnderflowed,
-          writeCallback: (_, value) =>
-          {
-            if (value)
-            {
-              fifoUnderflowed = false;
-            }
-            UpdateRequests();
-          }, name: "UNDER")
-        .WithFlag(11, valueProviderCallback: _ => fifoOverflowed,
-          writeCallback: (_, value) =>
-          {
-            if (value)
-            {
-              fifoOverflowed = false;
-            }
-            UpdateRequests();
-          }, name: "OVER")
-        .WithReservedBits(12, 4)
-        .WithValueField(16, 4, FieldMode.Read, valueProviderCallback: _ => (ulong)fifoCount, name: "LEVEL")
-        .WithReservedBits(20, 4)
-        .WithValueField(24, 4, valueProviderCallback: _ => fifoThreshold,
-          writeCallback: (_, value) =>
-          {
-            fifoThreshold = (byte)value;
-            UpdateRequests();
-          }, name: "THRESH")
-        .WithReservedBits(28, 4);
-
-      Registers.FIFO.Define(this)
-        .WithValueField(0, 16, FieldMode.Read, valueProviderCallback: _ => ReadFifo(true), name: "VAL_AND_ERR");
-
-      Registers.DIV.Define(this)
-        .WithValueField(0, 8, valueProviderCallback: _ => dividerFrac,
-          writeCallback: (_, value) =>
-          {
-            dividerFrac = (byte)value;
-            if (value != 0)
-            {
-              Start();
-            }
-          }, name: "FRAC")
-        .WithValueField(8, 16, valueProviderCallback: _ => dividerIntegral,
-          writeCallback: (_, value) =>
-          {
-            dividerIntegral = (ushort)value;
-            if (value != 0)
-            {
-              Start();
-            }
-          }, name: "INT")
-        .WithReservedBits(24, 8);
-
-      Registers.INTR.Define(this)
-        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => fifoCount >= fifoThreshold,
-          name: "FIFO")
-        .WithReservedBits(1, 31);
-
-      Registers.INTE.Define(this)
-        .WithFlag(0, valueProviderCallback: _ => fifoIrqEnabled,
-          writeCallback: (_, value) =>
-          {
-            fifoIrqEnabled = value;
-            UpdateRequests();
-          }, name: "FIFO");
-
-      Registers.INTF.Define(this)
-        .WithFlag(0, valueProviderCallback: _ => fifoIrqForced,
-          writeCallback: (_, value) =>
-          {
-            fifoIrqForced = value;
-            UpdateRequests();
-          }, name: "FIFO");
-
-      Registers.INTS.Define(this)
-        .WithFlag(0, FieldMode.Read,
-          valueProviderCallback: _ => fifoIrqForced || (fifoIrqEnabled && fifoCount >= fifoThreshold),
-          name: "FIFO");
+      WriteWithSync(() => base.WriteWord(offset, value));
     }
 
     // XOR and CLEAR clear a named flag; SET never does (measured on RP2350).
@@ -604,55 +806,165 @@ namespace Antmicro.Renode.Peripherals.Analog
       return 0;
     }
 
-    private uint ReadAlias(long offset, Func<uint> read)
-    {
-      // An alias read returns the entry at the read pointer without popping it.
-      return offset == (long)Registers.FIFO ? ReadFifo(false) : read();
-    }
-
-    private void WriteAliasSafely(long offset, Action write)
-    {
-      // Writes to FIFO do nothing, including through aliases.
-      if (offset != (long)Registers.FIFO)
-      {
-        write();
-      }
-    }
-
     [ConnectionRegion("XOR")]
     public override void WriteDoubleWordXor(long offset, uint value)
     {
-      WriteAliasSafely(offset, () => base.WriteDoubleWordXor(offset, value));
+      WriteWithSync(() =>
+      {
+        if (offset != (long)Registers.FIFO)
+        {
+          base.WriteDoubleWordXor(offset, value);
+        }
+      });
     }
 
     [ConnectionRegion("SET")]
     public override void WriteDoubleWordSet(long offset, uint value)
     {
-      WriteAliasSafely(offset, () => base.WriteDoubleWordSet(offset, value));
+      WriteWithSync(() =>
+      {
+        if (offset != (long)Registers.FIFO)
+        {
+          base.WriteDoubleWordSet(offset, value);
+        }
+      });
     }
 
     [ConnectionRegion("CLEAR")]
     public override void WriteDoubleWordClear(long offset, uint value)
     {
-      WriteAliasSafely(offset, () => base.WriteDoubleWordClear(offset, value));
+      WriteWithSync(() =>
+      {
+        if (offset != (long)Registers.FIFO)
+        {
+          base.WriteDoubleWordClear(offset, value);
+        }
+      });
     }
 
     [ConnectionRegion("XOR")]
     public override uint ReadDoubleWordXor(long offset)
     {
-      return ReadAlias(offset, () => base.ReadDoubleWordXor(offset));
+      return ReadWithSync(() => ReadAlias(offset, () => base.ReadDoubleWordXor(offset)));
     }
 
     [ConnectionRegion("SET")]
     public override uint WriteDoubleWordSet(long offset)
     {
-      return ReadAlias(offset, () => base.WriteDoubleWordSet(offset));
+      return ReadWithSync(() => ReadAlias(offset, () => base.WriteDoubleWordSet(offset)));
     }
 
     [ConnectionRegion("CLEAR")]
     public override uint ReadDoubleWordClear(long offset)
     {
-      return ReadAlias(offset, () => base.ReadDoubleWordClear(offset));
+      return ReadWithSync(() => ReadAlias(offset, () => base.ReadDoubleWordClear(offset)));
+    }
+
+    private void DefineRegisters()
+    {
+      // CS is handled as one field so EN and START_ONCE in the same write can
+      // be treated together, as on hardware.
+      Registers.CS.Define(this)
+        .WithValueField(0, 32, valueProviderCallback: _ => GetCsValue(),
+          writeCallback: (_, value) => WriteCsLocked((uint)value), name: "CS");
+
+      Registers.RESULT.Define(this)
+        .WithValueField(0, 12, FieldMode.Read,
+          valueProviderCallback: _ => conversionResult,
+          name: "RESULT");
+
+      Registers.FCS.Define(this)
+        .WithFlag(0, valueProviderCallback: _ => fifoEnabled,
+          writeCallback: (_, value) =>
+          {
+            fifoEnabled = value;
+            UpdateRequestsLocked();
+          }, name: "EN")
+        .WithFlag(1, valueProviderCallback: _ => fifoShift,
+          writeCallback: (_, value) =>
+          {
+            fifoShift = value;
+            UpdateRequestsLocked();
+          }, name: "SHIFT")
+        .WithFlag(2, valueProviderCallback: _ => fifoError,
+          writeCallback: (_, value) =>
+          {
+            fifoError = value;
+            UpdateRequestsLocked();
+          }, name: "ERR")
+        .WithFlag(3, valueProviderCallback: _ => dreqEnabled,
+          writeCallback: (_, value) =>
+          {
+            dreqEnabled = value;
+            UpdateRequestsLocked();
+          }, name: "DREQ")
+        .WithReservedBits(4, 4)
+        .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => fifoCount == 0,
+          name: "EMPTY")
+        .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => fifoCount == fifoSize,
+          name: "FULL")
+        .WithFlag(10, valueProviderCallback: _ => fifoUnderflowed,
+          writeCallback: (_, value) =>
+          {
+            if (value)
+            {
+              fifoUnderflowed = false;
+            }
+            UpdateRequestsLocked();
+          }, name: "UNDER")
+        .WithFlag(11, valueProviderCallback: _ => fifoOverflowed,
+          writeCallback: (_, value) =>
+          {
+            if (value)
+            {
+              fifoOverflowed = false;
+            }
+            UpdateRequestsLocked();
+          }, name: "OVER")
+        .WithReservedBits(12, 4)
+        .WithValueField(16, 4, FieldMode.Read, valueProviderCallback: _ => (ulong)fifoCount, name: "LEVEL")
+        .WithReservedBits(20, 4)
+        .WithValueField(24, 4, valueProviderCallback: _ => fifoThreshold,
+          writeCallback: (_, value) =>
+          {
+            fifoThreshold = (byte)value;
+            UpdateRequestsLocked();
+          }, name: "THRESH")
+        .WithReservedBits(28, 4);
+
+      Registers.FIFO.Define(this)
+        .WithValueField(0, 16, FieldMode.Read, valueProviderCallback: _ => ReadFifoLocked(true), name: "VAL_AND_ERR");
+
+      Registers.DIV.Define(this)
+        .WithValueField(0, 24, valueProviderCallback: _ => ((ulong)dividerIntegral << 8) | dividerFrac,
+          writeCallback: (_, value) => WriteDividerLocked((uint)value), name: "DIV")
+        .WithReservedBits(24, 8);
+
+      Registers.INTR.Define(this)
+        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => fifoCount >= fifoThreshold,
+          name: "FIFO")
+        .WithReservedBits(1, 31);
+
+      Registers.INTE.Define(this)
+        .WithFlag(0, valueProviderCallback: _ => fifoIrqEnabled,
+          writeCallback: (_, value) =>
+          {
+            fifoIrqEnabled = value;
+            UpdateRequestsLocked();
+          }, name: "FIFO");
+
+      Registers.INTF.Define(this)
+        .WithFlag(0, valueProviderCallback: _ => fifoIrqForced,
+          writeCallback: (_, value) =>
+          {
+            fifoIrqForced = value;
+            UpdateRequestsLocked();
+          }, name: "FIFO");
+
+      Registers.INTS.Define(this)
+        .WithFlag(0, FieldMode.Read,
+          valueProviderCallback: _ => fifoIrqForced || (fifoIrqEnabled && fifoCount >= fifoThreshold),
+          name: "FIFO");
     }
 
     private enum Trigger
@@ -678,6 +990,8 @@ namespace Antmicro.Renode.Peripherals.Analog
     public GPIO IRQ { get; }
     public GPIO DMARequest { get; }
 
+    private readonly object sync = new object();
+    private readonly LimitTimer eventTimer;
 
     private bool dreqEnabled;
     private bool enabled;
@@ -711,24 +1025,29 @@ namespace Antmicro.Renode.Peripherals.Analog
     private const int channelsCount = 5;
     private SensorSamplesFifo<ScalarSample>[] sampleProvider;
     private ScalarSample[] defaultSample;
-    private readonly IManagedThread samplingThread;
-    // Frequency of clk_adc as last reported by the clocks; 1 matches the
-    // thread's initial frequency before the first report.
-    private uint clockFrequency = 1;
-
-    private const int sampleTime = 96; // in cycles
-
-    private enum State
-    {
-      Waiting,
-      Sampling,
-      SamplingDone,
-      Delay
-    };
-    private State state;
-    private int time;
-    private bool running;
     private RESDStream<VoltageSample>[] resdStream;
     private double onboardTemperature = 25.5;
+
+    private const ulong sampleTime = 96;
+    private ulong clockFrequency;
+    private ulong lastSyncNs;
+    private ulong currentCycle;
+    private bool converting;
+    private byte conversionInput;
+    private ulong conversionStartCycle;
+    private ulong conversionEndCycle;
+    private ulong lastConversionStartCycle;
+    private bool haveLastConversionStart;
+    private ulong dividerWriteCycle;
+    private ulong dividerTicks;
+    private uint dividerFractionAccumulator;
+    private ulong nextTickCycle;
+
+    private volatile bool irqDirty;
+    private bool irqValue;
+    private volatile int dreqPulseCount;
+    private volatile bool dreqReset;
+    private ulong scheduledCycle;
+    private bool timerScheduled;
   }
 }

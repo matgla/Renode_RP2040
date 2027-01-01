@@ -40,6 +40,19 @@ Prepare ADC
     Write Register    ${XOSC_BASE}    0x00    0xfabaa0
     Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
 
+Set Adc Clock Frequency
+    [Arguments]    ${megahertz}
+    IF    ${megahertz} == 48
+        # PLL USB: 12 MHz * 100 / (5 * 5) = 48 MHz, then select it for clk_adc.
+        Write Register    ${PLLUSB_BASE}    0x00    1
+        Write Register    ${PLLUSB_BASE}    0x08    100
+        Write Register    ${PLLUSB_BASE}    0x0c    0x55000
+        Write Register    ${PLLUSB_BASE}    0x04    0x04
+        Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x800
+    ELSE
+        Write Register    ${CLOCKS_BASE}    ${ADC_CTRL}    0x860
+    END
+
 Write Register
     [Arguments]    ${base}    ${offset}    ${value}
     ${address}=    Evaluate    hex(int("${base}", 0) + int("${offset}", 0))
