@@ -54,6 +54,7 @@
     X(irq3_101, "Q2 alarm 3, INTR/INTE/INTF = 1 0 1")                                                          \
     X(irq3_110, "Q2 alarm 3, INTR/INTE/INTF = 1 1 0")                                                          \
     X(irq3_111, "Q2 alarm 3, INTR/INTE/INTF = 1 1 1")                                                          \
+    X(irq_deassert, "Q2 alarm 0 fired with INTE = 1, INTR cleared, then ICPR")                                  \
     X(intr_plain_zero, "Q3 raw INTR = 0xf, plain INTR = 0: INTR")                                              \
     X(intr_plain_five, "Q3 raw INTR = 0xf, plain INTR = 5: INTR")                                              \
     X(intr_set, "Q3 raw INTR = 0xf, SET alias of INTR = 5: INTR")                                              \
@@ -90,8 +91,8 @@
     X(border_plus1_intr_now, "Q4 ALARM0 = TIMELR + 1, just after write: INTR")                                 \
     X(border_plus1_intr_after, "Q4 ALARM0 = TIMELR + 1, after unpause: INTR")                                  \
     X(border_plus1_armed_after, "Q4 ALARM0 = TIMELR + 1, after unpause: ARMED")                                \
-    X(tick_ctrl_before, "Q5 TICKS Timer0 CTRL before")                                                         \
-    X(tick_cycles_before, "Q5 TICKS Timer0 CYCLES before")                                                     \
+    X(tick_ctrl_before, "TICKS Timer0 CTRL at the start, before the program starts it")                         \
+    X(tick_cycles_before, "TICKS Timer0 CYCLES at the start")                                                  \
     X(tick_armed_initial, "Q5 alarm armed before stopping tick: ARMED")                                        \
     X(tick_counter_initial, "Q5 counter before stopping tick")                                                 \
     X(tick_armed_stopped, "Q5 alarm while tick stopped: ARMED")                                                \

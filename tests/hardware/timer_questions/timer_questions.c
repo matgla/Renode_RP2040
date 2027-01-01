@@ -66,9 +66,12 @@ static void reset_timer(void)
 }
 
 // Wait with a bound, so a stopped tick or a wrong target cannot hang the run.
+// The longest wait that ends is about 20 ms (Q5 at half tick speed); 200000
+// loops are a few hundred ms at the clk_sys of a rescue reset, so several
+// timeouts still fit into the sleep of measure.sh.
 static int wait_intr(uint32_t mask)
 {
-    for (uint32_t i = 0; i < 5000000; ++i)
+    for (uint32_t i = 0; i < 200000; ++i)
     {
         if ((INTR & mask) == mask)
         {
@@ -124,6 +127,22 @@ static uint32_t interrupt_case(uint32_t alarm, uint32_t raw, uint32_t enable, ui
     INTF = force ? bit : 0;
     wait_nop(20);
     uint32_t pending = (NVIC_ISPR >> alarm) & 1;
+    return (INTS & 0xf) | (pending << 4) | ((INTR & 0xf) << 8);
+}
+
+// Alarm 0 fires with INTE = 1, then INTR is cleared. The NVIC latches pending,
+// so clear it afterwards: it must stay clear when the IRQ line has dropped.
+static uint32_t interrupt_deassert(void)
+{
+    reset_timer();
+    INTF = 0;
+    INTE = 1;
+    ALARM(0) = TIMERAWL + 1000;
+    wait_intr(1);
+    INTR = 1;
+    NVIC_ICPR = 1;
+    wait_nop(20);
+    uint32_t pending = NVIC_ISPR & 1;
     return (INTS & 0xf) | (pending << 4) | ((INTR & 0xf) << 8);
 }
 
@@ -199,6 +218,17 @@ void timer_measure(volatile struct timer_results *r)
     NVIC_ICER = 0xff;
     NVIC_ICPR = 0xff;
 
+    // After a rescue reset the bootrom stops before it starts the tick
+    // generators (reset_questions had to start TICKS.WATCHDOG itself). Start
+    // Timer0 at clk_ref / 12 and restore the old settings at the end.
+    uint32_t ctrl = TICKS_CTRL;
+    uint32_t cycles = TICKS_CYCLES;
+    r->tick_ctrl_before = ctrl;
+    r->tick_cycles_before = cycles;
+    TICKS_CTRL = 0;
+    TICKS_CYCLES = 12;
+    TICKS_CTRL = 1;
+
     // Q1: ARMED readback and plain/alias writes.
     reset_timer();
     uint32_t target = TIMERAWL + 0x100000;
@@ -262,6 +292,7 @@ void timer_measure(volatile struct timer_results *r)
             r->irq3_110 = values[6]; r->irq3_111 = values[7];
         }
     }
+    r->irq_deassert = interrupt_deassert();
 
     // Q3: plain and alias writes of the interrupt registers.
     reset_timer();
@@ -325,10 +356,6 @@ void timer_measure(volatile struct timer_results *r)
 
     // Q5: an armed alarm across a stop and a change of the Timer0 tick.
     reset_timer();
-    uint32_t ctrl = TICKS_CTRL;
-    uint32_t cycles = TICKS_CYCLES;
-    r->tick_ctrl_before = ctrl;
-    r->tick_cycles_before = cycles;
     ALARM(0) = TIMERAWL + 10000;
     r->tick_armed_initial = ARMED;
     r->tick_counter_initial = TIMERAWL;
@@ -336,13 +363,14 @@ void timer_measure(volatile struct timer_results *r)
     wait_nop(10000);
     r->tick_armed_stopped = ARMED;
     r->tick_counter_stopped = TIMERAWL;
-    TICKS_CYCLES = cycles == 12 ? 24 : 12;
+    TICKS_CYCLES = 24;
     TICKS_CTRL = 1;
     r->tick_armed_restarted = ARMED;
     r->tick_counter_restarted = TIMERAWL;
     wait_intr(1);
     r->tick_intr_after = INTR;
     r->tick_armed_after = ARMED;
+    TICKS_CTRL = 0;
     TICKS_CYCLES = cycles;
     TICKS_CTRL = ctrl;
 
