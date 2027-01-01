@@ -63,7 +63,7 @@ jobs:
           name: run-artifacts-macos-${{ matrix.chip }}
           compression-level: 9
           path: |
-            logs/*
-            snapshots/*
+            output/logs/*
+            output/snapshots/*
 
 

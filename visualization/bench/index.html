@@ -251,7 +251,7 @@ function i2cPart(p){const{SDA,SCL}=p.pins;if(SDA===undefined&&SCL===undefined)re
  const twin=doc.parts.find(q=>q!==p&&MODEL[q.kind]?.i2c&&address(q)===address(p)&&q.pins.SDA!==undefined&&q.pins.SCL!==undefined&&i2cOf(q.pins.SDA)===bus);
  return twin?{why:`${twin.name} has the same address on ${bus}. Change one of them.`}:{bus}}
 const address=p=>p.addr??MODEL[p.kind].i2c.addrs[0],hex=a=>'0x'+a.toString(16).toUpperCase().padStart(2,'0');
-const partWhy=p=>MODEL[p.kind].i2c?i2cPart(p).why:p.pins.OUT===undefined?'Connect it to an ADC pin: GP26, GP27 or GP28.':pico().chip==='rp2350'?'The ADC of the Pico 2 is not simulated yet, so this part does nothing. Use a Pico.':'';
+const partWhy=p=>MODEL[p.kind].i2c?i2cPart(p).why:p.pins.OUT===undefined?'Connect it to an ADC pin: GP26, GP27 or GP28.':'';
 // As with UART, tell when the firmware uses other pins. The model answers anyway, hardware would not
 function i2cNote(p){const u=i2cPart(p),m=link.pins?.[u.bus];if(!m||!powered()||link.time<1||(m.sda>>>p.pins.SDA&1&&m.scl>>>p.pins.SCL&1))return'';
  const used=GPIO.filter(g=>(m.sda|m.scl)>>>g&1).map(g=>'GP'+g);return used.length?`firmware has ${u.bus} on ${used.join(', ')}`:`firmware does not use ${u.bus}`}

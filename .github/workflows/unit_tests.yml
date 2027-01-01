@@ -92,4 +92,4 @@ jobs:
           name: unit-test-results
           compression-level: 9
           path: |
-            output_unit_tests/*
+            output/unit/*

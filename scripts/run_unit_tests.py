@@ -65,7 +65,7 @@ class TestRunner:
     def __init__(self, args: argparse.Namespace):
         self.args = args
         self.repo_dir = Path(__file__).resolve().parent.parent
-        self.output_dir = Path(args.output) if args.output else self.repo_dir / "output_unit_tests"
+        self.output_dir = Path(args.output) if args.output else self.repo_dir / "output" / "unit"
         self.passed = 0
         self.failed = 0
         self.skipped = 0
@@ -274,11 +274,16 @@ class TestRunner:
         if self.args.verbose:
             test_cmd.append("--verbose")
         
+        # renode-test on Linux/macOS writes its results to the current directory ("-r $(pwd)" after our arguments)
+        results_dir = self.output_dir.resolve() / "renode"
+        results_dir.mkdir(parents=True, exist_ok=True)
+        test_cmd += ["-r", str(results_dir)]
         test_log = self.output_dir / log_name
         success, output = self.run_command(
             test_cmd,
             f"Running {name} tests",
-            timeout=600  # 3 to 5 minutes in CI
+            timeout=900,  # only against a hang: 3-6 minutes in CI, depends on the speed of the runner
+            cwd=results_dir
         )
         
         test_log.write_text(output, encoding="utf-8")
@@ -391,7 +396,7 @@ Examples:
     parser.add_argument(
         "-o", "--output",
         metavar="DIR",
-        help="Output directory for test results (default: output_unit_tests)"
+        help="Output directory for test results (default: output/unit)"
     )
     
     parser.add_argument(

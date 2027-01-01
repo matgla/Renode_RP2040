@@ -71,5 +71,5 @@ jobs:
           name: run-artifacts-windows-${{ matrix.chip }}
           compression-level: 9
           path: |
-            logs/*
-            snapshots/*
+            output/logs/*
+            output/snapshots/*

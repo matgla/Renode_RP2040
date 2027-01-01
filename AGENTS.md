@@ -32,7 +32,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **Timers** | 🟡 Partial | 🟡 Partial | Alarms implemented; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0 |
 | **Watchdog** | 🟢 Full | 🟢 Full | RP2040: LimitTimer tick generator (RP2040-E1 doubling in the counter only). RP2350: TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
 | **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
-| **ADC** | 🟡 Partial | 🔴 None | Voltages set by commands, RESD files not verified |
+| **ADC** | 🟡 Partial | 🟡 Partial | One `RP2040ADC` class for both chips: polling, FIFO interrupts and DMA. Voltages are set by commands, RESD files are not verified, conversion errors and noise are not modelled. RP2350B's nine inputs are not modelled. Q1-Q10 were measured on RP2350B; RP2040 is assumed to follow the same rules |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
 | **Resets** | 🟡 Partial | 🟡 Partial | Only `RESET_DONE`, always ready; the watchdog resets the whole machine |
@@ -106,8 +106,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── bench/                # Board editor that runs firmware in Renode: server.py, bridge.py (inside Renode), index.html, models.js (parts library), examples.js (boards of pico-examples), import.js (reads .repl and .resc)
 │   └── requirements.txt
 ├── images/                    # Documentation images
-├── logs/                      # Log output directory
-├── snapshots/                 # Emulation snapshots
+├── output/                    # Everything the tests write (ignored): unit/, integration/, renode-test/, logs/ and snapshots/ of failed tests, profiling/
 ├── scripts/                   # Build and test scripts, only one runs at a time (repo_lock.py)
 │   ├── setup_venv.sh         # Virtual environment setup
 │   ├── build_peripherals.sh  # Builds Peripherals.dll
@@ -117,6 +116,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── run_tests_quick.sh    # Smoke tests
 │   ├── run_tests.py          # Parallel test runner used by the scripts above
 │   ├── run_unit_tests.py     # C# and Renode unit tests (.sh and .bat wrappers)
+│   ├── renode_test.sh        # renode-test with results in output/renode-test
 │   ├── profile_test.py       # Profiling of one test
 │   └── repo_lock.py          # Lock shared by the scripts
 └── run_firmware.resc         # Quick firmware execution script
@@ -389,6 +389,8 @@ emulation SetGlobalQuantum "0.000001"
 2. **PIO sync issues**: Manual reevaluation may be needed - look at SPI/PIO interworking examples
 
 ## Development Workflow
+
+Expected behaviour is checked on real hardware whenever possible. Every plan lists its open questions, measures them in step 1 with a program in `tests/hardware/` and marks each fact as measured, datasheet or assumption: see `.claude/skills/hardware-measurements/SKILL.md`.
 
 1. Modify C# peripherals in `emulation/peripherals/`
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)

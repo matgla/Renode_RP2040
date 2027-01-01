@@ -93,7 +93,7 @@ else
 fi
 
 # Find matching tests
-OUTPUT_DIR="$REPO_DIR/output"
+OUTPUT_DIR="$REPO_DIR/output/integration"
 mkdir -p "$OUTPUT_DIR"
 
 # Search for matching tests

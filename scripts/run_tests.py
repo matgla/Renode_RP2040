@@ -158,7 +158,7 @@ REPO_DIR = Path(os.path.dirname(os.path.realpath(__file__))).parent
 
 def test_results_directory(test, output_dir):
     """Per-test results directory, so tests running in parallel never share robot_output.xml, logs or snapshots."""
-    root = Path(output_dir) if output_dir else REPO_DIR / "test_results"
+    root = Path(output_dir) if output_dir else REPO_DIR / "output" / "integration"
     test_path = Path(test).resolve()
     try:
         name = test_path.relative_to(REPO_DIR / "tests").with_suffix("")
@@ -168,11 +168,11 @@ def test_results_directory(test, output_dir):
 
 
 def collect_failure_artifacts(results_dir):
-    """Copy logs and snapshots of failed attempts to <repo>/logs and <repo>/snapshots, where CI picks them up."""
+    """Copy logs and snapshots of failed attempts to <repo>/output/logs and <repo>/output/snapshots, where CI picks them up."""
     for kind in ("logs", "snapshots"):
         source = results_dir / kind
         if source.is_dir():
-            shutil.copytree(source, REPO_DIR / kind, dirs_exist_ok=True)
+            shutil.copytree(source, REPO_DIR / "output" / kind, dirs_exist_ok=True)
 
 
 def run_test(command, test, retries, output_dir=None, timeout=300, status_interval=STATUS_INTERVAL_SECONDS, status_callback=None):

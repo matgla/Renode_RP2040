@@ -59,7 +59,7 @@ else
 fi
 
 # Create output directory
-OUTPUT_DIR="$REPO_DIR/output"
+OUTPUT_DIR="$REPO_DIR/output/integration"
 mkdir -p "$OUTPUT_DIR"
 
 # Run only essential smoke tests (representative subset)

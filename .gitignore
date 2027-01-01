@@ -1,26 +1,27 @@
 .gdb_history
 .vscode/
 emulation/obj
-log.html
-logs
-results-*
-snapshots/
 pico-examples
-robot_output.xml
-report.html
 mono_crash*
 .DS_Store
 venv
 obj/
 __pycache__/
-output.xml
 test_output.log
 
-# Test output directory
+# Everything the tests write
 output/
-test_results/
 emulation/bin
 tmp/
-profiling/
-output_unit_tests/
 plans/generalization/
+
+# Results of tests in their old places or of renode-test run from here
+/logs/
+/snapshots/
+/test_results/
+/output_unit_tests/
+/profiling/
+/log.html
+/report.html
+/output.xml
+/robot_output.xml
