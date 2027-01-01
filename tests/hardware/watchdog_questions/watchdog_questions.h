@@ -16,7 +16,7 @@
 // and Q5 are sampled by measure.sh with the debugger, not by executing the
 // alias write in the core (a core alias write faults on this board).
 #define WATCHDOG_RESULTS(X)                                                                                      \
-    X(case_id, "case: 0=Q1/Q3, 2=Q2, 4=Q4 trigger, 5=Q4 timeout")                                               \
+    X(case_id, "case: 0=Q1/Q3, 2=Q2, 4=Q4 trigger, 5=Q4 timeout, 7=Q4b, 8=Q4c, 9=Q5b")                                          \
     X(load_read_plain, "Q1 plain LOAD read after LOAD = 0x123456")                                               \
     X(load_time_plain, "Q1 CTRL.TIME after plain LOAD = 0x123456")                                               \
     X(disabled_time, "Q3 LOAD = 0x654321 while disabled: CTRL.TIME")                                             \

@@ -119,6 +119,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   ├── run_unit_tests.py     # C# and Renode unit tests (.sh and .bat wrappers)
 │   ├── renode_test.sh        # renode-test with results in output/renode-test
 │   ├── profile_test.py       # Profiling of one test
+│   ├── renode_temp.py        # Runs a command with temporary files of Renode in tmp/renode
 │   └── repo_lock.py          # Lock shared by the scripts
 └── run_firmware.resc         # Quick firmware execution script
 ```
@@ -230,6 +231,10 @@ See [docs/i2c_unit_testing.md](docs/i2c_unit_testing.md) for detailed documentat
 ```bash
 # Run with specific firmware
 renode --console run_firmware.resc
+
+# The same with temporary files in tmp/renode instead of /tmp, which a long or killed run can fill.
+# Use it for every renode started by hand, the scripts do it themselves
+python3 scripts/renode_temp.py renode --console run_firmware.resc
 
 # Inside Renode console:
 (monitor) $global.FIRMWARE=@your_firmware.elf

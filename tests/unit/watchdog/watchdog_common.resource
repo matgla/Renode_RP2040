@@ -96,3 +96,23 @@ Core Is Halted
 Load Alias Should Fault
     [Arguments]    ${alias}
     Run Keyword And Expect Error    *Bus access failed with error: GenericError*    Write Watchdog Alias    ${alias}    ${LOAD}    0x000f000
+
+# Renode reports a stop by the debugger only for a core that runs
+Run Cores In A Loop
+    Execute Command    sysbus WriteDoubleWord 0x20010000 0xe7fee7fe
+    FOR    ${core}    IN    0    1
+        Execute Command    cpu${core} PC 0x20010000
+        Execute Command    cpu${core} IsHalted false
+    END
+
+# The state of a core stopped by GDB. HaltedByDebugger stays false, and the
+# time of the machine runs on only without blocking
+Stop Core Like Gdb
+    [Arguments]    ${core}
+    Execute Command    emulation SingleStepBlocking false
+    Execute Command    sysbus.cpu${core} DebuggerConnected True
+    Execute Command    sysbus.cpu${core} ExecutionMode SingleStep
+
+Continue Core Like Gdb
+    [Arguments]    ${core}
+    Execute Command    sysbus.cpu${core} ExecutionMode Continuous

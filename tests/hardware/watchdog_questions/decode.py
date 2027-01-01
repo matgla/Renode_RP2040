@@ -43,6 +43,11 @@ for section in sections:
             print(f"{label}: NOT COMPLETE, words={len(words)}, errors={section['errors']}")
             complete = False
         continue
+    if "Q5b" in label:
+        print(f"{label}: words={[hex(x) for x in words]}, errors={section['errors']}")
+        if len(words) < 6:
+            complete = False
+        continue
     if "Q5" in label:
         if len(words) < 6:
             print(f"{label}: NOT COMPLETE, expected six CTRL reads, got {len(words)}")

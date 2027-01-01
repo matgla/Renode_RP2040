@@ -56,6 +56,23 @@ alias_case CLEAR 0x400db004
 run_case 'Q4 trigger, PSM/RESETS WDSEL=0' 4 2000
 run_case 'Q4 timeout, PSM/RESETS WDSEL=0' 5 2000
 
+run_case 'Q4b TRIGGER and ENABLE, PSM/RESETS WDSEL=0' 7 2000
+run_case 'Q4c TRIGGER without the tick, PSM/RESETS WDSEL=0' 8 2000
+
+# Core 0 is halted and PAUSE_DBG0 stops TIME, then the debugger writes TRIGGER.
+# Words: CTRL twice and REASON before it, CTRL, LOAD and REASON after it.
+# The struct read by a new session tells if the vector ran (word 9, rebooted).
+echo '== Q5b TRIGGER while TIME is paused by PAUSE_DBG0'
+rescue
+ocd -c init -c halt -c "load_image $ELF" \
+    -c 'mww 0x20020000 0 18' -c 'mww 0x20020100 9' \
+    -c 'mww 0xe000ed94 0' -c 'reg msplim_s 0' -c 'reg xpsr 0x01000000' \
+    -c 'reg pc 0x20010000' -c resume -c 'sleep 200' -c halt \
+    -c 'mdw 0x400d8000 1' -c 'sleep 100' -c 'mdw 0x400d8000 1' -c 'mdw 0x400d8008 1' \
+    -c 'mww 0x400d8000 0x82000000' -c 'sleep 200' -c 'mdw 0x400d8000 3' \
+    -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'
+ocd -c init -c halt -c 'mdw 0x20020000 18' -c exit | grep -E '^0x[0-9a-f]+:|rror|ailed'
+
 # Set up the watchdog on core 0 in a single-core session. Then attach both
 # cores. The control has both cores running; each paused case halts only the
 # core named by PAUSE_DBGn and leaves the other core running.

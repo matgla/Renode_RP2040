@@ -165,6 +165,41 @@ static void measure_q4(volatile struct watchdog_results *r, uint32_t timeout)
     finish(r, 0); // reached only if the program runs on
 }
 
+// Q4b: TRIGGER and ENABLE in one write. LOAD is far from a timeout, so REASON.TIMER
+// could only come from the trigger itself.
+// Q4c: TRIGGER while the tick is stopped.
+static void measure_q4_trigger(volatile struct watchdog_results *r, uint32_t tick, uint32_t ctrl)
+{
+    quiesce();
+    set_vector();
+    LOAD = 0xfffff0;
+    if (tick)
+    {
+        start_tick();
+    }
+    r->initial_ctrl = CTRL;
+    r->initial_time = CTRL & TIME_MASK;
+    r->tick_ctrl = TICKS_CTRL;
+    CTRL = ctrl;
+    wait_nop(1000000);
+    finish(r, 0); // reached only if the program runs on
+}
+
+// Q5b: everything is ready for a reboot to the vector. measure.sh halts the core and writes TRIGGER.
+static void measure_q5b_setup(void)
+{
+    quiesce();
+    set_vector();
+    PSM_WDSEL = 0x01fffff3;
+    LOAD = 0xfffff0;
+    start_tick();
+    CTRL = ENABLE | (1u << 25); // PAUSE_DBG0
+    for (;;)
+    {
+        __asm volatile("nop");
+    }
+}
+
 static void measure_q5_setup(void)
 {
     quiesce();
@@ -197,6 +232,21 @@ void watchdog_measure(volatile struct watchdog_results *r, uint32_t case_id)
     if (case_id == 6)
     {
         measure_q5_setup();
+    }
+
+    if (case_id == 7)
+    {
+        measure_q4_trigger(r, 1, TRIGGER | ENABLE);
+        return;
+    }
+    if (case_id == 8)
+    {
+        measure_q4_trigger(r, 0, TRIGGER);
+        return;
+    }
+    if (case_id == 9)
+    {
+        measure_q5b_setup();
     }
 
     measure_q1_q3(r);

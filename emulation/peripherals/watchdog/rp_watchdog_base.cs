@@ -6,6 +6,7 @@
  * Distributed under the terms of the MIT License.
  */
 
+using Antmicro.Migrant;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Time;
@@ -44,7 +45,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             // is to just multiply frequency by two
             timer = new LimitTimer(machine.ClockSource, 2000000, this, "WATCHDOG", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
             timer.LimitReached += TimeoutReboot;
-            debugTimer = new LimitTimer(machine.ClockSource, 1000, this, "WATCHDOG_DEBUG", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
+            debugTimer = new LimitTimer(machine.ClockSource, 10000, this, "WATCHDOG_DEBUG", direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true, autoUpdate: true);
             debugTimer.LimitReached += DebugPoll;
             this.clocks = clocks;
             scratch = new uint[8];
@@ -79,13 +80,12 @@ namespace Antmicro.Renode.Peripherals.Timers
             enabled = false;
             loadWritten = false;
             expired = false;
-            rebootRequested = false;
-            rebootByTimer = false;
             debugPaused = false;
             pausedTimerValue = 0;
             pauseJtag.Value = true;
             pauseDbg0.Value = true;
             pauseDbg1.Value = true;
+            HookCpus();
             // A reset by the watchdog keeps REASON and the scratch registers, so that
             // the bootrom can vector boot and firmware can read the reason. A reset
             // by the RUN pin ("machine Reset") clears them, a reset of chip level selected in
@@ -186,24 +186,9 @@ namespace Antmicro.Renode.Peripherals.Timers
                 .WithFlag(25, out pauseDbg0, name: "PAUSE_DBG0")
                 .WithFlag(26, out pauseDbg1, name: "PAUSE_DBG1")
                 .WithReservedBits(27, 3)
-                .WithFlag(30, writeCallback: (_, value) =>
-                {
-                    var wasEnabled = enabled;
-                    enabled = value;
-                    if (enabled && !wasEnabled)
-                    {
-                        expired = false;
-                    }
-                    UpdateTimerEnabled();
-                    this.Log(LogLevel.Debug, "Watchdog enable: {0}", value);
-                }, valueProviderCallback: _ => enabled, name: "ENABLED")
-                .WithFlag(31, FieldMode.Write, writeCallback: (_, value) =>
-                {
-                    if (value)
-                    {
-                        RequestReboot(rebootByTimer: false);
-                    }
-                });
+                .WithFlag(30, FieldMode.Read | FieldMode.Write, valueProviderCallback: _ => enabled, name: "ENABLED")
+                .WithFlag(31, FieldMode.Write, name: "TRIGGER")
+                .WithWriteCallback((_, value) => OnControlWrite((value & (1u << 30)) != 0, (value & (1u << 31)) != 0));
             // Q1/Q3: LOAD is write-only. A read returns zero; the write still
             // loads CTRL.TIME, including while the watchdog is disabled.
             Registers.LOAD.Define(this)
@@ -246,6 +231,24 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         }
 
+        private void OnControlWrite(bool enable, bool trigger)
+        {
+            if (enable && !enabled)
+            {
+                expired = false;
+            }
+            enabled = enable;
+            this.Log(LogLevel.Debug, "Watchdog enable: {0}", enable);
+            HookCpus();
+            // The PAUSE bits could change, too
+            UpdateDebugPause();
+            UpdateTimerEnabled();
+            if (trigger)
+            {
+                RequestReboot(rebootByTimer: false);
+            }
+        }
+
         private void OnLoadWrite(ulong value)
         {
             loadWritten = true;
@@ -261,11 +264,39 @@ namespace Antmicro.Renode.Peripherals.Timers
             UpdateTimerEnabled();
         }
 
+        // CPUs are created after the watchdog, so they are not known in the constructor
+        private void HookCpus()
+        {
+            if (cpusHooked)
+            {
+                return;
+            }
+            foreach (var cpu in machine.SystemBus.GetCPUs().OfType<ICpuSupportingGdb>())
+            {
+                cpu.Halted += OnCpuHalted;
+                cpusHooked = true;
+            }
+        }
+
+        // Called from the thread of the CPU or of the debugger
+        private void OnCpuHalted(HaltArguments _)
+        {
+            machine.LocalTimeSource.ExecuteInNearestSyncedState(__ => UpdateDebugPause());
+        }
+
+        // A core stopped by GDB is in the SingleStep mode, HaltedByDebugger stays false then. The time
+        // of the machine only runs on with "emulation SingleStepBlocking false", otherwise
+        // the whole machine waits, and the counter with it.
+        private static bool IsInDebugState(ICpuSupportingGdb cpu)
+        {
+            return cpu.DebuggerConnected && (cpu.HaltedByDebugger || cpu.ExecutionMode == ExecutionMode.SingleStep);
+        }
+
         private bool DebugPauseActive()
         {
             foreach (var cpu in machine.SystemBus.GetCPUs().OfType<ICpuSupportingGdb>())
             {
-                if (!cpu.DebuggerConnected || !cpu.HaltedByDebugger)
+                if (!IsInDebugState(cpu))
                 {
                     continue;
                 }
@@ -278,122 +309,87 @@ namespace Antmicro.Renode.Peripherals.Timers
             return false;
         }
 
-        private void PauseForDebugger()
+        private void PauseForDebugger(ulong remaining)
         {
-            if (!enabled && !rebootRequested)
-            {
-                return;
-            }
-            if (!debugPaused)
-            {
-                pausedTimerValue = timer.Value;
-                debugPaused = true;
-                // Check for debugger disconnect without advancing the visible
-                // watchdog counter. The separate timer does not affect TIME.
-                debugTimer.Value = 1;
-                debugTimer.Enabled = true;
-            }
+            pausedTimerValue = remaining;
+            debugPaused = true;
             timer.Enabled = false;
-        }
-
-        private void ResumeAfterDebugger()
-        {
-            if (!debugPaused)
-            {
-                return;
-            }
-            debugPaused = false;
-            timer.Value = pausedTimerValue;
-            if (!rebootRequested || timer.Value != 0)
-            {
-                UpdateTimerEnabled();
-            }
+            StartDebugPoll();
         }
 
         private void UpdateDebugPause()
         {
-            if (DebugPauseActive())
+            var active = enabled && DebugPauseActive();
+            if (active && !debugPaused)
             {
-                PauseForDebugger();
-                return;
+                PauseForDebugger(timer.Value);
             }
-            if (!debugPaused)
+            else if (!active && debugPaused)
             {
-                return;
+                debugPaused = false;
+                timer.Value = pausedTimerValue;
+                UpdateTimerEnabled();
             }
-            ResumeAfterDebugger();
-            if (rebootRequested && timer.Value == 0)
-            {
-                RequestReboot(rebootByTimer);
-            }
+        }
+
+        // There is no event when a core runs on, so this is checked every 100 us.
+        // The separate timer does not change TIME.
+        private void StartDebugPoll()
+        {
+            debugTimer.Value = 1;
+            debugTimer.Enabled = true;
         }
 
         private void DebugPoll()
         {
             debugTimer.Enabled = false;
-            if (DebugPauseActive())
-            {
-                debugTimer.Value = 1;
-                debugTimer.Enabled = true;
-                return;
-            }
             UpdateDebugPause();
-            if (rebootRequested && !debugPaused && timer.Value == 0)
+            if (debugPaused)
             {
-                RequestReboot(rebootByTimer);
+                StartDebugPoll();
             }
         }
 
         private void TimeoutReboot()
         {
             // Limit events queued before a reset or a disabled watchdog are stale.
-            if (!enabled || (requireLoadForEnable && !loadWritten) || expired)
+            if (!enabled || (requireLoadForEnable && !loadWritten) || expired || debugPaused)
             {
+                return;
+            }
+            if (DebugPauseActive())
+            {
+                // The core stopped in this quantum, before the pause could start.
+                // One count is left for the time after the debugger.
+                PauseForDebugger(1);
                 return;
             }
             this.Log(LogLevel.Info, "Watchdog fired!");
             RequestReboot(rebootByTimer: true);
         }
 
+        // PAUSE_DBGn stops only the counter, TRIGGER reboots at once (Q5b)
         private void RequestReboot(bool rebootByTimer)
         {
-            rebootRequested = true;
-            this.rebootByTimer = rebootByTimer;
-
-            // RP2350 hardware stays in the selected reset stages without its
-            // tick. Renode cannot represent that state, so halt the cores (D5).
-            if (!hasTickRegister && tickStopped)
-            {
-                rebootRequested = false;
-                this.Log(LogLevel.Warning, "Watchdog reset requested without TICKS.WATCHDOG tick; halting both cores");
-                foreach (var cpu in machine.SystemBus.GetCPUs().OfType<CortexM>())
-                {
-                    cpu.IsHalted = true;
-                }
-                return;
-            }
-
-            if (DebugPauseActive())
-            {
-                PauseForDebugger();
-                return;
-            }
-            if (debugPaused)
-            {
-                ResumeAfterDebugger();
-                // A nonzero remainder has to count down again before the reset.
-                if (timer.Value != 0)
-                {
-                    return;
-                }
-            }
             if (rebootPending)
             {
                 return;
             }
             if (NoResetSelection())
             {
-                CompleteWithoutReset();
+                CompleteWithoutReset(rebootByTimer);
+                return;
+            }
+
+            // RP2350 hardware stays in the selected reset stages without its
+            // tick. Renode cannot represent that state, so halt the cores (D5).
+            if (!hasTickRegister && tickStopped)
+            {
+                this.Log(LogLevel.Warning, "Watchdog reset requested without TICKS.WATCHDOG tick; halting both cores");
+                foreach (var cpu in machine.SystemBus.GetCPUs().OfType<CortexM>())
+                {
+                    cpu.IsHalted = true;
+                }
                 return;
             }
 
@@ -426,21 +422,20 @@ namespace Antmicro.Renode.Peripherals.Timers
             return true;
         }
 
-        private void CompleteWithoutReset()
+        // Q4, Q4b: ENABLE stays as written, TIME is zero and no timeout follows.
+        // Q4c: without the tick TIME does not change.
+        private void CompleteWithoutReset(bool rebootByTimer)
         {
-            rebootRequested = false;
             forced = !rebootByTimer;
             rebootedByTimer = rebootByTimer;
-            expired = rebootByTimer;
+            if (tickStopped)
+            {
+                return;
+            }
+            expired = true;
+            UpdateTimerEnabled();
             timer.Value = 0;
             pausedTimerValue = 0;
-            if (rebootByTimer)
-            {
-                // Q4: a timeout without a selected reset leaves ENABLE set and
-                // TIME at zero, but does not reset the machine.
-                enabled = true;
-                timer.Enabled = false;
-            }
         }
 
         private void Reboot()
@@ -500,9 +495,10 @@ namespace Antmicro.Renode.Peripherals.Timers
         private bool enabled;
         private bool loadWritten;
         private bool expired;
-        private bool rebootRequested;
-        private bool rebootByTimer;
         private bool debugPaused;
+        // Events are not in a snapshot
+        [Transient]
+        private bool cpusHooked;
         private ulong pausedTimerValue;
         private bool rebootPending;
         private bool chipLevelReboot;

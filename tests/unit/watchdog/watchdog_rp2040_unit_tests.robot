@@ -15,6 +15,7 @@ ${PSM_BASE}         0x40010000
 ${XOSC_BASE}        0x40024000
 ${CLOCKS_BASE}      0x40008000
 ${REF_CTRL}         0x30
+${COUNTS_PER_MS}    2000
 ${PSM_WDSEL_OF_SDK}  0x0001fff3
 
 *** Keywords ***
@@ -132,3 +133,103 @@ Debugger Disconnect Resumes And Reboots
     Set Debug State    0    False    False
     Run For    0.01
     Watchdog Should Be    ${REASON}    1
+
+Counter Stops When A Core Halts Later
+    [Tags]    W2    Q5
+    # No access to the watchdog between the halt and the check
+    Run Cores In A Loop
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Write Watchdog    ${CTRL}    0x42000000
+    Run For    0.002
+    ${before}=    Watchdog Time
+    Stop Core Like Gdb    0
+    Run For    0.005
+    ${after}=    Watchdog Time
+    ${lost}=    Evaluate    ${before} - ${after}
+    Should Be True    0 <= ${lost} <= 4
+    Continue Core Like Gdb    0
+    Run For    0.005
+    ${resumed}=    Watchdog Time
+    ${counted}=    Evaluate    (${after} - ${resumed}) / ${COUNTS_PER_MS}
+    Should Be True    4.8 <= ${counted} <= 5
+
+Halt Longer Than The Timeout Keeps The Rest
+    [Tags]    W2    Q5
+    Run Cores In A Loop
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
+    ${ten_ms}=    Evaluate    10 * ${COUNTS_PER_MS}
+    Write Watchdog    ${LOAD}    ${ten_ms}
+    Write Watchdog    ${CTRL}    0x42000000
+    Run For    0.002
+    Stop Core Like Gdb    0
+    Run For    0.020
+    Watchdog Should Be    ${REASON}    0
+    Continue Core Like Gdb    0
+    # 8 ms are left
+    Run For    0.007
+    Watchdog Should Be    ${REASON}    0
+    Run For    0.0015
+    Watchdog Should Be    ${REASON}    1
+
+Core Stopped By Gdb Stops Time
+    [Tags]    W2    Q5
+    Run Cores In A Loop
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Write Watchdog    ${CTRL}    0x42000000
+    Run For    0.002
+    Stop Core Like Gdb    0
+    ${before}=    Watchdog Time
+    Run For    0.005
+    ${after}=    Watchdog Time
+    Should Be Equal As Integers    ${before}    ${after}
+    Continue Core Like Gdb    0
+    Run For    0.001
+    ${resumed}=    Watchdog Time
+    Should Be True    ${resumed} < ${after}
+
+Core Without Its Pause Bit Does Not Stop Time
+    [Tags]    W2    Q5
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Write Watchdog    ${CTRL}    0x44000000
+    Set Debug State    0    True    True
+    ${before}=    Watchdog Time
+    Run For    0.001
+    ${after}=    Watchdog Time
+    Should Be Equal As Integers    ${{ ${before} - ${after} }}    ${COUNTS_PER_MS}
+
+Trigger Reboots While Time Is Paused
+    [Tags]    W2    Q5b
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
+    Set Debug State    0    True    True
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Write Watchdog    ${CTRL}    0x42000000
+    Run For    0.001
+    Write Watchdog    ${CTRL}    0x82000000
+    Run For    0.0001
+    Watchdog Should Be    ${REASON}    2
+
+Trigger Right After The Debugger Is Not Lost
+    [Tags]    W2    Q5b
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
+    Set Debug State    0    True    True
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Write Watchdog    ${CTRL}    0x42000000
+    Watchdog Time
+    Run For    0.001
+    Set Debug State    0    False    False
+    Write Watchdog    ${CTRL}    ${TRIGGER}
+    Run For    0.0001
+    Watchdog Should Be    ${REASON}    2
+
+Trigger With Enable Without Selection
+    [Tags]    W4    Q4b
+    Write Register    ${PSM_BASE}    0x08    0
+    Write Watchdog    ${LOAD}    0xfffff0
+    Write Watchdog    ${CTRL}    0xc0000000
+    Run For    0.001
+    Watchdog Should Be    ${REASON}    2
+    Watchdog Should Be    ${CTRL}    ${ENABLE}
+    # LOAD starts the counter again
+    Write Watchdog    ${LOAD}    0x00ffff00
+    Run For    0.001
+    Watchdog Bits Should Be    ${CTRL}    ${TIME_MASK}    ${{ 0xffff00 - ${COUNTS_PER_MS} }}
