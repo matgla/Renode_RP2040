@@ -63,7 +63,9 @@ Set FIFO
     Write ADC    ${FCS}    ${threshold} << 24 | 1
 
 Convert Once
+    [Documentation]    A start written together with EN is lost, so the ADC is enabled before
     [Arguments]    ${times}=1
+    Write ADC    ${CS}    ${EN}
     FOR    ${_}    IN RANGE    ${times}
         Write ADC    ${CS}    ${EN} | ${ONCE}
         Run For    0.00002
@@ -136,6 +138,7 @@ Single Conversions Move The Round Robin
     END
 
 Single Conversions Without Round Robin Keep The Input
+    Write ADC    ${CS}    2 << 12 | ${EN}
     Write ADC    ${CS}    2 << 12 | ${ONCE} | ${EN}
     Run For    0.00002
     Selected Input Should Be    2
