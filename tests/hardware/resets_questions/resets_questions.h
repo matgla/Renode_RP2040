@@ -63,7 +63,11 @@
     X(q10_resets, 3, "Q10 RESET, WDSEL, DONE")                                                                   \
     X(q10_watchdog, 2, "Q10 WATCHDOG CTRL, REASON")                                                              \
     X(q10_held, 3, "Q10 without the tick, DONE: after a pulse of RESET, with the tick, after another pulse")       \
-    X(q11, 30, "Q11 ADC UART SPI PWM TIMER DMA PIO I2C PLL IO: changed registers, survivors, offset of the first")
+    X(q11, 30, "Q11 ADC UART SPI PWM TIMER DMA PIO I2C PLL IO: changed registers, survivors, offset of the first") \
+    X(q12_count, 6, "Q12 COUNT of a DMA to TXF0: full FIFO, reset, 50000 cycles later, release, 50000 cycles later, SM runs") \
+    X(q12_busy, 1, "Q12 BUSY in reset, after release, at the end")                                               \
+    X(q12_status, 3, "Q12 STATUS of the pin that the PIO drives high: before, in reset, after release")          \
+    X(q12_pio, 7, "Q12 PIO INTS0, FLEVEL, pending / INTS0, FLEVEL, CTRL after release, pending cleared")
 
 struct resets_results
 {

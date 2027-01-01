@@ -801,6 +801,58 @@ static void measure_q11(volatile struct resets_results *r)
     BLOCK(BIT_IO, IO, io_pattern)
 }
 
+// A DMA channel fills the FIFO of a stopped state machine, which drives the pin and an interrupt. Then PIO0 is reset
+static void measure_q12(volatile struct resets_results *r)
+{
+    pulse(BIT_DMA);
+    pulse(BIT_PIO0);
+    PAD = OD | 0x40;
+    PIN_CTRL = 6;                                      // PIO0
+    REG(PIO0 + 0xdc) = 1u << 26 | (uint32_t)PIN << 5;  // SM0: one SET pin
+    REG(PIO0 + 0xd8) = 0xe081;                         // set pindirs, 1
+    wait(50);
+    REG(PIO0 + 0xd8) = 0xe001;                         // set pins, 1
+    REG(PIO0 + 0x170) = 1u << 8;
+    REG(PIO0 + 0x34) = 1;                              // Flag 0
+    source[0] = 0x12345678;
+    REG(DMA + 0x0) = (uint32_t)source;
+    REG(DMA + 0x4) = PIO0 + 0x10;
+    REG(DMA + 0x8) = 200;
+    REG(DMA + 0xc) = 2u << 2 | 1;                      // Words, DREQ 0 is TXF0 of PIO0
+    wait(5000);
+    r->q12_status[0] = PIN_STATUS;
+    r->q12_pio[0] = REG(PIO0 + 0x178);
+    r->q12_pio[1] = REG(PIO0 + 0x0c);
+    r->q12_pio[2] = pending(15);
+    r->q12_count[0] = REG(DMA + 0x8);
+    REG(RESETS + SET) = 1u << BIT_PIO0;
+    r->q12_count[1] = REG(DMA + 0x8);
+    wait(50000);
+    r->q12_count[2] = REG(DMA + 0x8);
+    r->q12_status[1] = PIN_STATUS;
+    uint32_t busy = (REG(DMA + 0x10) >> 26) & 1;
+    release(BIT_PIO0);
+    r->q12_count[3] = REG(DMA + 0x8);
+    wait(50000);
+    r->q12_count[4] = REG(DMA + 0x8);
+    busy |= ((REG(DMA + 0x10) >> 26) & 1) << 4;
+    r->q12_status[2] = PIN_STATUS;
+    r->q12_pio[3] = REG(PIO0 + 0x178);
+    r->q12_pio[4] = REG(PIO0 + 0x0c);
+    r->q12_pio[5] = REG(PIO0 + 0x0);
+    r->q12_pio[6] = clear_pending(15);
+    REG(PIO0 + 0x48) = 0x80a0;                         // pull block, all the time
+    REG(PIO0 + 0xcc) = 0;
+    REG(PIO0 + 0x0) = 1;
+    wait(50000);
+    r->q12_count[5] = REG(DMA + 0x8);
+    busy |= ((REG(DMA + 0x10) >> 26) & 1) << 8;
+    r->q12_busy[0] = busy;
+    pulse(BIT_DMA);
+    pulse(BIT_PIO0);
+    PIN_CTRL = 0x1f;
+}
+
 void resets_measure(volatile struct resets_results *r, uint32_t case_id)
 {
     results = r;
@@ -867,6 +919,9 @@ void resets_measure(volatile struct resets_results *r, uint32_t case_id)
         break;
     case 13: // BUSCTRL, last: the chip may need the rescue reset after it
         measure_q2(r, 1u << 1);
+        break;
+    case 14:
+        measure_q12(r);
         break;
     default: // 20 + number of the block: read, 40 + number: write
         if (case_id >= 20 && case_id < 20 + RESETS_BLOCKS)
