@@ -1,6 +1,9 @@
 # ADC
 
-The model `RP2040ADC` (`emulation/peripherals/adc/rp2040_adc.cs`) is `sysbus.adc` on both chips. The same class is parameterized for RP2350 with `rp2350: true`.
+The common implementation is `RpAdcBase`
+(`emulation/peripherals/adc/rp_adc_base.cs`), with `RP2040ADC` and `RP2350ADC`.
+Both are `sysbus.adc` on their respective chips; the concrete classes supply their
+input and round-robin masks.
 
 ## Compatibility
 

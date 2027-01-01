@@ -1,6 +1,8 @@
 # UART
 
-`RP2040Uart` (`emulation/peripherals/uart/rp2040_uart.cs`) is a PL011 made for both chips. It works with the analyzers and connections of Renode.
+The common implementation is `RpUartBase`
+(`emulation/peripherals/uart/rp_uart_base.cs`), with `RP2040Uart` and `RP2350Uart`.
+It is a PL011 made for both chips and works with the analyzers and connections of Renode.
 
 ## Compatibility
 

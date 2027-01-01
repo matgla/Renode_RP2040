@@ -6,7 +6,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     public class ResistorDAC : IGPIOReceiver
     {
-        public ResistorDAC(Machine machine, RP2040ADC adc, int adcChannel)
+        public ResistorDAC(Machine machine, RpAdcBase adc, int adcChannel)
         {
             this.adc = adc;
             this.channel = adcChannel;
@@ -38,7 +38,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
-        private RP2040ADC adc;
+        private RpAdcBase adc;
         private int data;
         private int channel;
     }

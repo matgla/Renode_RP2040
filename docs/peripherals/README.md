@@ -14,7 +14,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No `OUT_STICKY` |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Shared `RpTimerBase`: alarms and interrupt registers as measured on RP2350, low-32-bit matching, `TIMEHW`/`TIMELW`. No pause, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
-| **[Watchdog](watchdog.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Always resets the whole machine |
+| **[Watchdog](watchdog.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Individual resets are not modelled; `WDSEL=0` can set `REASON` without resetting the machine |
 | **[Resets and PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | `RESET_DONE` is always ready. The PSM resets cores, peripherals can not be reset one by one |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers. No power states, timer or alarms |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
@@ -33,6 +33,9 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 
 ## Common to all models
 
+- Watchdog, SPI, UART, XOSC, PLL, pads and ADC use an abstract `Rp*Base` with
+  `RP2040*`/`RP2350*` concrete classes. Old class names and chip-selecting `.repl`
+  parameters are not aliases for these classes.
 - Registers have the XOR, SET and CLEAR aliases, except [I2C](i2c.md). SIO has none in the chip either
 - An access to a register that is not modelled logs a warning. Start here when firmware does not work
 - `ACCESSCTRL` of RP2350 is not modelled, registers are not protected

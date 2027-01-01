@@ -2,6 +2,10 @@
 
 What is implemented is in [peripherals](peripherals/README.md), what is tested in [tests.md](tests.md).
 
+Peripherals shared by both chips use an abstract `Rp*Base` and `RP2040*`/`RP2350*`
+concrete classes. Old class names and chip-selecting `.repl` parameters are intentionally
+not aliases; an old `.repl` that uses them does not load.
+
 ## Peripherals
 
 | Missing on | Peripherals |

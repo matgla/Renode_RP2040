@@ -10,6 +10,8 @@ ${WATCHDOG_BASE}     0x40058000
 ${PSM_BASE}          0x40010000
 ${PROC1}             16
 ${PSM_DONE}          0x0001ffff
+${PSM_WDSEL_OF_SDK}  0x0001fff3
+${TICKS_BASE}        0
 ${VECTOR_CODE}       0x10100000
 ${HELLO_SERIAL}      ${CURDIR}/../../pico-examples/build/hello_world/serial/hello_serial
 # Wait loop of the USB boot code
@@ -226,6 +228,7 @@ Missing Bootrom Stops The Script
 Reset Restores The Bootrom
     Prepare Boot
     Bootrom Should Be Restored By    Execute Command    machine Reset
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Bootrom Should Be Restored By    Reboot By Watchdog
 
 BT14 Psm Reset Of Core 1

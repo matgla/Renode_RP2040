@@ -1,6 +1,7 @@
 # GPIO and pads
 
-`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, `RP2040GPIO` and `RP2350GPIO` have the differences. The pads are `RP2040Pads` on both chips.
+`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, `RP2040GPIO` and `RP2350GPIO` have the differences. The pads use `RpPadsBase`
+(`emulation/peripherals/gpio/rp_pads_base.cs`) with `RP2040Pads` and `RP2350Pads`.
 
 ## Compatibility
 

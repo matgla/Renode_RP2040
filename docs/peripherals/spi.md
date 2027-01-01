@@ -1,6 +1,10 @@
 # SPI
 
-The model `PL022` (`emulation/peripherals/spi/rp2040_spi.cs`) is a master and a slave for both chips. It changes the pins edge by edge at the configured speed, so it can work with a [PIO](pio.md), with devices on pins and with the SPI models of Renode. The controllers are `sysbus.spi0` and `sysbus.spi1`.
+The common implementation is `RpSpiBase`
+(`emulation/peripherals/spi/rp_spi_base.cs`), with `RP2040SPI` and `RP2350SPI`
+for the respective chips. It is a master and a slave. It changes the pins edge by edge
+at the configured speed, so it can work with a [PIO](pio.md), with devices on pins and
+with the SPI models of Renode. The controllers are `sysbus.spi0` and `sysbus.spi1`.
 
 The controller of the flash is another one, see [Flash and XIP](flash.md).
 

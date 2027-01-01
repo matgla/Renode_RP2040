@@ -15,16 +15,24 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.RP2040PeripheralBase"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRP2040Peripheral"
 
 
+include $ORIGIN/../emulation/peripherals/clocks/rp_xosc_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpXoscBase"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_xosc.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040XOSC"
+include $ORIGIN/../emulation/peripherals/clocks/rp2350_xosc.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350XOSC"
 include $ORIGIN/../emulation/peripherals/clocks/rp_rosc_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpRoscBase"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_rosc.cs
 include $ORIGIN/../emulation/peripherals/clocks/rp2350_rosc.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350ROSC"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ROSC"
+include $ORIGIN/../emulation/peripherals/clocks/rp_pll_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPllBase"
 include $ORIGIN/../emulation/peripherals/clocks/rp2040_pll.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040PLL"
+include $ORIGIN/../emulation/peripherals/clocks/rp2350_pll.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350PLL"
 
 include $ORIGIN/../emulation/peripherals/power/power.cs
 include $ORIGIN/../emulation/peripherals/gpio/rp_gpio_function.cs
@@ -45,8 +53,12 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040Clocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp2350_clocks.cs
 include $ORIGIN/../emulation/peripherals/timer/rp2350_ticks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Ticks"
+include $ORIGIN/../emulation/peripherals/watchdog/rp_watchdog_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RpWatchdogBase"
 include $ORIGIN/../emulation/peripherals/watchdog/rp2040_watchdog.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2040Watchdog"
+include $ORIGIN/../emulation/peripherals/watchdog/rp2350_watchdog.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Watchdog"
 include $ORIGIN/../emulation/peripherals/timer/rp_timer_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RpTimerBase"
 include $ORIGIN/../emulation/peripherals/timer/rp2040_timer.cs
@@ -54,8 +66,12 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2040Timer"
 include $ORIGIN/../emulation/peripherals/timer/rp2350_timer.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Timers.RP2350Timer"
 
+include $ORIGIN/../emulation/peripherals/gpio/rp_pads_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RpPadsBase"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_pads.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040Pads"
+include $ORIGIN/../emulation/peripherals/gpio/rp2350_pads.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2350Pads"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_qspi_pads.cs
 
 
@@ -78,8 +94,12 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ManagedPio"
 include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
 
 
+include $ORIGIN/../emulation/peripherals/spi/rp_spi_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RpSpiBase"
 include $ORIGIN/../emulation/peripherals/spi/rp2040_spi.cs
-EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.PL022"
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RP2040SPI"
+include $ORIGIN/../emulation/peripherals/spi/rp2350_spi.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RP2350SPI"
 include $ORIGIN/../emulation/peripherals/spi/rp2040_xip_ssi.cs
 include $ORIGIN/../emulation/peripherals/spi/rp2350_qmi.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.SPI.RP2350QMI"
@@ -98,9 +118,19 @@ include $ORIGIN/../emulation/peripherals/cpu/rp2350_nvic.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRQControllers.RP2350NVIC"
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_coprocessors.cs
 
+include $ORIGIN/../emulation/peripherals/adc/rp_adc_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Analog.RpAdcBase"
 include $ORIGIN/../emulation/peripherals/adc/rp2040_adc.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Analog.RP2040ADC"
+include $ORIGIN/../emulation/peripherals/adc/rp2350_adc.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Analog.RP2350ADC"
 
+include $ORIGIN/../emulation/peripherals/uart/rp_uart_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.UART.RpUartBase"
 include $ORIGIN/../emulation/peripherals/uart/rp2040_uart.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.UART.RP2040Uart"
+include $ORIGIN/../emulation/peripherals/uart/rp2350_uart.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.UART.RP2350Uart"
 
 include $ORIGIN/../emulation/peripherals/dma/rp_dma.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.RpDma"

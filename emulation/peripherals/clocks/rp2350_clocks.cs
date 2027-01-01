@@ -21,7 +21,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350Clocks : RpClocksBase
     {
-        public RP2350Clocks(Machine machine, RP2040XOSC xosc, RP2040PLL pll, RP2040PLL pllusb, ulong address, NVIC nvic0 = null, NVIC nvic1 = null, RpGpioBase gpio = null, RP2350ROSC rosc = null) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
+        public RP2350Clocks(Machine machine, RP2350XOSC xosc, RP2350PLL pll, RP2350PLL pllusb, ulong address, NVIC nvic0 = null, NVIC nvic1 = null, RpGpioBase gpio = null, RP2350ROSC rosc = null) : base(machine, xosc, pll, pllusb, address, Clocks, resusOffset: 0x84, en1Mask: 0x7fffffff, fc0Sources: Fc0Sources, nvic0: nvic0, nvic1: nvic1, enabled0ForcedMask: 0x41, hasEnabledStatus: true)
         {
             this.rosc = rosc;
             pll.RegisterClient(NotifyClockChanges);

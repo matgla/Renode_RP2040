@@ -1,6 +1,9 @@
 # Watchdog and resets
 
-`RP2040Watchdog` (`emulation/peripherals/watchdog/rp2040_watchdog.cs`) is `sysbus.watchdog` on both chips.
+The common implementation is `RpWatchdogBase`
+(`emulation/peripherals/watchdog/rp_watchdog_base.cs`). `RP2040Watchdog` uses its own
+`TICK` register and `RP2350Watchdog` uses the `RP2350Ticks` generator; both are
+`sysbus.watchdog` on their respective chips.
 
 ## Compatibility
 
@@ -15,13 +18,15 @@
 
 ## What works
 
-- Timeout and forced reboot (`TRIGGER`)
+- Timeout and forced reboot (`TRIGGER`) when a reset is selected
 - `REASON` and the scratch registers are kept over the reboot, so `watchdog_caused_reboot` and `watchdog_reboot` work
 - A reboot goes through the bootrom, so a vector in the scratch registers is started, see [Boot](boot.md)
 - The SRAM is kept by a reboot and by `machine Reset`. `machine Reset` is the RUN pin, it clears `REASON` and the scratch registers
 - RP2350: the reason of a reset is in [POWMAN](powman.md)
 - The PSM (common part in `emulation/peripherals/psm/rp_psm_base.cs`): `FRCE_OFF` of a processor stops the core, clearing it resets the core into the bootrom. `multicore_reset_core1` works
-- `PAUSE_DBG0` and `PAUSE_DBG1`: no reboot while a debugger is connected to the core
+- `PAUSE_DBG0` and `PAUSE_DBG1`: when the corresponding core is halted by a debugger, the shared counter stops. After the debugger disconnects, it resumes and can reboot
+- `LOAD` is write-only and loads `CTRL.TIME`, also while the watchdog is disabled. On RP2350, `ENABLE` without a previous `LOAD` does not start a countdown (Q2)
+- With PSM `WDSEL=0` and no POWMAN reset level, `TRIGGER` and timeout set `REASON` without resetting the machine (Q4). `TRIGGER` leaves `CTRL=0`; a timeout leaves `ENABLE` set and `TIME=0`
 
 ## Limitations
 
@@ -29,15 +34,21 @@
 
 - Reset of a single peripheral by `RESETS`. A write has no effect and `RESET_DONE` is always set. The registers of the peripheral keep their values
 - Other stages of the PSM are only stored
-- Selection of what is reset (`WDSEL` of the PSM): the watchdog always resets the whole machine
+- Full selection of what is reset. `RESETS.WDSEL` is not modelled; only the zero/nonzero selection of PSM and POWMAN is used
 
 **Differ from the hardware**
 
-- A connected debugger prevents the reboot but does not stop the counter. `PAUSE_JTAG` is only stored
+- A debugger pauses the counter only when its core is halted by the debugger. `PAUSE_JTAG` is only stored
 - `TICK.COUNT` reads 0
-- On RP2350 `TRIGGER` works without the tick. The chip stays in reset then, measured with `tests/hardware/reset_questions`
+- On RP2350 `TRIGGER` without the tick halts both cores and logs a warning. The hardware stays in the selected reset stages; `machine Reset` resumes the cores in the model
+
+## Hardware accuracy
+
+Q1-Q5 were measured on RP2350B with `tests/hardware/watchdog_questions`, twice on each of two boards. RP2040 was not measured; its unmeasured behavior, including Q2, remains an assumption. In particular, RP2350 `LOAD` reads 0 and XOR loads the written value; SET/CLEAR faulted for the measured previous value `0x123456` (other values were not swept). RP2040 keeps the documented SET/XOR/CLEAR behavior. See the [measurement results](../../tests/hardware/watchdog_questions/README.md).
 
 ## Tests
 
+- `tests/unit/watchdog` on both chips
 - `tests/unit/boot`
 - `tests/testcases/watchdog`, `tests/testcases/rp2350/watchdog`
+- `tests/hardware/watchdog_questions`
