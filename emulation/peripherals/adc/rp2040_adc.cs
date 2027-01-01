@@ -26,9 +26,9 @@ namespace Antmicro.Renode.Peripherals.Analog
 {
   public class RP2040ADC : RP2040PeripheralBase
   {
-    public RP2040ADC(IMachine machine, IRPClocks clocks, RP2040Pads pads, ulong address) : base(machine, address)
+    public RP2040ADC(IMachine machine, IRPClocks clocks, ulong address, RP2040Pads pads = null) : base(machine, address)
     {
-      this.fifo = new CircularBuffer<ushort>(fifoSize);
+      this.fifo = new ushort[fifoSize];
       this.sampleProvider = new SensorSamplesFifo<ScalarSample>[channelsCount];
       this.resdStream = new RESDStream<VoltageSample>[channelsCount];
       this.defaultSample = new ScalarSample[channelsCount];
@@ -41,7 +41,6 @@ namespace Antmicro.Renode.Peripherals.Analog
       clocks.OnAdcChange(UpdateFrequency);
       this.samplingThread = machine.ObtainManagedThread(Sample, 1);
       this.samplingThread.Stop();
-      this.pads = pads;
       this.IRQ = new GPIO();
       this.DMARequest = new GPIO();
       DefineRegisters();
@@ -62,6 +61,9 @@ namespace Antmicro.Renode.Peripherals.Analog
     {
       onboardTemperature = temperature;
     }
+
+    // ADC_AVDD is independent of IOVDD. It is an external input and survives a reset.
+    public double ReferenceVoltage { get; set; } = 3.3;
 
     public void SetDefaultVoltageOnChannel(int channel, double voltage)
     {
@@ -145,18 +147,20 @@ namespace Antmicro.Renode.Peripherals.Analog
       fifoThreshold = 0;
       fifoOverflowed = false;
       fifoUnderflowed = false;
-      fifo.Clear();
 
       dividerIntegral = 0;
       dividerFrac = 0;
 
       fifoIrqEnabled = false;
       fifoIrqForced = false;
+      Array.Clear(fifo, 0, fifo.Length);
+      fifoRead = 0;
+      fifoWrite = 0;
+      fifoCount = 0;
       running = false;
       samplingThread.Stop();
-
-      onboardTemperature = 25.5;
-      UpdateInterrupt();
+      IRQ.Set(false);
+      DMARequest.Unset();
     }
 
     private void Sample()
@@ -190,31 +194,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         case State.SamplingDone:
           {
             conversionResult = GetSampleFromChannel(selectedInput);
-            if (fifoEnabled)
-            {
-              if (fifo.Count == fifoSize)
-              {
-                fifoOverflowed = true;
-              }
-              else
-              {
-                if (fifoShift)
-                {
-                  fifo.Enqueue((ushort)((int)conversionResult >> 4));
-                }
-                else
-                {
-                  fifo.Enqueue(conversionResult);
-                }
-              }
-
-              UpdateInterrupt();
-              if (dreqEnabled)
-              {
-                DMARequest.Blink();
-              }
-            }
-            IterateInput();
+            PushSample(conversionResult);
             if (trigger == Trigger.StartOnce)
             {
               samplingThread.Stop();
@@ -225,6 +205,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             }
             else
             {
+              IterateInput();
               ScheduleNext();
             }
             return;
@@ -242,7 +223,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       if (channel == 4)
       {
         double voltage = -0.001721 * (onboardTemperature - 27) + 0.706;
-        return !temperatureSensorEnabled ? (ushort)0 : (ushort)Math.Round(((double)voltage / this.pads.PadsVoltage * ((1 << 12))));
+        return !temperatureSensorEnabled ? (ushort)0 : VoltageToCode(voltage);
       }
 
       double sample = 0;
@@ -264,8 +245,65 @@ namespace Antmicro.Renode.Peripherals.Analog
           sample = (double)voltage / 1000000;
         }
       }
-      ushort ret = (ushort)Math.Round(((double)sample / this.pads.PadsVoltage * ((1 << 12) - 1)));
-      return ret;
+      return VoltageToCode(sample);
+    }
+
+    private ushort VoltageToCode(double voltage)
+    {
+      double code = Math.Round(voltage / ReferenceVoltage * ((1 << 12) - 1));
+      if (code <= 0)
+      {
+        return 0;
+      }
+      if (code >= (1 << 12) - 1)
+      {
+        return (1 << 12) - 1;
+      }
+      return (ushort)code;
+    }
+
+    private void PushSample(ushort sample)
+    {
+      if (!fifoEnabled)
+      {
+        return;
+      }
+      if (fifoCount == fifoSize)
+      {
+        fifoOverflowed = true;
+      }
+      else
+      {
+        fifo[fifoWrite] = fifoShift ? (ushort)(sample >> 4) : sample;
+        fifoWrite = (fifoWrite + 1) % fifoSize;
+        fifoCount++;
+      }
+      if (dreqEnabled)
+      {
+        DMARequest.Blink();
+      }
+      UpdateRequests();
+    }
+
+    private ushort ReadFifo(bool pop)
+    {
+      ushort result = fifo[fifoRead];
+      if (fifoCount == 0)
+      {
+        fifoUnderflowed = true;
+      }
+      else if (pop)
+      {
+        fifoRead = (fifoRead + 1) % fifoSize;
+        fifoCount--;
+      }
+      UpdateRequests();
+      return result;
+    }
+
+    private void UpdateRequests()
+    {
+      IRQ.Set((fifoCount >= fifoThreshold && fifoIrqEnabled) || fifoIrqForced);
     }
 
     private void ScheduleNext()
@@ -288,7 +326,6 @@ namespace Antmicro.Renode.Peripherals.Analog
       state = State.Sampling;
     }
 
-    // AINSEL moves to the next input selected in RROBIN after every conversion
     private void IterateInput()
     {
       if (roundRobinChannels != 0)
@@ -313,7 +350,7 @@ namespace Antmicro.Renode.Peripherals.Analog
           return;
         }
 
-        for (byte c = (byte)(selectedInput + 1); c < channelsCount; ++c)
+        for (byte c = selectedInput; c < channelsCount; ++c)
         {
           if (BitHelper.IsBitSet(roundRobinChannels, c))
           {
@@ -324,13 +361,8 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
     }
 
-    private bool FifoReachedThreshold => fifo.Count >= fifoThreshold;
-
-    private bool InterruptStatus => fifoIrqForced || (fifoIrqEnabled && FifoReachedThreshold);
-
-    private void UpdateInterrupt()
+    private void SampleChannel()
     {
-      IRQ.Set(InterruptStatus);
     }
 
     private void UpdateFrequency(long frequency)
@@ -384,7 +416,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         .WithFlag(1, valueProviderCallback: _ => temperatureSensorEnabled,
           writeCallback: (_, value) => temperatureSensorEnabled = value,
           name: "TS_EN")
-        .WithFlag(2, valueProviderCallback: _ => trigger == Trigger.StartOnce,
+        .WithFlag(2, valueProviderCallback: _ => false,
           writeCallback: (_, value) =>
           {
             if (trigger == Trigger.StartMany)
@@ -423,7 +455,13 @@ namespace Antmicro.Renode.Peripherals.Analog
         .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => ready, name: "READY")
         .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => error, name: "ERR")
         .WithFlag(10, valueProviderCallback: _ => errorSticky,
-          writeCallback: (_, value) => errorSticky = false, name: "ERR_STICKY")
+          writeCallback: (_, value) =>
+          {
+            if (value)
+            {
+              errorSticky = false;
+            }
+          }, name: "ERR_STICKY")
         .WithReservedBits(11, 1)
         .WithValueField(12, 3, valueProviderCallback: _ => selectedInput,
           writeCallback: (_, value) => selectedInput = (byte)value,
@@ -444,48 +482,65 @@ namespace Antmicro.Renode.Peripherals.Analog
 
       Registers.FCS.Define(this)
         .WithFlag(0, valueProviderCallback: _ => fifoEnabled,
-          writeCallback: (_, value) => fifoEnabled = value,
-          name: "EN")
+          writeCallback: (_, value) =>
+          {
+            fifoEnabled = value;
+            UpdateRequests();
+          }, name: "EN")
         .WithFlag(1, valueProviderCallback: _ => fifoShift,
-          writeCallback: (_, value) => fifoShift = value,
-          name: "SHIFT")
+          writeCallback: (_, value) =>
+          {
+            fifoShift = value;
+            UpdateRequests();
+          }, name: "SHIFT")
         .WithFlag(2, valueProviderCallback: _ => fifoError,
-          writeCallback: (_, value) => fifoError = value,
-          name: "ERR")
+          writeCallback: (_, value) =>
+          {
+            fifoError = value;
+            UpdateRequests();
+          }, name: "ERR")
         .WithFlag(3, valueProviderCallback: _ => dreqEnabled,
-          writeCallback: (_, value) => dreqEnabled = value,
-          name: "DREQ")
+          writeCallback: (_, value) =>
+          {
+            dreqEnabled = value;
+            UpdateRequests();
+          }, name: "DREQ")
         .WithReservedBits(4, 4)
-        .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => fifo.Count == 0,
+        .WithFlag(8, FieldMode.Read, valueProviderCallback: _ => fifoCount == 0,
           name: "EMPTY")
-        .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => fifo.Count == fifoSize,
+        .WithFlag(9, FieldMode.Read, valueProviderCallback: _ => fifoCount == fifoSize,
           name: "FULL")
         .WithFlag(10, valueProviderCallback: _ => fifoUnderflowed,
-          writeCallback: (_, value) => fifoUnderflowed = value ? false : fifoUnderflowed,
-          name: "UNDER")
+          writeCallback: (_, value) =>
+          {
+            if (value)
+            {
+              fifoUnderflowed = false;
+            }
+            UpdateRequests();
+          }, name: "UNDER")
         .WithFlag(11, valueProviderCallback: _ => fifoOverflowed,
-          writeCallback: (_, value) => fifoOverflowed = value ? false : fifoOverflowed,
-          name: "OVER")
+          writeCallback: (_, value) =>
+          {
+            if (value)
+            {
+              fifoOverflowed = false;
+            }
+            UpdateRequests();
+          }, name: "OVER")
         .WithReservedBits(12, 4)
-        .WithValueField(16, 4, FieldMode.Read, valueProviderCallback: _ => (ulong)fifo.Count, name: "LEVEL")
+        .WithValueField(16, 4, FieldMode.Read, valueProviderCallback: _ => (ulong)fifoCount, name: "LEVEL")
         .WithReservedBits(20, 4)
         .WithValueField(24, 4, valueProviderCallback: _ => fifoThreshold,
-          writeCallback: (_, value) => fifoThreshold = (byte)value,
-          name: "THRESH")
-        .WithReservedBits(28, 4)
-        .WithWriteCallback((_, __) => UpdateInterrupt());
+          writeCallback: (_, value) =>
+          {
+            fifoThreshold = (byte)value;
+            UpdateRequests();
+          }, name: "THRESH")
+        .WithReservedBits(28, 4);
 
       Registers.FIFO.Define(this)
-        .WithValueField(0, 16, valueProviderCallback: _ =>
-        {
-          ushort ret = 0;
-          if (!fifo.TryDequeue(out ret))
-          {
-            fifoUnderflowed = true;
-          }
-          UpdateInterrupt();
-          return ret;
-        }, name: "VAL_AND_ERR");
+        .WithValueField(0, 16, FieldMode.Read, valueProviderCallback: _ => ReadFifo(true), name: "VAL_AND_ERR");
 
       Registers.DIV.Define(this)
         .WithValueField(0, 8, valueProviderCallback: _ => dividerFrac,
@@ -509,26 +564,95 @@ namespace Antmicro.Renode.Peripherals.Analog
         .WithReservedBits(24, 8);
 
       Registers.INTR.Define(this)
-        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => FifoReachedThreshold,
+        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ => fifoCount >= fifoThreshold,
           name: "FIFO")
         .WithReservedBits(1, 31);
 
       Registers.INTE.Define(this)
         .WithFlag(0, valueProviderCallback: _ => fifoIrqEnabled,
-          writeCallback: (_, value) => fifoIrqEnabled = value,
-          name: "FIFO")
-        .WithWriteCallback((_, __) => UpdateInterrupt());
+          writeCallback: (_, value) =>
+          {
+            fifoIrqEnabled = value;
+            UpdateRequests();
+          }, name: "FIFO");
 
       Registers.INTF.Define(this)
         .WithFlag(0, valueProviderCallback: _ => fifoIrqForced,
-          writeCallback: (_, value) => fifoIrqForced = value,
-          name: "FIFO")
-        .WithWriteCallback((_, __) => UpdateInterrupt());
+          writeCallback: (_, value) =>
+          {
+            fifoIrqForced = value;
+            UpdateRequests();
+          }, name: "FIFO");
 
       Registers.INTS.Define(this)
         .WithFlag(0, FieldMode.Read,
-          valueProviderCallback: _ => InterruptStatus,
+          valueProviderCallback: _ => fifoIrqForced || (fifoIrqEnabled && fifoCount >= fifoThreshold),
           name: "FIFO");
+    }
+
+    // XOR and CLEAR clear a named flag; SET never does (measured on RP2350).
+    protected override uint WriteOneToClearMask(long offset)
+    {
+      if (offset == (long)Registers.CS)
+      {
+        return 1u << 10;
+      }
+      if (offset == (long)Registers.FCS)
+      {
+        return (1u << 10) | (1u << 11);
+      }
+      return 0;
+    }
+
+    private uint ReadAlias(long offset, Func<uint> read)
+    {
+      // An alias read returns the entry at the read pointer without popping it.
+      return offset == (long)Registers.FIFO ? ReadFifo(false) : read();
+    }
+
+    private void WriteAliasSafely(long offset, Action write)
+    {
+      // Writes to FIFO do nothing, including through aliases.
+      if (offset != (long)Registers.FIFO)
+      {
+        write();
+      }
+    }
+
+    [ConnectionRegion("XOR")]
+    public override void WriteDoubleWordXor(long offset, uint value)
+    {
+      WriteAliasSafely(offset, () => base.WriteDoubleWordXor(offset, value));
+    }
+
+    [ConnectionRegion("SET")]
+    public override void WriteDoubleWordSet(long offset, uint value)
+    {
+      WriteAliasSafely(offset, () => base.WriteDoubleWordSet(offset, value));
+    }
+
+    [ConnectionRegion("CLEAR")]
+    public override void WriteDoubleWordClear(long offset, uint value)
+    {
+      WriteAliasSafely(offset, () => base.WriteDoubleWordClear(offset, value));
+    }
+
+    [ConnectionRegion("XOR")]
+    public override uint ReadDoubleWordXor(long offset)
+    {
+      return ReadAlias(offset, () => base.ReadDoubleWordXor(offset));
+    }
+
+    [ConnectionRegion("SET")]
+    public override uint WriteDoubleWordSet(long offset)
+    {
+      return ReadAlias(offset, () => base.WriteDoubleWordSet(offset));
+    }
+
+    [ConnectionRegion("CLEAR")]
+    public override uint ReadDoubleWordClear(long offset)
+    {
+      return ReadAlias(offset, () => base.ReadDoubleWordClear(offset));
     }
 
     private enum Trigger
@@ -566,7 +690,10 @@ namespace Antmicro.Renode.Peripherals.Analog
     private byte roundRobinChannels;
     private ushort conversionResult;
 
-    private CircularBuffer<ushort> fifo;
+    private ushort[] fifo;
+    private int fifoRead;
+    private int fifoWrite;
+    private int fifoCount;
     private const int fifoSize = 8;
     private bool fifoEnabled;
     private bool fifoShift;
@@ -600,9 +727,8 @@ namespace Antmicro.Renode.Peripherals.Analog
     };
     private State state;
     private int time;
-    private RP2040Pads pads;
     private bool running;
     private RESDStream<VoltageSample>[] resdStream;
-    private double onboardTemperature;
+    private double onboardTemperature = 25.5;
   }
 }

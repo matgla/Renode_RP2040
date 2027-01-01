@@ -18,6 +18,7 @@ The ADC does not read the pins. Set the voltage of an input in the console or in
 ```
 sysbus.adc SetDefaultVoltageOnChannel 0 1.65
 sysbus.adc SetOnboardTemperature 30
+sysbus.adc ReferenceVoltage 1.8
 ```
 
 | Command | Use |
@@ -33,11 +34,11 @@ When the samples end, the default voltage is used.
 ## What works
 
 - Single and free-running conversions of 96 cycles of `clk_adc`, the clock divider
-- Round robin, after every conversion `AINSEL` moves to the next input
+- Round robin
 - The FIFO with the 8-bit shift, underflow and overflow flags
+- The level and forced FIFO interrupts
 - Transfers by the DMA
-- The FIFO interrupt with its threshold, `INTE` and `INTF`
-- The reference is the pad voltage, 3.3 V or 1.8 V after `VOLTAGE_SELECT`
+- The reference is `ReferenceVoltage`, 3.3 V by default, independent of the pad voltage
 
 ## Limitations
 
@@ -47,14 +48,11 @@ When the samples end, the default voltage is used.
 
 **Differ from the hardware**
 
-- `START_ONCE` reads as 1 until the conversion ends, the chip reads 0
-- Clearing `START_MANY` drops the conversion in progress, the chip finishes it
-- Values 5-7 of `AINSEL` are read as 0 V and followed by the first input of `RROBIN`
+- With a threshold of 0 `INTR` is always set
 - Noise and nonlinearity are not simulated
-- The samples given by the user are kept over a reset, the temperature returns to 25.5 °C
+- Reset clears the FIFO. Voltages, fed samples, `ReferenceVoltage` and the onboard temperature are kept
 - The pad and function of the pin are not checked
 
 ## Tests
 
-- `tests/unit/adc`
 - `tests/testcases/adc`

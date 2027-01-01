@@ -197,7 +197,7 @@ adc: Analog.RP2040ADC @ sysbus 0x4004c000 {
     clocks: clocks;
     pads: pads
 }
-adc: 
+adc:
     IRQ -> nvic0@22 | nvic1@22
     DMARequest -> dma@36
 

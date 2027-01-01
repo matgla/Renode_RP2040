@@ -18,6 +18,9 @@ ${PADS_BASE}       0x4001c000
 ${DMA_BASE}        0x50000000
 ${DMA_DREQ}        36
 ${DMA_TREQ_SHIFT}  15
+${ADC_HANDLER_MAIN}    0x20001000
+${ADC_VECTOR_TABLE}    0x20002000
+${ADC_HANDLER_BUFFER}  0x20003000
 
 *** Test Cases ***
 
@@ -99,15 +102,71 @@ Fed Samples Are Used In Order
 # A1 aborts Renode and is deliberately added with its fix in step 2.
 
 A2 Interrupt Status After Reset
-    [Tags]    robot:skip-on-failure    A2
     ADC Should Be    ${ADC_INTS}    0
 
 A2 Forced Interrupt Reaches Both Cores
-    [Tags]    robot:skip-on-failure    A2
     Write ADC    ${ADC_INTF}    1
     ADC Should Be    ${ADC_INTS}    1
     Nvic Pending Bit Should Be    0    ${ADC_IRQ}    1
     Nvic Pending Bit Should Be    1    ${ADC_IRQ}    1
+
+A1 Interrupt Handler Drains Eight Samples On Both Cores
+    FOR    ${core}    IN    0    1
+        Execute Command    sysbus.adc Reset
+        Enable ADC
+        Set Default Voltage    0    0.4
+        Write ADC    ${ADC_FCS}    ${FCS_EN}
+        FOR    ${i}    IN RANGE    8
+            Write ADC    ${ADC_CS}    0x5
+            Run For    0.00001
+        END
+        # Eight samples are waiting, so the handler reads eight real values rather than underflowing.
+        Write ADC    ${ADC_FCS}    0x04000001
+
+        ${handler}=    Evaluate    hex(int("${ADC_HANDLER_MAIN}", 0) + 2)
+        ${buffer}=    Evaluate    hex(int("${ADC_HANDLER_BUFFER}", 0) + 0x100 * ${core})
+        ${fifo}=    Evaluate    hex(int("${ADC_BASE}", 0) + int("${ADC_FIFO}", 0))
+        # main: b main; handler: read eight words from r0 into r1, then return from the exception.
+        # Two Thumb halfwords are packed into each 32-bit write.
+        @{program}=    Create List    0x2208e7fe    0x600b6803    0x3a013104    0x4770d1fa
+        ${address}=    Evaluate    hex(int("${ADC_HANDLER_MAIN}", 0))
+        FOR    ${word}    IN    @{program}
+            ${wordString}=    Evaluate    hex(int("${word}", 0))
+            Execute Command    sysbus WriteDoubleWord ${address} ${wordString}
+            ${address}=    Evaluate    hex(int("${address}", 0) + 4)
+        END
+        ${vectorEntry}=    Evaluate    hex(int("${ADC_VECTOR_TABLE}", 0) + 4 * (16 + ${ADC_IRQ}))
+        ${resetEntry}=    Evaluate    hex(int("${ADC_VECTOR_TABLE}", 0) + 4)
+        ${resetVector}=    Evaluate    hex(int("${ADC_HANDLER_MAIN}", 0) + 1)
+        ${handlerThumb}=    Evaluate    hex(int("${handler}", 0) + 1)
+        ${irqBit}=    Evaluate    hex(1 << ${ADC_IRQ})
+        Execute Command    sysbus WriteDoubleWord ${ADC_VECTOR_TABLE} 0x20040000
+        Execute Command    sysbus WriteDoubleWord ${resetEntry} ${resetVector}
+        Execute Command    sysbus WriteDoubleWord ${vectorEntry} ${handlerThumb}
+        Execute Command    sysbus WriteDoubleWord 0xe000ed08 ${ADC_VECTOR_TABLE} sysbus.cpu${core}
+        Execute Command    cpu${core} VectorTableOffset ${ADC_VECTOR_TABLE}
+        Execute Command    sysbus WriteDoubleWord 0xe000e280 ${irqBit} sysbus.cpu${core}
+        Execute Command    sysbus WriteDoubleWord 0xe000e100 ${irqBit} sysbus.cpu${core}
+        Execute Command    cpu${core} PC ${ADC_HANDLER_MAIN}
+        Execute Command    cpu${core} SP 0x20040000
+        Execute Command    cpu${core} SetRegister 0 ${fifo}
+        Execute Command    cpu${core} SetRegister 1 ${buffer}
+        Execute Command    cpu${core} SetRegister 28 0
+        Execute Command    cpu${core} SetRegister 19 0
+        Execute Command    cpu${core} IsHalted false
+        Run For    0.000001
+        Write ADC    ${ADC_INTE}    1
+        Run For    0.001
+        Execute Command    cpu${core} IsHalted true
+
+        FOR    ${i}    IN RANGE    8
+            ${address}=    Evaluate    hex(int("${buffer}", 0) + 4 * ${i})
+            ${value}=    Execute Command    sysbus ReadDoubleWord ${address}
+            Should Be Equal As Integers    ${value.strip()}    0x1f0
+        END
+        ADC Bits Should Be    ${ADC_FCS}    ${ADC_LEVEL_MASK}    0
+        ADC Should Be    ${ADC_INTS}    0
+    END
 
 A3 Round Robin Advances To The Next Input
     [Tags]    robot:skip-on-failure    A3
@@ -193,15 +252,12 @@ A10 Threshold Does Not Delay Dma
     Should Be Equal As Integers    ${left}    2
 
 A11 Positive Out Of Range Voltage Is Clamped
-    [Tags]    robot:skip-on-failure    A11
     Out Of Range Voltage Is Clamped    5    0xfff
 
 A11 Negative Out Of Range Voltage Is Clamped
-    [Tags]    robot:skip-on-failure    A11
     Out Of Range Voltage Is Clamped    -1    0
 
 A12 Reference Is The Adc Supply
-    [Tags]    robot:skip-on-failure    A12
     Enable ADC
     Write Register    ${PADS_BASE}    0x00    1
     Set Default Voltage    0    1.65
@@ -212,7 +268,6 @@ A12 Reference Is The Adc Supply
     Should Be Equal As Integers    ${result}    0x800
 
 A13 Set Alias Does Not Clear Under
-    [Tags]    robot:skip-on-failure    A13
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     Read Fifo
     Write ADC Alias    ${ADC_SET}    ${ADC_FCS}    ${FCS_SHIFT}
@@ -221,7 +276,6 @@ A13 Set Alias Does Not Clear Under
     Should Be Equal As Integers    ${under}    1
 
 A14 Reset Clears The Fifo
-    [Tags]    robot:skip-on-failure    A14
     Enable ADC
     Set Default Voltage    0    0.4
     Write ADC    ${ADC_FCS}    ${FCS_EN}
@@ -231,7 +285,6 @@ A14 Reset Clears The Fifo
     ADC Should Be    ${ADC_FCS}    0x100
 
 A17 Start Once Reads Zero During Conversion
-    [Tags]    robot:skip-on-failure    A17
     Enable ADC
     Write ADC    ${ADC_CS}    0x5
     ADC Should Be    ${ADC_CS}    0x1
@@ -295,7 +348,6 @@ A22 Start Once Together With Enable Is Lost
     Should Be Equal As Integers    ${level}    0
 
 A21 Alias Fifo Read Does Not Pop
-    [Tags]    robot:skip-on-failure    A21
     Enable ADC
     Write ADC    ${ADC_FCS}    ${FCS_EN}
     FOR    ${i}    IN RANGE    2
