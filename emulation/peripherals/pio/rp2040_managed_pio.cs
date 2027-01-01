@@ -25,7 +25,7 @@ using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class RP2040ManagedPio : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource, IDisposable
+    public class RP2040ManagedPio : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource, IBlockResettable, IDisposable
     {
         public RP2040ManagedPio(IMachine machine, ulong address, int id, IPioPins pins, long frequency = 125000000)
         {
@@ -44,6 +44,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         public void Reset() => block.Reset();
+        public void ResetBlock() => block.ResetBlock();
 
         public void Dispose()
         {

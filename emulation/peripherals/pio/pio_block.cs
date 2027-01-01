@@ -126,6 +126,30 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // By RESETS, while the machine runs: the cycles before the reset are executed first. The pins change in Reset, and a
+        // thread that holds their lock must not wait for this PIO then, so it is marked as executing like in RunTo
+        public void ResetBlock()
+        {
+            Synchronize();
+            // Without the limit a DMA that writes to RESETS could wait for a thread that waits for the DMA
+            bool locked = Monitor.TryEnter(executionLock, 100);
+            try
+            {
+                if (locked)
+                {
+                    RunTo(ScheduledCycle);
+                }
+                Reset();
+            }
+            finally
+            {
+                if (locked)
+                {
+                    Monitor.Exit(executionLock);
+                }
+            }
+        }
+
         private void LoadPins()
         {
             engine.ReportAllWrites(pins.Start());

@@ -38,6 +38,8 @@ ${TIMER_BIT}        21
 ${UART0_BASE}       0x40034000
 ${UART0_BIT}        22
 ${SIO_BASE}         0xd0000000
+${PIO0_BASE}        0x50200000
+${I2C0_BASE}        0x40044000
 
 # The model has no SCHMITT, DRIVE and IE after a reset
 ${PAD_RESET}        0x04
@@ -87,6 +89,50 @@ Start Ticks
 
 Stop Ticks
     Write    ${WATCHDOG_BASE}    0x2c    0
+
+I2c Device Is Open
+    # The address of a cell and its value, without STOP
+    Execute Command    machine LoadPlatformDescriptionFromString "eeprom: I2C.I2CEEPROM @ i2c0 0x50"
+    Start I2c
+    Write    ${I2C0_BASE}    0x10    0x10
+    Write    ${I2C0_BASE}    0x10    0xab
+
+Start I2c
+    Write    ${I2C0_BASE}    0x04    0x50
+    Write    ${I2C0_BASE}    0x6c    1
+
+Eeprom Should Have
+    [Arguments]    ${cell}    ${expected}
+    Write    ${I2C0_BASE}    0x10    ${cell}
+    # Repeated START, read, STOP
+    Write    ${I2C0_BASE}    0x10    0x700
+    ${value}=    Read    ${I2C0_BASE}    0x10
+    ${value}=    Evaluate    int("${value}", 0) & 0xff
+    Should Be Equal As Integers    ${value}    ${expected}    cell ${cell}
+
+Start Core In Sram
+    [Documentation]    Writes r1 to r0, counts r4 down and writes r3 to r2
+    [Arguments]    ${r0}    ${r1}    ${r2}    ${r3}    ${r4}
+    Execute Command    sysbus WriteDoubleWord 0x20000000 0x3c016001
+    Execute Command    sysbus WriteDoubleWord 0x20000004 0x6013d1fd
+    Execute Command    sysbus WriteDoubleWord 0x20000008 0xe7fe
+    Execute Command    sysbus.cpu0 PerformanceInMips 125
+    Execute Command    sysbus.cpu0 PC 0x20000000
+    Execute Command    sysbus.cpu0 SP 0x20040000
+    Execute Command    sysbus.cpu0 SetRegister 0 ${r0}
+    Execute Command    sysbus.cpu0 SetRegister 1 ${r1}
+    Execute Command    sysbus.cpu0 SetRegister 2 ${r2}
+    Execute Command    sysbus.cpu0 SetRegister 3 ${r3}
+    Execute Command    sysbus.cpu0 SetRegister 4 ${r4}
+    Execute Command    sysbus.cpu0 IsHalted false
+
+Start Pio On Gpio3
+    # set pindirs, 1; set pins, 1; jmp 2
+    Write    ${IO_BASE}    0x1c    6
+    Write    ${PIO0_BASE}    0x48    0xe081
+    Write    ${PIO0_BASE}    0x4c    0xe001
+    Write    ${PIO0_BASE}    0x50    0x0002
+    Write    ${PIO0_BASE}    0xdc    0x04000060
 
 *** Test Cases ***
 All Blocks Are In Reset After Loading
@@ -231,17 +277,96 @@ Qspi Blocks
     Should Read    0x40020018    0    0x08
 
 Pio Is Reset While It Drives A Pin
-    [Tags]    R5
-    # set pindirs, 1; set pins, 1; jmp 2, on GPIO3
-    Write    ${IO_BASE}    0x1c    6
-    Write    0x50200048    0    0xe081
-    Write    0x5020004c    0    0xe001
-    Write    0x50200050    0    0x0002
-    Write    0x502000dc    0    0x04000060
-    Write    0x50200000    0    1
+    [Tags]    R5    Q12
+    Start Pio On Gpio3
+    Write    ${PIO0_BASE}    0x12c    0x100
+    Write    ${PIO0_BASE}    0x34    1
+    Write    ${PIO0_BASE}    0x00    1
     Run For    0.0001
     Pin Should Be    3    True
+    Line Should Be    pio0 IRQ0    True
     Pulse    10
-    Run For    0.0001
-    Should Read    0x50200000    0    0
+    Line Should Be    pio0 IRQ0    False
     Pin Should Be    3    False
+    Run For    0.0001
+    Should Read    ${PIO0_BASE}    0    0
+    Should Read    ${PIO0_BASE}    0x48    0
+    Should Read    ${PIO0_BASE}    0x134    0
+    Line Should Be    pio0 IRQ0    False
+    Pin Should Be    3    False
+    # The same program works again
+    Start Pio On Gpio3
+    Write    ${PIO0_BASE}    0x00    1
+    Run For    0.0001
+    Pin Should Be    3    True
+
+Pio Does Its Work Before The Reset
+    [Documentation]    A core starts the PIO and resets it 8 us later, in the same quantum. The pin was high in between
+    [Tags]    R5
+    Execute Command    emulation SetGlobalQuantum "0.0001"
+    Start Pio On Gpio3
+    Write    ${IO_BASE}    0xf0    0xffffffff
+    Start Core In Sram    ${PIO0_BASE}    1    0x4000e000    0x400    500
+    Run For    0.0003
+    Resets Should Be    ${RESET}    0x400
+    Pin Should Be    3    False
+    ${raw}=    Read    ${IO_BASE}    0xf0
+    ${edges}=    Evaluate    int("${raw}", 0) >> 14 & 3
+    Should Be Equal As Integers    ${edges}    3    edges of GPIO3
+
+Pio Blocks Are Reset By Both Cores
+    [Documentation]    Blocks that read pins of each other, with a DMA. No lock may be waited for forever
+    [Tags]    R5
+    Execute Command    include @${CURDIR}/resets_pio_cores.py
+    Execute Command    emulation SetGlobalQuantum "0.00001"
+    Execute Command    resets_pio_cores
+    Run For    0.03
+    ${result}=    Execute Command    resets_pio_result
+    Should Contain    ${result}    enough True close True
+    Execute Command    sysbus.cpu0 IsHalted true
+    Execute Command    sysbus.cpu1 IsHalted true
+    Pulse    10
+    Start Pio On Gpio3
+    Write    ${PIO0_BASE}    0x00    1
+    Run For    0.0001
+    Pin Should Be    3    True
+
+I2c Is Reset In A Transfer
+    [Documentation]    The device has got the bytes. The next START begins a new transfer with an address of a cell
+    [Tags]    R5
+    I2c Device Is Open
+    Write    ${I2C0_BASE}    0x30    0x10
+    Line Should Be    i2c0 IRQ    True
+    Pulse    3
+    Line Should Be    i2c0 IRQ    False
+    Should Read    ${I2C0_BASE}    0x6c    0
+    Should Read    ${I2C0_BASE}    0x34    0
+    Should Read    ${I2C0_BASE}    0x04    0x55
+    Should Read    ${I2C0_BASE}    0x10    0
+    Start I2c
+    Eeprom Should Have    0x10    0xab
+    Eeprom Should Have    0x11    0xff
+
+I2c Is Reset After A Read Without Stop
+    [Tags]    R5
+    I2c Device Is Open
+    Write    ${I2C0_BASE}    0x10    0x500
+    Should Read    ${I2C0_BASE}    0x78    1
+    Pulse    3
+    Should Read    ${I2C0_BASE}    0x78    0
+    # Command bits of the last write
+    Should Read    ${I2C0_BASE}    0x10    0
+    Start I2c
+    Eeprom Should Have    0x10    0xab
+
+I2c Keeps Its Pins And Devices
+    [Documentation]    Functions belong to IO_BANK0
+    [Tags]    R5
+    Write    ${IO_BASE}    0x24    3
+    Write    ${IO_BASE}    0x2c    3
+    I2c Device Is Open
+    Pulse    3
+    Should Read    ${IO_BASE}    0x24    3
+    Should Read    ${IO_BASE}    0x2c    3
+    Start I2c
+    Eeprom Should Have    0x10    0xab
