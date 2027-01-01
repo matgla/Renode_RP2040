@@ -238,7 +238,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             limit = next == ulong.MaxValue ? limit : Math.Min(limit, next + 1);
                         }
                     }
-                    first.RunTurn(limit);
+                    // The other block may be behind and already finished, when cores with different times schedule them. It can't do
+                    // anything earlier, so this one goes on, otherwise the loop would never end
+                    first.RunTurn(Math.Max(limit, first.SimulatedCycle + 1));
                 }
             }
             finally
