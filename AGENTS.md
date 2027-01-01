@@ -390,6 +390,8 @@ emulation SetGlobalQuantum "0.000001"
 
 ## Development Workflow
 
+Expected behaviour is checked on real hardware whenever possible. Every plan lists its open questions, measures them in step 1 with a program in `tests/hardware/` and marks each fact as measured, datasheet or assumption: see `.claude/skills/hardware-measurements/SKILL.md`.
+
 1. Modify C# peripherals in `emulation/peripherals/`
 2. Build with `dotnet build emulation/Peripherals.csproj` (optional for testing)
 3. Add tests in `tests/testcases/`
