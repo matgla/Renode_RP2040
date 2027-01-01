@@ -1,0 +1,7 @@
+$global.TEST_FILE=$ORIGIN/../../../../pico-examples/build_pico2/adc/onboard_temperature/onboard_temperature.elf
+
+include $ORIGIN/../../../../prepare_rp2350.resc
+
+sysbus.adc SetOnboardTemperature 33
+
+showAnalyzer sysbus.uart0

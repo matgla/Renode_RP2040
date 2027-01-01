@@ -9,13 +9,13 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 
 | Example | RP2040 | RP2350 | Notes |
 | :--- | :---: | :---: | :--- |
-| [adc/adc_console](https://github.com/raspberrypi/pico-examples/tree/master/adc/adc_console) | ✅ | — |  |
-| [adc/dma_capture](https://github.com/raspberrypi/pico-examples/tree/master/adc/dma_capture) | ✅ | — |  |
-| [adc/hello_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/hello_adc) | ✅ | — |  |
-| [adc/joystick_display](https://github.com/raspberrypi/pico-examples/tree/master/adc/joystick_display) | ✅ | — |  |
-| [adc/microphone_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/microphone_adc) | ✅ | — |  |
-| [adc/onboard_temperature](https://github.com/raspberrypi/pico-examples/tree/master/adc/onboard_temperature) | ✅ | — |  |
-| [adc/read_vsys](https://github.com/raspberrypi/pico-examples/tree/master/adc/read_vsys) | ✅ | — |  |
+| [adc/adc_console](https://github.com/raspberrypi/pico-examples/tree/master/adc/adc_console) | ✅ | ✅ |  |
+| [adc/dma_capture](https://github.com/raspberrypi/pico-examples/tree/master/adc/dma_capture) | ✅ | — | needs PIO |
+| [adc/hello_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/hello_adc) | ✅ | ✅ |  |
+| [adc/joystick_display](https://github.com/raspberrypi/pico-examples/tree/master/adc/joystick_display) | ✅ | ✅ |  |
+| [adc/microphone_adc](https://github.com/raspberrypi/pico-examples/tree/master/adc/microphone_adc) | ✅ | ✅ |  |
+| [adc/onboard_temperature](https://github.com/raspberrypi/pico-examples/tree/master/adc/onboard_temperature) | ✅ | ✅ |  |
+| [adc/read_vsys](https://github.com/raspberrypi/pico-examples/tree/master/adc/read_vsys) | ✅ | ✅ |  |
 | [blink](https://github.com/raspberrypi/pico-examples/tree/master/blink) | ✅ | ✅ |  |
 | [blink_simple](https://github.com/raspberrypi/pico-examples/tree/master/blink_simple) | ✅ | — |  |
 | [clocks/detached_clk_peri](https://github.com/raspberrypi/pico-examples/tree/master/clocks/detached_clk_peri) | ✅ | ✅ |  |
@@ -70,6 +70,8 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
 | [watchdog/hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | ✅ | ✅ |  |
+
+The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, to avoid floating-point formatting through the unmodelled DCP.
 
 `pio/manchester_encoding`, `pio/spi` and `pio/i2c` are tested together in `tests/testcases/pio/examples`.
 

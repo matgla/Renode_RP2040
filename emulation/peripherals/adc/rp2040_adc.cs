@@ -9,6 +9,7 @@
 using System;
 using System.Linq;
 using System.Collections.Generic;
+using System.Threading;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Exceptions;
 using Antmicro.Renode.Logging;
@@ -26,10 +27,13 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Analog
 {
-  public class RP2040ADC : RP2040PeripheralBase
+  // Q1-Q10 were measured on RP2350B. RP2350A has five inputs (temperature on 4);
+  // RP2040 is assumed to follow the same rules because the rig has no RP2040.
+  public class RP2040ADC : RP2040PeripheralBase, IDataRequestSource
   {
-    public RP2040ADC(IMachine machine, IRPClocks clocks, ulong address, RP2040Pads pads = null) : base(machine, address)
+    public RP2040ADC(IMachine machine, IRPClocks clocks, ulong address, bool rp2350 = false) : base(machine, address)
     {
+      this.rp2350 = rp2350;
       this.fifo = new ushort[fifoSize];
       this.sampleProvider = new SensorSamplesFifo<ScalarSample>[channelsCount];
       this.resdStream = new RESDStream<VoltageSample>[channelsCount];
@@ -42,6 +46,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
       this.IRQ = new GPIO();
       this.DMARequest = new GPIO();
+      this.Connections = new Dictionary<int, IGPIO> { { DmaRequestLine, DMARequest } };
       this.clockFrequency = clocks.AdcClockFrequency;
       this.lastSyncNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
       this.eventTimer = new LimitTimer(machine.ClockSource, Math.Max(1UL, clockFrequency), this, "ADC",
@@ -59,22 +64,22 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
         sampleProvider[channel].FeedSamplesFromFile(path);
-      }
+      });
     }
 
     public void SetOnboardTemperature(double temperature)
     {
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
         onboardTemperature = temperature;
-      }
+      });
     }
 
     // ADC_AVDD is independent of IOVDD. It is an external input and survives a reset.
@@ -84,14 +89,43 @@ namespace Antmicro.Renode.Peripherals.Analog
       get => referenceVoltage;
       set
       {
-        lock (sync)
+        if (!(value > 0) || double.IsInfinity(value))
+        {
+          throw new RecoverableException("ReferenceVoltage has to be higher than 0 V");
+        }
+        ExecuteInLock(() =>
         {
           SynchronizeLocked();
           RescheduleLocked();
           referenceVoltage = value;
-        }
+        });
         NotifyRequests();
       }
+    }
+
+    // The DMA asks for the level when a request comes and when a channel is started, so samples that
+    // already wait in the FIFO are not lost. It calls both methods with its own lock, and OnEventTimer
+    // calls the DMA with the lock of the clock source, so they must not take that lock.
+    public int GetRequestLevel(int line)
+    {
+      if (line != DmaRequestLine)
+      {
+        return 0;
+      }
+      // THRESH does not delay DREQ (Q9). With THRESH = 0 an empty FIFO gives
+      // no request either (decision D5), while stored samples are still moved.
+      return Volatile.Read(ref dreqEnabled) ? Volatile.Read(ref fifoCount) : 0;
+    }
+
+    public ulong GetRequestTotal(int line)
+    {
+      if (line != DmaRequestLine)
+      {
+        return 0;
+      }
+      // This is a cumulative count of samples successfully added to the FIFO.
+      // It deliberately survives Reset(), as required by IDataRequestSource.
+      return Volatile.Read(ref totalSamples);
     }
 
     public void SetDefaultVoltageOnChannel(int channel, double voltage)
@@ -101,12 +135,12 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
         defaultSample[channel] = new ScalarSample((decimal)voltage);
-      }
+      });
     }
 
     public void FeedVoltageSampleToChannel(int channel, decimal valueInV, uint repeat)
@@ -116,7 +150,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
@@ -125,7 +159,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         {
           sampleProvider[channel].FeedSample(sample);
         }
-      }
+      });
     }
 
     public void FeedVoltageSampleToChannel(int channel, decimal startValueInV, decimal stepDeltaInV, uint repeatSample, uint numberOfSamples)
@@ -135,7 +169,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         this.Log(LogLevel.Error, "Provided sample for non-existing channel: " + channel);
         return;
       }
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
@@ -147,7 +181,7 @@ namespace Antmicro.Renode.Peripherals.Analog
             sampleProvider[channel].FeedSample(sample);
           }
         }
-      }
+      });
     }
 
     public void FeedSamplesFromRESD(ReadFilePath filePath, uint channel, uint resdChannel = 0,
@@ -157,7 +191,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       {
         return;
       }
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         RescheduleLocked();
@@ -176,12 +210,12 @@ namespace Antmicro.Renode.Peripherals.Analog
           }
           throw new RecoverableException($"Could not load RESD channel {resdChannel} from {filePath}");
         }
-      }
+      });
     }
 
     public override void Reset()
     {
-      lock (sync)
+      ExecuteInLock(() =>
       {
         base.Reset();
         dreqEnabled = false;
@@ -211,15 +245,14 @@ namespace Antmicro.Renode.Peripherals.Analog
 
         converting = false;
         conversionInput = 0;
-        conversionStartCycle = 0;
         conversionEndCycle = 0;
         lastConversionStartCycle = 0;
         haveLastConversionStart = false;
         dividerWriteCycle = 0;
         dividerTicks = 0;
-        dividerFractionAccumulator = 0;
         nextTickCycle = 1;
         currentCycle = 0;
+        cycleRemainder = 0;
         lastSyncNs = machine.ClockSource.CurrentValue.TotalNanoseconds;
         eventTimer.Enabled = false;
         eventTimer.Limit = 0;
@@ -229,17 +262,20 @@ namespace Antmicro.Renode.Peripherals.Analog
         irqValue = false;
         dreqPulseCount = 0;
         dreqReset = true;
-      }
+      });
       NotifyRequests();
     }
 
     private void OnEventTimer()
     {
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
+        // The time is rounded down to ns, so the event may still be a cycle ahead. Set the timer
+        // again also then, the next period would be a whole conversion late.
+        scheduledCycle = ulong.MaxValue;
         RescheduleLocked();
-      }
+      });
       NotifyRequests();
     }
 
@@ -250,7 +286,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         return;
       }
       ulong newFrequency = (ulong)frequency;
-      lock (sync)
+      ExecuteInLock(() =>
       {
         if (newFrequency == clockFrequency)
         {
@@ -272,13 +308,17 @@ namespace Antmicro.Renode.Peripherals.Analog
           eventTimer.Frequency = newFrequency;
         }
         RescheduleLocked();
-      }
+      });
       NotifyRequests();
     }
 
-    private ulong CyclesBetween(ulong nanoseconds, ulong frequency)
+    // Whole clk_adc cycles in the given time. The rest is kept for the next call, otherwise every
+    // access to a register would lose a part of a cycle and polling would slow the conversions down.
+    private ulong TakeCycles(ulong nanoseconds)
     {
-      return (ulong)((UInt128)nanoseconds * frequency / 1000000000UL);
+      UInt128 scaled = (UInt128)nanoseconds * clockFrequency + cycleRemainder;
+      cycleRemainder = (ulong)(scaled % 1000000000UL);
+      return (ulong)(scaled / 1000000000UL);
     }
 
     // Bring the logical clk_adc cycle counter up to the machine time and process every event due before it.
@@ -295,7 +335,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       {
         return;
       }
-      currentCycle += CyclesBetween(nowNs - lastSyncNs, clockFrequency);
+      currentCycle += TakeCycles(nowNs - lastSyncNs);
       lastSyncNs = nowNs;
       ProcessEventsLocked(currentCycle);
     }
@@ -384,7 +424,6 @@ namespace Antmicro.Renode.Peripherals.Analog
     {
       converting = true;
       conversionInput = selectedInput;
-      conversionStartCycle = cycle;
       conversionEndCycle = cycle + sampleTime;
       lastConversionStartCycle = cycle;
       haveLastConversionStart = true;
@@ -425,7 +464,6 @@ namespace Antmicro.Renode.Peripherals.Analog
     private void OnTickLocked(ulong cycle)
     {
       dividerTicks++;
-      dividerFractionAccumulator = (uint)((UInt128)dividerTicks * DividerFraction % 256);
       nextTickCycle = DividerTickTime(dividerTicks + 1);
       if (!enabled || trigger != Trigger.StartMany || converting)
       {
@@ -468,7 +506,6 @@ namespace Antmicro.Renode.Peripherals.Analog
         return;
       }
       dividerTicks = ticks;
-      dividerFractionAccumulator = (uint)((UInt128)dividerTicks * DividerFraction % 256);
       nextTickCycle = DividerTickTime(dividerTicks + 1);
     }
 
@@ -478,7 +515,6 @@ namespace Antmicro.Renode.Peripherals.Analog
       dividerIntegral = (ushort)((value >> 8) & 0xffff);
       dividerWriteCycle = currentCycle;
       dividerTicks = 0;
-      dividerFractionAccumulator = 0;
       nextTickCycle = DividerTickTime(1);
       // A DIV write is itself a tick. It starts immediately only when free-running
       // conversion is enabled and the previous start is old enough.
@@ -508,8 +544,8 @@ namespace Antmicro.Renode.Peripherals.Analog
       Trigger oldTrigger = trigger;
       enabled = (value & 1) != 0;
       temperatureSensorEnabled = (value & 2) != 0;
-      selectedInput = (byte)((value >> 12) & 0x7);
-      roundRobinChannels = (byte)((value >> 16) & 0x1f);
+      selectedInput = (byte)((value >> 12) & (rp2350 ? 0xf : 0x7));
+      roundRobinChannels = (ushort)((value >> 16) & (rp2350 ? 0x1ff : 0x1f));
       if ((value & 0x400) != 0)
       {
         errorSticky = false;
@@ -565,7 +601,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
       for (int channel = selectedInput + 1; channel < channelsCount; ++channel)
       {
-        if (BitHelper.IsBitSet(roundRobinChannels, (byte)channel))
+        if ((roundRobinChannels & (1u << channel)) != 0)
         {
           selectedInput = (byte)channel;
           return;
@@ -573,7 +609,7 @@ namespace Antmicro.Renode.Peripherals.Analog
       }
       for (int channel = 0; channel < channelsCount; ++channel)
       {
-        if (BitHelper.IsBitSet(roundRobinChannels, (byte)channel))
+        if ((roundRobinChannels & (1u << channel)) != 0)
         {
           selectedInput = (byte)channel;
           return;
@@ -649,10 +685,11 @@ namespace Antmicro.Renode.Peripherals.Analog
         fifo[fifoWrite] = fifoShift ? (ushort)(sample >> 4) : sample;
         fifoWrite = (fifoWrite + 1) % fifoSize;
         fifoCount++;
-      }
-      if (dreqEnabled)
-      {
-        dreqPulseCount++;
+        totalSamples++;
+        if (dreqEnabled)
+        {
+          dreqPulseCount++;
+        }
       }
       UpdateRequestsLocked();
     }
@@ -681,6 +718,18 @@ namespace Antmicro.Renode.Peripherals.Analog
         irqValue = newValue;
         irqDirty = true;
       }
+      if (dreqEnabled && fifoThreshold == 0 && !dreqThresholdWarningLogged)
+      {
+        dreqThresholdWarningLogged = true;
+        this.Log(LogLevel.Warning, "ADC DREQ with THRESH = 0 only requests samples stored in the FIFO");
+      }
+    }
+
+    // The state is guarded by the lock of the clock source. OnEventTimer already runs with it, and the time
+    // and the timer need it too, so a lock of the ADC would be taken in both orders and deadlock.
+    private void ExecuteInLock(Action action)
+    {
+      machine.ClockSource.ExecuteInLock(action);
     }
 
     private void NotifyRequests()
@@ -689,11 +738,11 @@ namespace Antmicro.Renode.Peripherals.Analog
       {
         return;
       }
-      bool setIrq;
-      bool irq;
-      bool resetDreq;
-      int pulses;
-      lock (sync)
+      bool setIrq = false;
+      bool irq = false;
+      bool resetDreq = false;
+      int pulses = 0;
+      ExecuteInLock(() =>
       {
         setIrq = irqDirty;
         irq = irqValue;
@@ -702,7 +751,7 @@ namespace Antmicro.Renode.Peripherals.Analog
         irqDirty = false;
         dreqReset = false;
         dreqPulseCount = 0;
-      }
+      });
       if (setIrq)
       {
         IRQ.Set(irq);
@@ -719,25 +768,25 @@ namespace Antmicro.Renode.Peripherals.Analog
 
     private T ReadWithSync<T>(Func<T> read)
     {
-      T result;
-      lock (sync)
+      T result = default;
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         result = read();
         RescheduleLocked();
-      }
+      });
       NotifyRequests();
       return result;
     }
 
     private void WriteWithSync(Action write)
     {
-      lock (sync)
+      ExecuteInLock(() =>
       {
         SynchronizeLocked();
         write();
         RescheduleLocked();
-      }
+      });
       NotifyRequests();
     }
 
@@ -896,6 +945,16 @@ namespace Antmicro.Renode.Peripherals.Analog
           writeCallback: (_, value) =>
           {
             dreqEnabled = value;
+            if (value && fifoCount > 0)
+            {
+              // Enabling DREQ after samples arrived must wake a waiting DMA channel.
+              dreqPulseCount++;
+            }
+            else if (!value)
+            {
+              dreqPulseCount = 0;
+              dreqReset = true;
+            }
             UpdateRequestsLocked();
           }, name: "DREQ")
         .WithReservedBits(4, 4)
@@ -928,6 +987,10 @@ namespace Antmicro.Renode.Peripherals.Analog
           writeCallback: (_, value) =>
           {
             fifoThreshold = (byte)value;
+            if (dreqEnabled && fifoCount > 0)
+            {
+              dreqPulseCount++;
+            }
             UpdateRequestsLocked();
           }, name: "THRESH")
         .WithReservedBits(28, 4);
@@ -989,11 +1052,15 @@ namespace Antmicro.Renode.Peripherals.Analog
 
     public GPIO IRQ { get; }
     public GPIO DMARequest { get; }
+    public IReadOnlyDictionary<int, IGPIO> Connections { get; }
 
-    private readonly object sync = new object();
+    private const int DmaRequestLine = 0;
+    private readonly bool rp2350;
     private readonly LimitTimer eventTimer;
 
     private bool dreqEnabled;
+    private ulong totalSamples;
+    private bool dreqThresholdWarningLogged;
     private bool enabled;
     private bool temperatureSensorEnabled;
     private bool ready;
@@ -1001,7 +1068,7 @@ namespace Antmicro.Renode.Peripherals.Analog
     private bool error;
     private bool errorSticky;
     private byte selectedInput;
-    private byte roundRobinChannels;
+    private ushort roundRobinChannels;
     private ushort conversionResult;
 
     private ushort[] fifo;
@@ -1032,15 +1099,14 @@ namespace Antmicro.Renode.Peripherals.Analog
     private ulong clockFrequency;
     private ulong lastSyncNs;
     private ulong currentCycle;
+    private ulong cycleRemainder; // part of a cycle, in 1/10^9
     private bool converting;
     private byte conversionInput;
-    private ulong conversionStartCycle;
     private ulong conversionEndCycle;
     private ulong lastConversionStartCycle;
     private bool haveLastConversionStart;
     private ulong dividerWriteCycle;
     private ulong dividerTicks;
-    private uint dividerFractionAccumulator;
     private ulong nextTickCycle;
 
     private volatile bool irqDirty;

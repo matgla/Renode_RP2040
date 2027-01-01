@@ -41,14 +41,14 @@ const EXAMPLES = (() => {
   add('UART', both, 'uart/uart_advanced/uart_advanced', 'UART interrupts', 'Sends back each character plus one', [],
     { try: 'Type in the terminal: a comes back as b.' });
 
-  add('ADC', pico, 'adc/hello_adc/hello_adc', 'Hello ADC', 'Voltage on GP26', [pot('voltage', 26)],
+  add('ADC', both, 'adc/hello_adc/hello_adc', 'Hello ADC', 'Voltage on GP26', [pot('voltage', 26)],
     { try: 'Turn the mouse wheel over the potentiometer to change its voltage.' });
-  add('ADC', pico, 'adc/joystick_display/joystick_display', 'Joystick', 'Two axes drawn as bars in the terminal', [pot('x', 26), pot('y', 27)],
+  add('ADC', both, 'adc/joystick_display/joystick_display', 'Joystick', 'Two axes drawn as bars in the terminal', [pot('x', 26), pot('y', 27)],
     { term: 44, try: 'Turn the mouse wheel over a potentiometer to change its voltage.' });
-  add('ADC', pico, 'adc/microphone_adc/microphone_adc', 'Microphone', 'Samples of GP26', [pot('sound', 26)]);
-  add('ADC', pico, 'adc/adc_console/adc_console', 'ADC console', 'Commands to select and read a channel', [pot('voltage', 26)],
+  add('ADC', both, 'adc/microphone_adc/microphone_adc', 'Microphone', 'Samples of GP26', [pot('sound', 26)]);
+  add('ADC', both, 'adc/adc_console/adc_console', 'ADC console', 'Commands to select and read a channel', [pot('voltage', 26)],
     { try: 'Type c0 to select channel 0 and s to read it.' });
-  add('ADC', pico, 'adc/onboard_temperature/onboard_temperature', 'Chip temperature', 'The sensor inside the chip');
+  add('ADC', both, 'adc/onboard_temperature/onboard_temperature', 'Chip temperature', 'The sensor inside the chip');
 
   add('I2C/Displays', pico, 'i2c/ssd1306_i2c/ssd1306_i2c', 'OLED display', 'Pictures and text on SSD1306', [i2c('ssd1306_32')]);
   add('I2C/Displays', pico, 'i2c/lcd_1602_i2c/lcd_1602_i2c', 'LCD 16×2', 'Text on a character display', [i2c('lcd1602')], { serial: false });

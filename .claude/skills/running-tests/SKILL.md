@@ -27,8 +27,8 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 
 | What | Command |
 |---|---|
-| One Robot suite | `renode-test tests/unit/sio/sio_rp2350_unit_tests.robot` |
-| Selected tests of a suite | `renode-test <suite>.robot -f "*Doorbell*"` |
+| One Robot suite | `./scripts/renode_test.sh tests/unit/sio/sio_rp2350_unit_tests.robot` |
+| Selected tests of a suite | `./scripts/renode_test.sh <suite>.robot -f "*Doorbell*"` |
 | All Robot unit tests, about 20 s | `python3 scripts/run_unit_tests.py -r` |
 | C# unit tests | `python3 scripts/run_unit_tests.py -c` |
 | All unit tests | `python3 scripts/run_unit_tests.py` |
@@ -38,16 +38,21 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 - The integration scripts build the DLL and pico-examples first. `--skip-build` skips both,
   use it only when the DLL is current.
 - The scripts in `scripts/` share one lock (`repo_lock.py`): a second one waits and prints what it
-  waits for. Do not start them in parallel to save time. A direct `renode-test` or `dotnet build`
-  does not take the lock.
+  waits for. Do not start them in parallel to save time. `renode_test.sh`, a direct `renode-test`
+  or `dotnet build` does not take the lock.
+- Everything the tests write goes to `output/` (ignored by git). Do not run `renode-test` directly
+  from the repository root: it writes `log.html`, `robot_output.xml`, `logs/` and `snapshots/` to the
+  current directory. `renode_test.sh` runs it in `output/renode-test`.
 - `tests/unit/boot` loads `hello_serial` of both chips. In a fresh clone build it first:
   `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`.
 - All Robot unit tests together have a 300 s limit, set in `run_unit_tests.py`.
 
 ## 4. Read the result
 
-- Logs: `output_unit_tests/renode_test.log`, `output_unit_tests/cs_test.log`, and
-  `log.html` for details of the last `renode-test` run.
+- Logs: `output/unit/renode_test.log`, `output/unit/cs_test.log`, details in
+  `output/unit/renode/log.html` (`run_unit_tests.py`) or `output/renode-test/log.html` (`renode_test.sh`).
+- Integration tests: `output/integration/<test path>/`, logs and snapshots of failed attempts are
+  also copied to `output/logs` and `output/snapshots`.
 - **Skipped is not passed.** Tests tagged `robot:skip-on-failure` reproduce known bugs.
   A failure is reported as skipped and the exit code stays 0. This also hides setup
   errors, so check that "Original failure" is the expected assertion, e.g. `1 != 0`,

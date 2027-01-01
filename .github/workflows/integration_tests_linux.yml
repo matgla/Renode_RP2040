@@ -75,7 +75,7 @@ jobs:
           name: run-artifacts-linux-${{ matrix.chip }}
           compression-level: 9
           path: |
-            logs/*
-            snapshots/*
+            output/logs/*
+            output/snapshots/*
 
 

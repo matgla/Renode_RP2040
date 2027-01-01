@@ -27,7 +27,7 @@ python3 scripts/profile_test.py tests/testcases/pio/pio_blink/pio_blink.robot
 Artifacts are stored under:
 
 ```text
-profiling/<test-name>-<timestamp>/
+output/profiling/<test-name>-<timestamp>/
 ```
 
 Important files:

@@ -16,7 +16,7 @@ Transfer requests (DREQ):
 | :--- | :--- | :--- |
 | PIO | ✅ 0-15 | ❌, no PIO |
 | UART | ✅ 20-23 | ✅ 28-31 |
-| ADC | ✅ 36 | ❌, no ADC |
+| ADC | ✅ 36 | ✅ 48 |
 | SSI | ✅ 38, 39 | — |
 | Timers of the DMA (`0x3b`-`0x3e`) | ✅ | ✅ |
 | Permanent (`0x3f`) | ✅ | ✅ |
@@ -48,7 +48,6 @@ Transfer requests (DREQ):
 - A transfer takes one clock, there is no bus contention. Transfers without a request are done up to 1024 clocks ahead, so addresses and `TRANS_COUNT` may be ahead of the chip. The end comes at the right time, or at once if it is at most 128 clocks away
 - An abort takes effect at once: `BUSY` and `CHAN_ABORT` read 0 right after it
 - Channels take turns after every word, `HIGH_PRIORITY` is only stored
-- The ADC only pulses its request. Samples that already wait in its FIFO when a channel is started are not requested again
 - Peripherals that have no model are accessed with a warning instead of a bus error
 
 ## Requests of a new peripheral

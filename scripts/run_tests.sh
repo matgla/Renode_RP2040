@@ -102,7 +102,7 @@ else
 fi
 
 # Create output directory for test results
-OUTPUT_DIR="$REPO_DIR/output"
+OUTPUT_DIR="$REPO_DIR/output/integration"
 mkdir -p "$OUTPUT_DIR"
 echo "Test output will be stored in: $OUTPUT_DIR"
 

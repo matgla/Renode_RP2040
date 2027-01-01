@@ -194,8 +194,7 @@ xip_ssi: SPI.RP2040XIPSSI @ sysbus 0x18000000
 
 adc: Analog.RP2040ADC @ sysbus 0x4004c000 {
     address: 0x4004c000;
-    clocks: clocks;
-    pads: pads
+    clocks: clocks
 }
 adc:
     IRQ -> nvic0@22 | nvic1@22

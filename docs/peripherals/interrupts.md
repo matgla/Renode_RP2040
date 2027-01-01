@@ -15,7 +15,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | Clocks (resus) | 17 | 30 | both |
 | SPI | 18, 19 | 31, 32 | both |
 | UART | 20 | 33, 34 | only core 0 |
-| ADC FIFO | 22 | — | both |
+| ADC | 22 | 35 | both |
 | I2C | 23, 24 | — | only core 0 |
 | PLL lost lock | — | 42, 43 | both |
 | PWM wrap | 4 | 8 (`IRQ0`), 9 (`IRQ1`) | both |

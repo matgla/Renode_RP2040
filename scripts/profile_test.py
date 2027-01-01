@@ -137,7 +137,7 @@ def main() -> int:
         return 2
 
     timestamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    default_output_dir = repo_root / "profiling" / f"{test_path.stem}-{timestamp}"
+    default_output_dir = repo_root / "output" / "profiling" / f"{test_path.stem}-{timestamp}"
     output_dir = Path(args.output_dir).resolve() if args.output_dir else default_output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 

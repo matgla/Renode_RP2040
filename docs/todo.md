@@ -8,7 +8,7 @@ What is implemented is in [peripherals](peripherals/README.md), what is tested i
 | :--- | :--- |
 | Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
 | RP2040 | RTC, reset of peripherals one by one, DMA requests and slave mode of [I2C](peripherals/i2c.md) |
-| RP2350 | PIO, I2C, ADC, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
+| RP2350 | PIO, I2C, nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
 
@@ -60,7 +60,7 @@ Nobody has checked if they work. Those in the first row need a model of an exter
 These directories are not in `tests/tests.yaml` because the tests do not work:
 
 - `tests/testcases/pio/pwm` and `tests/testcases/pio/quadrature_encoder` are copies of `hello_pio` and include a script that does not exist
-- `tests/testcases/adc/adc_capture` loads an example that pico-examples does not have
+- `tests/testcases/adc/adc_capture` is a copy of `adc_console` for an example that pico-examples does not have; it remains outside `tests/tests.yaml`
 
 ## Adding a peripheral
 

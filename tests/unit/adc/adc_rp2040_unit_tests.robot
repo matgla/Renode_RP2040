@@ -19,6 +19,7 @@ ${PLLUSB_BASE}    0x4002c000
 ${DMA_BASE}        0x50000000
 ${DMA_DREQ}        36
 ${DMA_TREQ_SHIFT}  15
+${DMA_INCR_WRITE}  5
 ${ADC_HANDLER_MAIN}    0x20001000
 ${ADC_VECTOR_TABLE}    0x20002000
 ${ADC_HANDLER_BUFFER}  0x20003000
@@ -220,7 +221,6 @@ A7 Divider Below Conversion Time
     Divider Sample Count    0x3200    0.016    1879    1881
 
 A9 Waiting Samples Are Requested By Dma
-    [Tags]    robot:skip-on-failure    A9
     Enable ADC
     Set Default Voltage    0    0.4
     Write ADC    ${ADC_FCS}    0x01000009
@@ -245,6 +245,62 @@ A10 Threshold Does Not Delay Dma
     Run For    0.001
     ${left}=    Dma Count
     Should Be Equal As Integers    ${left}    2
+
+Dma Keeps Up At 500 kS/s
+    Set Adc Clock Frequency    48
+    Set Quantum    0.00001
+    Enable ADC
+    Set Default Voltage    0    0.4
+    Write ADC    ${ADC_FCS}    0x01000009
+    Start Adc Dma    1000    2    1
+    Write ADC    ${ADC_DIV}    0
+    Write ADC    ${ADC_CS}    0x9
+    Run For    0.00201
+    ${left}=    Dma Count
+    Should Be Equal As Integers    ${left}    0
+    ${fcs}=    Read ADC    ${ADC_FCS}
+    ${over}=    Evaluate    (int("${fcs}", 0) >> 11) & 1
+    Should Be Equal As Integers    ${over}    0
+    ${first}=    Execute Command    sysbus ReadDoubleWord 0x20020000
+    Should Be Equal As Integers    ${first.strip()}    0x1f0
+    ${lastAddress}=    Evaluate    hex(0x20020000 + 999 * 4)
+    ${last}=    Execute Command    sysbus ReadDoubleWord ${lastAddress}
+    Should Be Equal As Integers    ${last.strip()}    0x1f0
+
+Dma Transfers Bytes
+    Dma Data Sizes Should Be Right    0
+
+Dma Transfers Halfwords
+    Dma Data Sizes Should Be Right    1
+
+Dma Round Robin Preserves Order
+    Check Dma Round Robin Order
+
+Dma Enabled After Samples Arrived
+    Check Dma Enabled After Samples
+
+Dma With Threshold 0 Moves Only Stored Samples
+    Check Dma With Threshold 0
+
+Interrupt Comes With The Sample That Reaches The Threshold
+    Check Interrupt Of An Arriving Sample
+
+Reference Voltage Sets The Scale
+    Enable ADC
+    Set Default Voltage    0    0.9
+    Execute Command    sysbus.adc ReferenceVoltage 1.8
+    Write ADC    ${ADC_CS}    0x5
+    Run For    0.00001
+    ADC Should Be    ${ADC_RESULT}    0x800
+    Run Keyword And Expect Error    *higher than 0 V*    Execute Command    sysbus.adc ReferenceVoltage 0
+    Run Keyword And Expect Error    *higher than 0 V*    Execute Command    sysbus.adc ReferenceVoltage -1
+    ${reference}=    Execute Command    sysbus.adc ReferenceVoltage
+    Should Be Equal As Numbers    ${reference.strip()}    1.8
+
+Dma Registers Can Be Written While Samples Arrive
+    [Documentation]    The DMA and the event timer used to take the locks in opposite orders and hang Renode
+    [Timeout]    30 seconds
+    Check Dma Registers While Samples Arrive
 
 A11 Positive Out Of Range Voltage Is Clamped
     Out Of Range Voltage Is Clamped    5    0xfff
@@ -369,43 +425,39 @@ Divider Rates Match Hardware
         END
     END
 
-*** Keywords ***
+Polling Does Not Slow Conversions Down
+    [Documentation]    Time between two accesses is not a whole number of clk_adc cycles, the rest must not be lost
+    [Template]    Sample Count With Polling
+    # clk_adc source, its frequency, FCS, INTE
+    0x800    48000000    0x1    0
+    0x840    6274715    0x1    0
+    0x840    6274715    0x01000001    1
+    0x840    6274715    0x9    0
 
-Divider Rate Case
-    [Arguments]    ${megahertz}    ${quantum}    ${div}    ${firstEnd}    ${period}
-    # Fed samples survive ADC Reset by design, so use a fresh machine for each case.
-    Execute Command    Clear
-    Prepare ADC
-    Set Adc Clock Frequency    ${megahertz}
-    Set Quantum    ${quantum}
-    ${target}=    Evaluate    ${firstEnd} + 1000 * ${period}
-    ${quantumCycles}=    Evaluate    ${megahertz} * 1000000 * ${quantum}
-    ${cycles}=    Evaluate    (int(${target} / ${quantumCycles}) + 1) * ${quantumCycles}
-    ${seconds}=    Evaluate    ${cycles} / (${megahertz} * 1000000)
-    Divider Sample Count For Period    ${div}    ${seconds}    ${cycles}    ${firstEnd}    ${period}
+Conversions Keep Their Rate With Requests
+    [Documentation]    The event timer drives the conversions, nothing accesses the registers
+    [Template]    Sample Count Without Polling
+    0x800    48000000    0x01000001    1
+    0x800    48000000    0x9    0
+    0x840    6274715    0x01000001    1
+    0x840    6274715    0x9    0
 
-# The divider ticks every 1 + INT + FRAC/256 cycles from the write to DIV, the first conversion waits for the first
-# tick. A tick is lost when the previous conversion started less than 97 cycles before. RESULT is the index of the last
-# sample, counted from 0: 1908, 1904 and 1880 for the three dividers, +-1 for the end of the quantum.
-Divider Sample Count
-    [Arguments]    ${div}    ${seconds}    ${minimum}    ${maximum}
-    Execute Command    sysbus.adc Reset
-    Feed Samples    0    0    0.000805860805860806    20000
-    Write ADC    ${ADC_FCS}    ${FCS_EN}
-    Write ADC    ${ADC_DIV}    ${div}
+Voltage Can Be Set While Interrupts Arrive
+    [Documentation]    The monitor and the event timer used to take the locks in opposite orders and hang Renode
+    [Timeout]    30 seconds
+    Set Adc Clock Frequency    48
+    Set Quantum    0.00001
+    Write ADC    ${ADC_FCS}    0x01000009
+    Write ADC    ${ADC_INTE}    1
     Write ADC    ${ADC_CS}    0x9
-    Run For    ${seconds}
-    ${result}=    Read ADC    ${ADC_RESULT}
-    ${index}=    Evaluate    int("${result}", 0)
-    Log    last sample index=${index}, DIV=${div}
-    Should Be True    ${minimum} <= ${index} <= ${maximum}
+    Start Emulation
+    FOR    ${i}    IN RANGE    500
+        Set Default Voltage    0    1.5
+    END
+    Execute Command    pause
+    ADC Should Be    ${ADC_RESULT}    0x745
 
-Divider Sample Count For Period
-    [Arguments]    ${div}    ${seconds}    ${cycles}    ${firstEnd}    ${period}
-    ${expected}=    Evaluate    int((${cycles} - ${firstEnd}) / ${period})
-    ${minimum}=    Evaluate    max(0, ${expected} - 1)
-    ${maximum}=    Evaluate    ${expected} + 1
-    Divider Sample Count    ${div}    ${seconds}    ${minimum}    ${maximum}
+*** Keywords ***
 
 Out Of Range Voltage Is Clamped
     [Arguments]    ${voltage}    ${expected}

@@ -210,6 +210,15 @@ spi1:
     DMATransmitRequest -> dma@26
     DMAReceiveRequest -> dma@27
 
+adc: Analog.RP2040ADC @ sysbus 0x400a0000 {
+    address: 0x400a0000;
+    clocks: clocks;
+    rp2350: true
+}
+adc:
+    IRQ -> nvic0@35 | nvic1@35
+    DMARequest -> dma@48
+
 dma: DMA.RpStreamingDma @ sysbus 0x50000000 {
     address: 0x50000000;
     clocks: clocks;
