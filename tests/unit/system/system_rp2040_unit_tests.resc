@@ -6,6 +6,7 @@ path add $ORIGIN/../..
 
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
 
+sysbus.busctrl CountCoreAccesses true
 cpu0 IsHalted true
 cpu1 IsHalted true
 

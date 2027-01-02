@@ -181,6 +181,12 @@ Counters Of Core Accesses
     Counter Should Be    2    2
     Counter Should Be    3    1
 
+Core Accesses Are Counted On Request
+    Core Should Be Counted Only When It Is Switched On
+
+Startup Script Switches Counting Of Core Accesses
+    Startup Script Should Switch Core Counting    initialize_raspberry_pico.resc
+
 Reset Of Bus Control
     Write    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0x1111
     Select Event    0    ${SRAM5_ACCESS}

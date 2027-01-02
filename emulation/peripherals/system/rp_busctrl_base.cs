@@ -9,6 +9,7 @@
 using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Logging.Profiling;
 using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.DMA;
@@ -25,7 +26,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // once: 2 cycles of a read and 3 of a write.
     //
     // An access of a core is seen by a hook of Renode, which makes the core many times slower. The hook is used only while a
-    // counter needs it. It is the same one that "cpu0 EnableProfiling" uses, so they do not work together.
+    // counter needs it and CountCoreAccesses is true. It is the same one that "cpu0 EnableProfiling" uses, so they do not work together.
     public abstract class RpBusCtrlBase : RpSystemBlock, IDmaTransferObserver
     {
         protected RpBusCtrlBase(IMachine machine, ulong address, CortexM cpu0, CortexM cpu1, RpDma dma) : base(machine, address)
@@ -34,7 +35,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.dma = dma;
         }
 
-        // Slows the cores down while it is true and a counter runs. Without it only the DMA is counted
+        // Slows the cores down while it is true and a counter runs, so it is off by default. Without it only the DMA is counted.
+        // $count_core_accesses of boards/initialize_board.resc sets it
         public bool CountCoreAccesses
         {
             get => countCoreAccesses;
@@ -135,6 +137,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             dma.TransferObserver = ports != 0 ? this : null;
             UpdateHooks(ports != 0 && countCoreAccesses);
+            if (ports != 0 && !countCoreAccesses && !warned)
+            {
+                warned = true;
+                this.Log(LogLevel.Warning, "A performance counter was selected, but it counts only the DMA. " +
+                    "To count accesses of the cores, set CountCoreAccesses to true, which makes them slower");
+            }
         }
 
         // Transfers that are due belong to the old selection
@@ -220,7 +228,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         private bool hooked;
-        private bool countCoreAccesses = true;
+        private bool countCoreAccesses;
+        private bool warned;
         private volatile uint countedPorts;
         private readonly CortexM[] cpus;
         private readonly RpDma dma;

@@ -207,6 +207,13 @@ Counter Saturates
     Copy By DMA    0x20081000    0x20080000    64
     Counter Should Be    0    0xffffff
 
+Core Accesses Are Counted On Request
+    Write    ${BUSCTRL_BASE}    ${PERFCTR_EN}    1
+    Core Should Be Counted Only When It Is Switched On
+
+Startup Script Switches Counting Of Core Accesses
+    Startup Script Should Switch Core Counting    initialize_raspberry_pico2.resc
+
 Reset Of Bus Control
     Write    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0x1111
     Select Event    0    ${SRAM9_ACCESS}

@@ -116,3 +116,37 @@ Halted Flags Should Follow The Cores
     Should Read    ${base}    ${offset}    ${{ ${others} | 1 }}
     Execute Command    emulation RunFor "0.00001"
     Should Read    ${base}    ${offset}    ${{ ${others} | 1 }}
+
+# loop: ldr r6, [r2]; b loop. Counting is switched while the core runs
+Core Should Be Counted Only When It Is Switched On
+    Select Event    0    ${APB_ACCESS}
+    Execute Command    sysbus.busctrl CountCoreAccesses false
+    Execute Command    cpu0 SetRegister 2 ${SYSINFO_BASE}
+    Write    0x20000000    0    0xe7fd6816
+    Execute Command    cpu0 PC 0x20000000
+    Execute Command    cpu0 IsHalted false
+    Execute Command    emulation RunFor "0.0001"
+    Counter Should Be    0    0
+    # The DMA is counted all the same
+    Copy By DMA    0x20001000    ${SYSINFO_BASE}    4
+    Counter Should Be    0    4
+    Execute Command    sysbus.busctrl CountCoreAccesses true
+    Execute Command    emulation RunFor "0.0001"
+    ${counted}=    Read    ${BUSCTRL_BASE}    ${{ hex(${PERFCTR0}) }}
+    Should Be True    ${counted} > 1000
+    Execute Command    sysbus.busctrl CountCoreAccesses false
+    Execute Command    emulation RunFor "0.0001"
+    Counter Should Be    0    ${counted}
+
+Startup Script Should Switch Core Counting
+    [Arguments]    ${board}
+    Execute Command    Clear
+    Execute Command    include @${CURDIR}/../../../boards/${board}
+    ${counted}=    Execute Command    sysbus.busctrl CountCoreAccesses
+    Should Be Equal    ${counted.strip()}    False
+    Execute Command    Clear
+    Execute Command    $count_core_accesses=true
+    Execute Command    include @${CURDIR}/../../../boards/${board}
+    ${counted}=    Execute Command    sysbus.busctrl CountCoreAccesses
+    Should Be Equal    ${counted.strip()}    True
+    [Teardown]    Execute Command    $count_core_accesses=false

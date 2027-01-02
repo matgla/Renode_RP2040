@@ -51,13 +51,23 @@ It changes only the identification, not the number of pins.
 
 Four counters count accesses of the cores and of the DMA to one port each: ROM, XIP, every bank of SRAM, APB, the fast peripherals and, on RP2350, SIO. They stop at `0xffffff`, a write clears them. RP2350 has also the stalls of the APB, 2 cycles for a read and 3 for a write.
 
-Accesses of the cores are counted with a hook of Renode, which makes the cores much slower. It is set only while an event is selected and, on RP2350, `PERFCTR_EN` is 1. RP2040 has no such bit: after firmware has selected an event, for example `pico_rand` does it, the hook stays. If you don't need the counters, switch it off:
+By default only the DMA is counted. Accesses of the cores need a hook of Renode, which makes the cores much slower: a loop with one load in four instructions took 8 times longer. Firmware that selects an event without it gets a warning in the log, `pico_rand` on RP2040 does that, too.
+
+To count the accesses of the cores, set `$count_core_accesses` before the script of the board:
 
 ```
-sysbus.busctrl CountCoreAccesses false
+$count_core_accesses=true
+$global.FIRMWARE=@my_firmware.elf
+include @run_firmware.resc
 ```
 
-The DMA is still counted then. The hook is the one of `cpu0 EnableProfiling` and of other commands that trace memory accesses, only one of them works at a time.
+It works with every script in `boards/`. In a running simulation use the property:
+
+```
+sysbus.busctrl CountCoreAccesses true
+```
+
+The hook is set only while an event is selected and, on RP2350, `PERFCTR_EN` is 1. Until then the cores run at full speed. It is the one of `cpu0 EnableProfiling` and of other commands that trace memory accesses, only one of them works at a time.
 
 ## Limitations
 
@@ -69,6 +79,7 @@ The DMA is still counted then. The hook is the one of `cpu0 EnableProfiling` and
 
 **Differ from the hardware**
 
+- Accesses of the cores are counted only on request, see above
 - Fetched instructions are not counted. On the chip they are, one access for each word, so the counters of the bank with the program are higher there
 - A memory selected in `MEMPOWERDOWN` still works, a warning is logged. On the chip it reads 0 until it is powered up again, and keeps its contents
 - The DMA may count transfers up to 1024 clock cycles ahead of the program

@@ -18,7 +18,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Resets](resets.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Blocks without a model have only their bits |
 | **[PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Resets cores, other stages are only stored |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers, always-on timer with its alarm. No power states |
-| **[System blocks](system.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040. Counters without contention and instruction fetches, NMI masks only stored |
+| **[System blocks](system.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040. Counters count accesses of the cores only on request, without contention and instruction fetches, NMI masks only stored |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |

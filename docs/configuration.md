@@ -10,6 +10,7 @@ Set them before `include @run_firmware.resc`:
 | `$platform_file` | `boards/raspberry_pico.repl` | description of the board |
 | `$bootrom_file` | `bootroms/rp2040/b2.elf` | bootrom of the chip |
 | `$machine_name` | `rasbperry_pico` | name of the machine in the console |
+| `$count_core_accesses` | `false` | `true`: the [performance counters](peripherals/system.md#performance-counters) count accesses of the cores, which makes the cores slower |
 
 For RP2350 set `$platform_file` and `$bootrom_file`, see [Raspberry Pico 2](#raspberry-pico-2).
 
