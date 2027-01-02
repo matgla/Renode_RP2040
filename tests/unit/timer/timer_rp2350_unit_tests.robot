@@ -140,19 +140,19 @@ Timer1 Irqs Reach Nvic
     END
 
 Latched Time Keeps The High Half
-    [Tags]    T1    Q6    robot:skip-on-failure
+    [Tags]    T1    Q6
     Latched Time Keeps The High Half
 
 Latch Is Shared By Both Cores
-    [Tags]    T1    DS    robot:skip-on-failure
+    [Tags]    T1    DS
     Latch Is Shared By Both Cores
 
 Paused Counter Does Not Move
-    [Tags]    T2    Q7    robot:skip-on-failure
+    [Tags]    T2    Q7
     Paused Counter Does Not Move
 
 Paused Alarm Fires After The Pause
-    [Tags]    T2    Q7    robot:skip-on-failure
+    [Tags]    T2    Q7
     Paused Alarm Fires After The Pause
 
 Counter Written To The Target Fires In The Pause
@@ -160,31 +160,31 @@ Counter Written To The Target Fires In The Pause
     Counter Written To The Target Fires In The Pause
 
 Pause Across The Wrap
-    [Tags]    T2    robot:skip-on-failure
+    [Tags]    T2
     Pause Across The Wrap
 
 Tick Change In The Pause Does Not Start The Counter
-    [Tags]    T2    robot:skip-on-failure
+    [Tags]    T2
     Tick Change In The Pause Does Not Start The Counter
 
 Debug Pause After Reset
-    [Tags]    T3    Q7    robot:skip-on-failure
+    [Tags]    T3    Q7
     Debug Pause After Reset
 
 Debugger Stops The Counter
-    [Tags]    T3    Q7    robot:skip-on-failure
+    [Tags]    T3    Q7
     Debugger Stops The Counter
 
 Snapshot Keeps Latch And Pause
-    [Tags]    T1    T2    robot:skip-on-failure
+    [Tags]    T1    T2
     Snapshot Keeps Latch And Pause
 
 Machine Reset Clears Latch And Pause
-    [Tags]    T1    T2    robot:skip-on-failure
+    [Tags]    T1    T2
     Machine Reset Clears Latch And Pause
 
 Locked Timer Ignores Writes Of The Time
-    [Tags]    T4    Q8    robot:skip-on-failure
+    [Tags]    T4    Q8
     Set Counter    5    0x100
     Write Register    ${TIMER_BASE}    ${LOCKED}    1
     Timer Register Should Be    ${LOCKED}    1
@@ -206,7 +206,7 @@ Locked Timer Ignores Writes Of The Time
 
 Lock Does Not Protect Other Registers
     # The datasheet says that the bit disables write access to the timer. Measured: only to the time
-    [Tags]    T4    Q8    robot:skip-on-failure
+    [Tags]    T4    Q8
     Set Counter    5    0
     Write Register    ${TIMER_BASE}    ${ALARM0}    0x40000000
     Arm Alarm Relative    ${ALARM2}    0
@@ -228,7 +228,8 @@ Lock Does Not Protect Other Registers
 
 Timer Counts System Clock
     # Q9: clk_sys = clk_ref = 12 MHz gives 12 counts per us, with CLK_SYS_DIV = 2 there are 6
-    [Tags]    T5    Q9    robot:skip-on-failure
+    [Tags]    T5    Q9
+    Run System From Reference Clock
     Write Register    ${TIMER_BASE}    ${SOURCE}    0xffffffff
     Timer Register Should Be    ${SOURCE}    1
     Counts Per Millisecond Should Be    12000
@@ -247,7 +248,8 @@ Timer Counts System Clock
 
 Source Change Keeps Counter And Alarm
     # Q9: no jump of the counter, an armed alarm follows the new speed
-    [Tags]    T5    Q9    robot:skip-on-failure
+    [Tags]    T5    Q9
+    Run System From Reference Clock
     Run For    0.0002
     Arm Alarm Relative    ${ALARM0}    20000
     ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
@@ -259,7 +261,8 @@ Source Change Keeps Counter And Alarm
     Timer Register Should Be    ${INTR}    1
 
 Lock And Source Survive A Snapshot
-    [Tags]    T4    T5    robot:skip-on-failure
+    [Tags]    T4    T5
+    Run System From Reference Clock
     Write Register    ${TIMER_BASE}    ${SOURCE}    1
     Write Register    ${TIMER_BASE}    ${LOCKED}    1
     ${path}=    Allocate Temporary File
@@ -276,6 +279,10 @@ Lock And Source Survive A Snapshot
     Timer Register Should Be    ${SOURCE}    0
 
 *** Keywords ***
+Run System From Reference Clock
+    # CLK_SYS_CTRL: SRC = clk_ref, which is the 12 MHz crystal here
+    Write Register    ${CLOCKS_BASE}    0x3c    0
+
 Counts Per Millisecond Should Be
     [Arguments]    ${expected}
     ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
