@@ -310,7 +310,9 @@ resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     i2c0: i2c0;
     i2c1: i2c1;
     ioBank0: gpio;
+    ioQspi: gpio_qspi;
     padsBank0: pads;
+    padsQspi: qspi_pads;
     pio0: pio0;
     pio1: pio1;
     pio2: pio2;

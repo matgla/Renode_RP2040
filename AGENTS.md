@@ -17,7 +17,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **IRQ** | 🟡 Partial | 🟡 Partial | Propagation from some peripherals implemented |
 | **DMA** | 🟡 Partial | 🟡 Partial | Shared `RpDma`: all channel features, timers, interrupts, checksums. RP2350: security registers without effect |
 | **Clocks** | 🟢 Full | 🟢 Full | Shared `RpClocksBase` for both chips: CTRL/DIV/SELECTED, frequencies on demand, resus, FC0, GPOUT (`RpClockOutput`) and GPIN inputs (`Gpin0Frequency`/`Gpin1Frequency`, only while a pin has the `CLOCK_GPINn` function). SysTick follows `clk_sys` on both. Not modelled: WAKE_EN/SLEEP_EN gating and SLEEP, DORMANT wake-up, resus by TIMEOUT, FC0 timing, duty cycle/PHASE/NUDGE, core speed |
-| **GPIO** | 🟢 Full | 🟡 Partial | Pins manipulation with interrupts, no GPIO30-47 on RP2350 |
+| **GPIO** | 🟢 Full | 🟡 Partial | `RpGpioBase` on masks with one `Update(mask)` path: function, OUTOVER/OEOVER, ISO latch (RP2350), OD, pulls with bus keeper, IE, INOVER, IRQOVER, interrupts of both cores and DORMANT_WAKE, RP2350 `IRQSUMMARY`. Pads by `RpPadsBase` tables with the reset values of both chips. QSPI banks of both chips (`gpio_qspi`, IRQ 14 / 23). Measured with `tests/hardware/gpio_questions`. No GPIO30-47 on RP2350 |
 | **XOSC** | 🟢 Full | 🟢 Full | Shared `RpXoscBase` with `RP2040XOSC`/`RP2350XOSC`: crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
 | **ROSC** | 🟢 Full | 🟢 Full | Shared `RpRoscBase`; range/divider/drive-strength (popcount) follow the datasheets, absolute frequency is a model (RP2040 0x5fbe9b, RP2350 11 MHz at reset) |
 | **PLL** | 🟢 Full | 🟢 Full | Shared `RpPllBase` with `RP2040PLL`/`RP2350PLL`: system and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |

@@ -213,6 +213,7 @@ Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
 Step 3 Reset Does Not Latch Qspi Pull Up Edge
     Write Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}    0xFFFFFFFF
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     ${value}=    Read Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}
     ${bits}=    Evaluate    int("${value}", 0) & 0x80
     Should Be Equal As Integers    ${bits}    0

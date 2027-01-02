@@ -22,7 +22,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
     // Common IO_BANK implementation for RP2040 and RP2350, chip specific parts
     // (function select table, register differences) are provided by derived classes.
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public abstract class RpGpioBase : BaseGPIOPort, IRP2040Peripheral, IDoubleWordPeripheral, IGPIOReceiver, IKnownSize
+    public abstract class RpGpioBase : BaseGPIOPort, IRP2040Peripheral, IBlockResettable, IDoubleWordPeripheral, IGPIOReceiver, IKnownSize
     {
         protected RpGpioBase(IMachine machine, int numberOfPins, int numberOfCores, ulong address, RpGpioFunction[,] pinMapping) : base(machine, numberOfPins)
         {
@@ -146,6 +146,38 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     UpdateInterrupts();
                 }
                 resetting = false;
+            }
+        }
+
+        // IO_BANK0 or IO_QSPI alone, by RESETS. The pulls, IE, OD and ISO belong to the pads, and a device keeps driving its
+        // pin. Functions are told that they lost their pins. OUT and OE of SIO stay, measured on RP2350
+        // (tests/hardware/resets_questions).
+        public void ResetBlock()
+        {
+            // The pins change their levels below. With the interrupts still enabled the NVIC would keep one that the chip does
+            // not raise (tests/hardware/resets_questions, Q14)
+            ClearInterrupts();
+            for (int i = 0; i < NumberOfPins; ++i)
+            {
+                // FUNCSEL = NULL with OUTOVER, OEOVER, INOVER and IRQOVER 0
+                WriteDoubleWord(i * 8 + 4, FunctionSelectNull);
+            }
+            // The edges made by the reset
+            ClearInterrupts();
+        }
+
+        private void ClearInterrupts()
+        {
+            lock (State)
+            {
+                edgeLowState = 0;
+                edgeHighState = 0;
+                for (int c = 0; c < irqProc.Length; ++c)
+                {
+                    Array.Clear(irqProc[c], 0, irqProc[c].Length);
+                    Array.Clear(irqForced[c], 0, irqForced[c].Length);
+                }
+                UpdateInterrupts();
             }
         }
 
@@ -1102,7 +1134,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         // A pad write changes both pulls and OD together. In particular, enabling
         // both pulls is bus keeper mode and must not produce two intermediate edges.
-        public void SetPadControls(int pin, bool down, bool up, bool outputDisabled, bool inputEnabled)
+        public void SetPadControls(int pin, bool down, bool up, bool outputDisabled, bool inputEnabled, bool applyPulls = false)
         {
             PrepareLevelChange();
             lock (State)
@@ -1119,7 +1151,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 // An IE-only write recomputes the input and interrupt levels
                 // through Update, but must not apply the pulls again. While ISO
                 // holds the pulls, they wait for ISO = 0.
-                if (!isolated && (pullsChanged || outputDisabled && outputDisableChanged))
+                if (!isolated && (applyPulls || pullsChanged || outputDisabled && outputDisableChanged))
                 {
                     SetPullUpdate(pin);
                 }

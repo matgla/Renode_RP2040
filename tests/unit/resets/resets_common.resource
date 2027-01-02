@@ -272,7 +272,8 @@ Spi Is Reset While It Sends
     Should Read    ${SPI0_BASE}    0x8    0x5a
 
 Pwm Is Reset While It Drives A Pin
-    # Slice 0, channel A, on GPIO0: always high
+    # Slice 0, channel A, on GPIO0: always high. IE = 1, ISO = 0: RP2350 isolates an untouched pad
+    Write    ${PADS_BASE}    0x04    0x56
     Write    ${IO_BASE}    0x04    4
     Write    ${PWM_BASE}    0x0c    0xffff
     Write    ${PWM_BASE}    0x10    0xfff
@@ -435,8 +436,10 @@ Dma And Its Target Are Reset Together
 # --- Pins (Q8, Q9) ---
 
 Io Bank Is Reset Alone
-    # SIO drives GPIO3 high, a device drives GPIO4 high, both with a changed pad
-    Write    ${PADS_BASE}    0x10    0x38
+    # SIO drives GPIO3 high, a device drives GPIO4 high, both with a changed pad. IE = 1 as in
+    # tests/hardware/resets_questions, the interrupt level is 0 without it (Q2 of gpio_questions)
+    Write    ${PADS_BASE}    0x10    0x78
+    Write    ${PADS_BASE}    0x14    0x56
     Write    ${SIO_BASE}    ${SIO_OUT_SET}    8
     Write    ${SIO_BASE}    ${SIO_OE_SET}    8
     Write    ${IO_BASE}    0x1c    5
@@ -457,7 +460,7 @@ Io Bank Is Reset Alone
     Should Read    ${PADS_BASE}    0x10    ${pad}
     Should Read    ${SIO_BASE}    ${SIO_OUT}    8
     Should Read    ${SIO_BASE}    ${SIO_OE}    8
-    Write    ${PADS_BASE}    0x10    0x34
+    Write    ${PADS_BASE}    0x10    0x74
     Pin Should Be    3    False
     # SIO drives the pin again
     Write    ${IO_BASE}    0x1c    5
@@ -469,8 +472,8 @@ Reset Of Io Bank Leaves No Interrupt
     Write    ${SIO_BASE}    ${SIO_OUT_SET}    8
     Write    ${SIO_BASE}    ${SIO_OE_SET}    8
     Write    ${IO_BASE}    0x1c    5
-    # Pull-down
-    Write    ${PADS_BASE}    0x10    0x34
+    # Pull-down, IE = 1
+    Write    ${PADS_BASE}    0x10    0x74
     Write    ${IO_BASE}    ${IO_INTR}    0xf000
     Write    ${IO_BASE}    ${IO_INTE}    ${enable}
     Gpio Interrupt Should Be Pending    0    before
@@ -489,7 +492,7 @@ Gpio Interrupt Is Seen By The Nvic
     Write    ${SIO_BASE}    ${SIO_OUT_SET}    8
     Write    ${SIO_BASE}    ${SIO_OE_SET}    8
     Write    ${IO_BASE}    0x1c    5
-    Write    ${PADS_BASE}    0x10    0x34
+    Write    ${PADS_BASE}    0x10    0x74
     Write    ${IO_BASE}    ${IO_INTR}    0xf000
     Write    ${IO_BASE}    ${IO_INTE}    0x4000
     Write    ${SIO_BASE}    ${SIO_OE_CLR}    8
@@ -505,6 +508,8 @@ Pads Are Reset Alone
     Pin Should Be    3    False
 
 Pads In Reset Read Their Reset Values
+    # ISO = 0 first: RESETS keeps ISO, and RP2350 isolates the pads after loading
+    Write    ${PADS_BASE}    0x10    0x56
     Hold    ${PADS_BIT}
     Write    ${PADS_BASE}    0x10    0x38
     Should Read    ${PADS_BASE}    0x10    ${PAD_RESET}
@@ -514,6 +519,7 @@ Pads In Reset Read Their Reset Values
     Should Read    ${PADS_BASE}    0x10    0x38
 
 A Device Keeps Its Pin After The Output Is Released
+    Write    ${PADS_BASE}    0x10    0x56
     Execute Command    sysbus.gpio OnGPIO 3 true
     Write    ${IO_BASE}    0x1c    5
     Write    ${SIO_BASE}    ${SIO_OE_SET}    8

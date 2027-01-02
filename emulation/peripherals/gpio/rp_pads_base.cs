@@ -9,13 +9,14 @@
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
 
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public abstract class RpPadsBase : RP2040PeripheralBase, IKnownSize
+    public abstract class RpPadsBase : RP2040PeripheralBase, IBlockResettable, IAccessibleInReset, IKnownSize
     {
         // One entry per pad register. A negative pin denotes a pad without a GPIO,
         // such as SWCLK, SWD or GPIO30-47 of RP2350A.
@@ -55,30 +56,82 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             ApplyResetValues();
         }
 
+        // PADS_BANK0 or PADS_QSPI alone, by RESETS. ISO is not reset, measured on RP2350 (tests/hardware/resets_questions).
+        // The other fields get their reset values, and the pulls act again: a pin that is not driven follows them.
+        public void ResetBlock()
+        {
+            var isolated = new bool[pads.Count];
+            for (var i = 0; i < pads.Count; ++i)
+            {
+                isolated[i] = pads[i].HasIsolation && isolation[i].Value;
+            }
+            RegistersCollection.Reset();
+            voltageSelect = false;
+            PadsVoltage = 3.3;
+            for (var i = 0; i < pads.Count; ++i)
+            {
+                var pad = pads[i];
+                if (pad.HasIsolation)
+                {
+                    isolation[i].Value = isolated[i];
+                }
+                if (pad.Pin < 0)
+                {
+                    continue;
+                }
+                gpio.SetPadControls(pad.Pin, (pad.ResetValue & PadPde) != 0, (pad.ResetValue & PadPue) != 0,
+                    (pad.ResetValue & PadOd) != 0, (pad.ResetValue & PadIe) != 0, applyPulls: true);
+                gpio.SetIsolation(pad.Pin, isolated[i]);
+            }
+        }
+
+        // RESETS holds the pads in reset: the registers read their reset values and only ISO can be written. Measured on
+        // RP2350, its bootrom isolates all pads this way.
+        public bool InReset { get; set; }
+
         // A pad register is written as a whole word. The field callbacks of
         // PDE, PUE and OD are no-ops, so the whole value is applied here, once,
         // before the stored fields (drive, IE, ISO) are written below.
         public override void WriteDoubleWord(long offset, uint value)
         {
+            if (InReset)
+            {
+                WriteInReset(offset, value);
+                return;
+            }
             ApplyPadWrite(offset, value);
             base.WriteDoubleWord(offset, value);
-
         }
 
         public override void WriteDoubleWordXor(long offset, uint value)
         {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) ^ value);
+                return;
+            }
             ApplyPadWrite(offset, RegistersCollection.Read(offset) ^ value);
             base.WriteDoubleWordXor(offset, value);
         }
 
         public override void WriteDoubleWordSet(long offset, uint value)
         {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) | value);
+                return;
+            }
             ApplyPadWrite(offset, RegistersCollection.Read(offset) | value);
             base.WriteDoubleWordSet(offset, value);
         }
 
         public override void WriteDoubleWordClear(long offset, uint value)
         {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) & ~value);
+                return;
+            }
             ApplyPadWrite(offset, RegistersCollection.Read(offset) & ~value);
             base.WriteDoubleWordClear(offset, value);
         }
@@ -88,6 +141,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             long aligned = offset - (offset % 4);
             uint merged = (RegistersCollection.Read(aligned) & ~(0xFFu << ((int)(offset % 4) * 8)))
                 | ((uint)value << ((int)(offset % 4) * 8));
+            if (InReset)
+            {
+                WriteInReset(aligned, merged);
+                return;
+            }
             ApplyPadWrite(aligned, merged);
             base.WriteByte(offset, value);
         }
@@ -97,8 +155,35 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             long aligned = offset - (offset % 4);
             uint merged = (RegistersCollection.Read(aligned) & ~(0xFFFFu << ((int)(offset % 4) * 8)))
                 | ((uint)value << ((int)(offset % 4) * 8));
+            if (InReset)
+            {
+                WriteInReset(aligned, merged);
+                return;
+            }
             ApplyPadWrite(aligned, merged);
             base.WriteWord(offset, value);
+        }
+
+        private void WriteInReset(long offset, uint value)
+        {
+            var writable = 0u;
+            for (var i = 0; i < pads.Count; ++i)
+            {
+                if (pads[i].Offset == offset && pads[i].HasIsolation)
+                {
+                    writable = PadIso;
+                    isolation[i].Value = (value & PadIso) != 0;
+                    if (pads[i].Pin >= 0)
+                    {
+                        gpio.SetIsolation(pads[i].Pin, (value & PadIso) != 0);
+                    }
+                    break;
+                }
+            }
+            if (((RegistersCollection.Read(offset) ^ value) & ~writable) != 0)
+            {
+                this.Log(LogLevel.Warning, "Write of 0x{0:X} to offset 0x{1:X} is lost, the pads are in reset", value, offset);
+            }
         }
 
         private void ApplyPadWrite(long offset, uint value)

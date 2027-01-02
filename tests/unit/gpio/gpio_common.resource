@@ -230,6 +230,7 @@ Repro G1 Pad Reset Values
         Write Register    ${PADS_BASE}    ${offset}    0
     END
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Bank0 Pads Should Have Reset Values
 
 Repro G2 Swclk Swd Reset Values
@@ -237,6 +238,7 @@ Repro G2 Swclk Swd Reset Values
     Write Register    ${PADS_BASE}    ${SWCLK_PAD}    0
     Write Register    ${PADS_BASE}    ${SWD_PAD}    0
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Swd Pads Should Have Reset Values
 
 Repro G3 Qspi Pad Reset Survives Machine Reset
@@ -245,6 +247,7 @@ Repro G3 Qspi Pad Reset Survives Machine Reset
         Write Register    ${QSPI_PADS_BASE}    ${offset}    0
     END
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Qspi Pads Should Have Reset Values
 
 Repro G4 Status After Reset

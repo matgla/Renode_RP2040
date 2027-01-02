@@ -45,7 +45,7 @@ ${IO_IRQ}           13
 ${I2C0_BASE}        0x40044000
 
 # The model has no SCHMITT, DRIVE and IE after a reset
-${PAD_RESET}        0x04
+${PAD_RESET}        0x56
 ${IO_INTR}          0xf0
 ${IO_INTE}          0x100
 ${SIO_OUT}          0x10
@@ -303,7 +303,8 @@ Qspi Blocks
     Should Be Equal As Strings    ${level.strip()}    False
     Write    0x40020018    0    0x34
     Pulse    9
-    Should Read    0x40020018    0    0x08
+    # Reset value of SS [SDK pads_qspi.h]
+    Should Read    0x40020018    0    0x5a
 
 Pio Is Reset While It Drives A Pin
     [Tags]    R5    Q12

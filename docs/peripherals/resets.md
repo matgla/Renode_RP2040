@@ -6,7 +6,7 @@ The common implementation is `RpResetsBase` (`emulation/peripherals/resets/rp_re
 | :--- | :--- | :--- |
 | Address | `0x4000c000` | `0x40020000` |
 | Blocks | 25 | 29 |
-| Blocks with a model | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER, UART0/1 | ADC, DMA, I2C0/1, IO_BANK0, PADS_BANK0, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER0/1, UART0/1 |
+| Blocks with a model | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER, UART0/1 | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER0/1, UART0/1 |
 
 ## Peripherals without firmware
 
