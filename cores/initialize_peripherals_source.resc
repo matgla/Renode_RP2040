@@ -167,6 +167,8 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.SegmentDisplay"
 
 
 include $ORIGIN/../emulation/peripherals/memory/rp_bootrom.cs
+include $ORIGIN/../emulation/peripherals/otp/otp_ecc.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.OtpEcc"
 include $ORIGIN/../emulation/peripherals/otp/rp2350_otp.cs
 include $ORIGIN/../emulation/peripherals/psm/rp_psm_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPsmBase"

@@ -41,7 +41,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **TICKS** | — | 🟢 Full | RP2350 tick generators |
 | **RISC-V cores (Hazard3)** | — | 🔴 None |  |
 | **QMI** | — | 🟡 Partial | Direct mode over the flash chip, immediate. XIP reads do not use it, M0/M1 and address translation are only stored, no AUTO_CS0N, nothing on CS1 |
-| **OTP** | — | 🟡 Partial | Only `SW_LOCK0-63`, without an effect. OTP data reads 0 (blank chip) |
+| **OTP** | — | 🟡 Partial | RP2350: factory rows (`chipId`, `randId*`), ECC, the four read windows, programming by `otp_access` of the bootrom, soft and hard locks, keys, IRQ 38, as measured with `tests/hardware/otp_questions` (read only: never program the OTP of the rig). `LoadRows`/`SaveRows` and the optional `persistentFile`. ARCHSEL to RISC-V, debug and glitch flags are only stored, see `docs/peripherals/otp.md` |
 | **POWMAN** | — | 🟡 Partial | RP2350: `CHIP_RESET`, `SCRATCH0-7`, `BOOT0-3`, `WDSEL` with the `0x5afe` password; reset reasons in `CHIP_RESET`, `BOOTDIS`, other registers stored. A level selected in `WDSEL` is a chip-level reset: it also clears the watchdog scratch registers and REASON, and it needs CLOCKS or an earlier stage in PSM `WDSEL`. It clears PSM `WDSEL`, and `RESET_POWMAN`/`RESET_POWMAN_ASYNC` clear `SCRATCH` and `BOOT` as well. A watchdog reboot without a level does not change `CHIP_RESET`. Measured with `tests/hardware/reset_questions`; on hardware both POWMAN levels also lose SRAM, the model keeps it. Rescue/double-tap/brownout resets not modelled as sources |
 | **HSTX, TRNG, SHA256** | — | 🔴 None |  |
 
