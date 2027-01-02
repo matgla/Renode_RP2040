@@ -12,7 +12,7 @@ not aliases; an old `.repl` that uses them does not load.
 | :--- | :--- |
 | Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
 | RP2040 | RTC |
-| RP2350 | nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
+| RP2350 | nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
 
@@ -39,7 +39,6 @@ The list follows the `master` branch of pico-examples from September 2026. The t
 | HSTX | [hstx/dvi_out_hstx_encoder](https://github.com/raspberrypi/pico-examples/tree/master/hstx/dvi_out_hstx_encoder), [hstx/spi_lcd](https://github.com/raspberrypi/pico-examples/tree/master/hstx/spi_lcd) |
 | OTP | [otp/hello_otp](https://github.com/raspberrypi/pico-examples/tree/master/otp/hello_otp) |
 | SHA-256 | [sha/sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/sha256), [sha/mbedtls_sha256](https://github.com/raspberrypi/pico-examples/tree/master/sha/mbedtls_sha256) |
-| Double coprocessor | [dcp/hello_dcp](https://github.com/raspberrypi/pico-examples/tree/master/dcp/hello_dcp) |
 | Partitions, encrypted images and UART boot of RP2350 | [bootloaders/encrypted](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/encrypted), [bootloaders/uart](https://github.com/raspberrypi/pico-examples/tree/master/bootloaders/uart) \*, [encrypted/hello_encrypted](https://github.com/raspberrypi/pico-examples/tree/master/encrypted/hello_encrypted) \*, [flash/partition_info](https://github.com/raspberrypi/pico-examples/tree/master/flash/partition_info) \* |
 | Wireless chip of Pico W | [pico_w/wifi](https://github.com/raspberrypi/pico-examples/tree/master/pico_w/wifi), [bluetooth](https://github.com/raspberrypi/pico-examples/tree/master/bluetooth) (`pico_w/bt` in the version of the tests) |
 

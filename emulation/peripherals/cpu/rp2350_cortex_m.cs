@@ -8,6 +8,7 @@
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.IRQControllers;
+using Antmicro.Renode.Peripherals.Miscellaneous;
 
 namespace Antmicro.Renode.Peripherals.CPU
 {
@@ -31,8 +32,15 @@ namespace Antmicro.Renode.Peripherals.CPU
         public override void Reset()
         {
             base.Reset();
+            SecureDcp.Reset();
+            NonSecureDcp.Reset();
             ConfigureIdau();
         }
+
+        // Double coprocessor: one instance for each security state, reset together with the core
+        public RP2350DoubleCoprocessor SecureDcp { get; } = new RP2350DoubleCoprocessor();
+
+        public RP2350DoubleCoprocessor NonSecureDcp { get; } = new RP2350DoubleCoprocessor();
 
         private void ConfigureIdau()
         {

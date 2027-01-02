@@ -35,6 +35,8 @@
     <Compile Include="tests\peripherals\i2c\I2CTwoControllersTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
     <Compile Include="tests\peripherals\i2c\ExternalsTests.cs" />
+    <!-- CPU Test files -->
+    <Compile Include="tests\peripherals\cpu\RP2350DoubleCoprocessorTests.cs" />
     <!-- PIO Test files -->
     <Compile Include="tests\peripherals\pio\PioTurnsTests.cs" />
     <!-- SPI Test files -->
