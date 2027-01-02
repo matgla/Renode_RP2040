@@ -40,6 +40,8 @@
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />
     <Compile Include="tests\peripherals\spi\SPIRegisterTests.cs" />
+    <!-- DMA Test files -->
+    <Compile Include="tests\peripherals\dma\DmaBusTests.cs" />
   </ItemGroup>
 
 </Project>
