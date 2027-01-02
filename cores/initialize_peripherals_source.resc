@@ -91,9 +91,13 @@ include $ORIGIN/../emulation/peripherals/pio/pio_interfaces.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IPioPins"
 include $ORIGIN/../emulation/peripherals/pio/pio_block.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.PioBlock"
+include $ORIGIN/../emulation/peripherals/pio/rp_managed_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpManagedPioBase"
 include $ORIGIN/../emulation/peripherals/pio/rp2040_managed_pio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ManagedPio"
-include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
+include $ORIGIN/../emulation/peripherals/pio/rp2350_managed_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350ManagedPio"
+include $ORIGIN/../emulation/peripherals/pio/rp_pio_pins.cs
 
 
 include $ORIGIN/../emulation/peripherals/spi/rp_spi_base.cs

@@ -13,7 +13,7 @@ def _run(program, bypass, divider):
     pio = machine["sysbus.pio0"]
     pio.Reset()
     pio.Frequency = 125000000
-    bus.WriteDoubleWord(0x40014014, 6)
+    bus.WriteDoubleWord(0x40028014 if "RP2350" in str(machine["sysbus.gpio"]) else 0x40014014, 6)
     for address, instruction in enumerate(program):
         bus.WriteDoubleWord(0x50200048 + 4 * address, instruction)
     bus.WriteDoubleWord(0x50200038, 4 if bypass else 0)
@@ -42,6 +42,7 @@ READERS = {
 WAITS = {
     "wait_gpio": lambda level: 0x2002 | level << 7,
     "wait_pin": lambda level: 0x2020 | level << 7,
+    "wait_jmppin": lambda level: 0x2060 | level << 7,           # RP2350
 }
 
 

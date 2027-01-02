@@ -285,6 +285,6 @@ pio1: Miscellaneous.RP2040ManagedPio @ sysbus 0x50300000
     IRQ1 -> nvic0@10 | nvic1@10
     [0-7] -> dma@[8-15]
 
-pioPins: Miscellaneous.RP2040PioPins @ none
+pioPins: Miscellaneous.RpPioPins @ none
     gpio: gpio
     clocks: clocks

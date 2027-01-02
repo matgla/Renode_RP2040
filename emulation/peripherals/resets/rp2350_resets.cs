@@ -11,19 +11,22 @@ using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    // Without a model: BUSCTRL (1), HSTX (3), IO_QSPI (7), JTAG (8), PADS_QSPI (10), PIO0-2 (11-13), SHA256 (17),
+    // Without a model: BUSCTRL (1), HSTX (3), IO_QSPI (7), JTAG (8), PADS_QSPI (10), SHA256 (17),
     // SYSCFG (20), SYSINFO (21), TBMAN (22), TRNG (25), USBCTRL (28), and I2C0/1 (4, 5)
     public class RP2350Resets : RpResetsBase
     {
         public RP2350Resets(IMachine machine, ulong address, IRPClocks clocks, RP2350Watchdog watchdog = null,
             IPeripheral adc = null, IPeripheral dma = null, IPeripheral ioBank0 = null, IPeripheral padsBank0 = null,
-            IPeripheral pllSys = null, IPeripheral pllUsb = null, IPeripheral pwm = null, IPeripheral spi0 = null,
+            IPeripheral pio0 = null, IPeripheral pio1 = null, IPeripheral pio2 = null, IPeripheral pllSys = null, IPeripheral pllUsb = null, IPeripheral pwm = null, IPeripheral spi0 = null,
             IPeripheral spi1 = null, IPeripheral timer0 = null, IPeripheral timer1 = null, IPeripheral uart0 = null,
             IPeripheral uart1 = null)
             : base(machine, address, 29, 22, watchdog)
         {
             AddBlock(2, dma);
             AddBlock(0, adc, () => clocks.AdcClockFrequency);
+            AddBlock(11, pio0);
+            AddBlock(12, pio1);
+            AddBlock(13, pio2);
             AddBlock(14, pllSys);
             AddBlock(15, pllUsb);
             AddBlock(16, pwm);

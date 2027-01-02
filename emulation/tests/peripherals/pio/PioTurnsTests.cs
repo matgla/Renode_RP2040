@@ -18,7 +18,7 @@ using Xunit;
 namespace Antmicro.Renode.Tests.Peripherals.Pio
 {
     /// <summary>
-    /// Two blocks that read pins of each other are simulated in turns by RP2040PioPins.
+    /// Two blocks that read pins of each other are simulated in turns by RpPioPins.
     /// </summary>
     [Collection("Renode machine")]
     public class PioTurnsTests : IDisposable
@@ -63,10 +63,10 @@ namespace Antmicro.Renode.Tests.Peripherals.Pio
         }
 
         // Block 0 drives GPIO3 and block 1 drives GPIO2
-        private RP2040PioPins Connect(IPioBlock first, IPioBlock second)
+        private RpPioPins Connect(IPioBlock first, IPioBlock second)
         {
             var gpio = new RP2040GPIO(machine, 30, 2, 0x40014000);
-            var pins = new RP2040PioPins(gpio, new MockClocks());
+            var pins = new RpPioPins(gpio, new MockClocks());
             pins.Attach(first, 0);
             pins.Attach(second, 1);
             gpio.WriteDoubleWord(3 * 8 + 4, 6);

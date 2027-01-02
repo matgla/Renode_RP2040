@@ -234,6 +234,34 @@ otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
     address: 0x40120000
 }
 
+pio0: Miscellaneous.RP2350ManagedPio @ sysbus 0x50200000
+    address: 0x50200000
+    id: 0
+    pins: pioPins
+    IRQ0 -> nvic0@15 | nvic1@15
+    IRQ1 -> nvic0@16 | nvic1@16
+    [0-7] -> dma@[0-7]
+
+pio1: Miscellaneous.RP2350ManagedPio @ sysbus 0x50300000
+    address: 0x50300000
+    id: 1
+    pins: pioPins
+    IRQ0 -> nvic0@17 | nvic1@17
+    IRQ1 -> nvic0@18 | nvic1@18
+    [0-7] -> dma@[8-15]
+
+pio2: Miscellaneous.RP2350ManagedPio @ sysbus 0x50400000
+    address: 0x50400000
+    id: 2
+    pins: pioPins
+    IRQ0 -> nvic0@19 | nvic1@19
+    IRQ1 -> nvic0@20 | nvic1@20
+    [0-7] -> dma@[16-23]
+
+pioPins: Miscellaneous.RpPioPins @ none
+    gpio: gpio
+    clocks: clocks
+
 resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     address: 0x40020000;
     clocks: clocks;
@@ -242,6 +270,9 @@ resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     dma: dma;
     ioBank0: gpio;
     padsBank0: pads;
+    pio0: pio0;
+    pio1: pio1;
+    pio2: pio2;
     pllSys: pll;
     pllUsb: pll_usb;
     pwm: pwm;

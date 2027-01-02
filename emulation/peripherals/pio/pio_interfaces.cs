@@ -58,6 +58,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // System clock in Hz
         long Frequency { get; set; }
+
+        // IRQ flags of the neighbouring blocks that the program of this one may read or change. Bit 0: previous block, bit 1: next one.
+        // Always 0 on RP2040
+        uint FlagsRead => 0;
+        uint FlagsWritten => 0;
+
+        // A neighbour changes the IRQ flags of this block, this is visible from the given cycle
+        void OnFlagsWritten(ulong cycle, uint set, uint clear) { }
+
+        // IRQ flags of a neighbour (0: previous block, 1: next one) from the given cycle
+        void OnNeighbourFlags(int neighbour, ulong cycle, uint flags) { }
+
+        // A neighbour enables, disables and restarts the clock dividers of state machines in the given cycle
+        void ControlMachines(ulong cycle, uint enable, uint disable, uint restartDividers) { }
     }
 
     // All output levels and output enables of a PIO block after a change made in the given cycle of the system clock.
@@ -87,6 +101,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // Current input levels
         ulong Inputs { get; }
+
+        // The blocks form a ring, offset is -1 or 1. Returns null if there is no other block
+        IPioBlock GetNeighbour(int id, int offset) => null;
 
         // For devices that need cycle-exact times. Called on the thread of the PIO, in the order of cycles within one block
         event PioDriveHandler Driven;
@@ -127,6 +144,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // See IPioPins.GetSkippedPins
         void SetUnwatchedPins(uint unwatched, uint unconnected);
+
+        // 0: RP2040, 1: RP2350
+        int Version => 0;
+
+        // Number of the first of the 32 pins that the block uses. Levels and masks given to the engine begin with it
+        int PinBase => 0;
+
+        // Changes of IRQ flags by and of the neighbours, see IPioBlock. They are only stored and may come from any thread
+        void WriteFlags(ulong cycle, uint set, uint clear) { }
+        void SetNeighbourFlags(int neighbour, ulong cycle, uint flags) { }
+
+        // Executes the stored changes of the cycles that have begun
+        void TakeFlags() { }
+
+        // Tells the neighbours about changes made by the members of this interface other than Execute, which does it at once.
+        // The only member that has to be called without the lock: the neighbours have their own ones
+        void SendFlags() { }
 
         // Words prepared by the DMA. For TX FIFOs 0-3 and then RX FIFOs 0-3: number of prepared words, number of used words, 256 words
         void AttachStreams(uint[] memory);
