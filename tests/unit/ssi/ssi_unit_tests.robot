@@ -15,6 +15,7 @@ Create Machine
     Execute Command    path add @${CURDIR}/../../..
     Execute Command    $machine_name="ssi_unit_tests"
     Execute Command    include @${CURDIR}/../../../boards/initialize_raspberry_pico.resc
+    Execute Command    sysbus.resets ReleaseAll
     Execute Command    include @${CURDIR}/ssi_unit_tests.py
 
 *** Test Cases ***

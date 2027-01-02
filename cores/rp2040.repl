@@ -65,7 +65,6 @@ uart1:
 sysbus:
     init:
         ApplySVD @https://dl.antmicro.com/projects/renode/svd/RP2040.svd.gz
-        Tag <0x4000C008 4> "RESET_DONE" 0xFFFFFFFF
         Tag <0x40024004 4> "XOSC_STATUS" 0xFFFFFFFF
         Tag <0x40028000 4> "PLL_SYS_CS" 0xFFFFFFFF
         Tag <0x4002C000 4> "PLL_USB_CS" 0xFFFFFFFF
@@ -239,6 +238,30 @@ pwm:
     IRQ -> nvic0@4 | nvic1@4
     [0-7] -> dma@[24-31]
 
+resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
+    address: 0x4000c000;
+    clocks: clocks;
+    watchdog: watchdog;
+    adc: adc;
+    dma: dma;
+    i2c0: i2c0;
+    i2c1: i2c1;
+    ioBank0: gpio;
+    ioQspi: gpio_qspi;
+    padsBank0: pads;
+    padsQspi: qspi_pads;
+    pio0: pio0;
+    pio1: pio1;
+    pllSys: pll;
+    pllUsb: pll_usb;
+    pwm: pwm;
+    spi0: spi0;
+    spi1: spi1;
+    timer: timer;
+    uart0: uart0;
+    uart1: uart1
+}
+
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
     address: 0x40010000;
     cpu0: cpu0;
@@ -262,6 +285,6 @@ pio1: Miscellaneous.RP2040ManagedPio @ sysbus 0x50300000
     IRQ1 -> nvic0@10 | nvic1@10
     [0-7] -> dma@[8-15]
 
-pioPins: Miscellaneous.RP2040PioPins @ none
+pioPins: Miscellaneous.RpPioPins @ none
     gpio: gpio
     clocks: clocks

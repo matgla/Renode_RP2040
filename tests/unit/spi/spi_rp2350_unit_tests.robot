@@ -169,6 +169,7 @@ Frame After The Fifo Ran Dry
 Tx Is Released When Idle Or Not Selected
     Master Output Enable    True
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Slave Output Enable    True
 
 Chip Select Pin Ends The Transmission

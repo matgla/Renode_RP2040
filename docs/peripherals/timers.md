@@ -31,7 +31,6 @@ RP2350 has `sysbus.timer0` and `sysbus.timer1`, with independent tick generators
 
 - `TIMEHR`, `TIMELR` (latched read), `PAUSE` and `DBGPAUSE`
 - RP2350 `LOCKED` and `SOURCE`
-- Peripheral reset by `RESETS`
 - Alarm interrupts on core 1, see [Interrupts](interrupts.md)
 
 ## Measured on hardware

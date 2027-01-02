@@ -1,5 +1,5 @@
 /**
- * rp2040_pio_pins.cs
+ * rp_pio_pins.cs
  *
  * Copyright (c) 2026 OyasanBa2 (GitHub: oyasan2-ba2)
  *
@@ -18,9 +18,9 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public class RP2040PioPins : IPioPins
+    public class RpPioPins : IPioPins
     {
-        public RP2040PioPins(RP2040GPIO gpio, IRPClocks clocks)
+        public RpPioPins(RpGpioBase gpio, IRPClocks clocks)
         {
             this.gpio = gpio;
             this.clocks = clocks;
@@ -34,7 +34,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Attach(IPioBlock pio, int id)
         {
-            var source = new Source { Owner = this, Block = pio, Function = id == 0 ? RpGpioFunction.PIO0 : RpGpioFunction.PIO1, Select = 6 + id };
+            var source = new Source { Owner = this, Block = pio, Function = functions[id], Select = 6 + id };
             if(id >= sources.Length)
             {
                 Array.Resize(ref sources, id + 1);
@@ -177,7 +177,15 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private bool DependsOn(IPioBlock reader, IPioBlock writer)
         {
-            if(reader == writer || reader.ReadPins == 0)
+            if(reader == writer)
+            {
+                return false;
+            }
+            if(DependsOnFlags(reader, writer))
+            {
+                return true;
+            }
+            if(reader.ReadPins == 0)
             {
                 return false;
             }
@@ -196,6 +204,26 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             return false;
+        }
+
+        // IRQ flags of the other block that it reads, or its own ones that the other block changes
+        private bool DependsOnFlags(IPioBlock reader, IPioBlock writer)
+        {
+            if(reader.FlagsRead == 0 && writer.FlagsWritten == 0)
+            {
+                return false;
+            }
+            var id = Array.FindIndex(sources, source => source?.Block == reader);
+            return (reader.FlagsRead & 1) != 0 && GetNeighbour(id, -1) == writer
+                || (reader.FlagsRead & 2) != 0 && GetNeighbour(id, 1) == writer
+                || (writer.FlagsWritten & 1) != 0 && GetNeighbour(id, 1) == writer
+                || (writer.FlagsWritten & 2) != 0 && GetNeighbour(id, -1) == writer;
+        }
+
+        public IPioBlock GetNeighbour(int id, int offset)
+        {
+            var neighbour = sources[(id + offset + sources.Length) % sources.Length]?.Block;
+            return neighbour == sources[id].Block ? null : neighbour;
         }
 
         // A change made in a cycle is visible for other blocks at the earliest in the next one, so a block can be simulated up to
@@ -238,7 +266,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                             limit = next == ulong.MaxValue ? limit : Math.Min(limit, next + 1);
                         }
                     }
-                    first.RunTurn(limit);
+                    // The other block may be behind and already finished, when cores with different times schedule them. It can't do
+                    // anything earlier, so this one goes on, otherwise the loop would never end
+                    first.RunTurn(Math.Max(limit, first.SimulatedCycle + 1));
                 }
             }
             finally
@@ -312,10 +342,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             gpio.DrivePin(pin, (source.Levels >> pin & 1) != 0, (source.Enables >> pin & 1) != 0, source.Function);
         }
 
-        private readonly RP2040GPIO gpio;
+        private static readonly RpGpioFunction[] functions = { RpGpioFunction.PIO0, RpGpioFunction.PIO1, RpGpioFunction.PIO2 };
+
+        private readonly RpGpioBase gpio;
         private readonly IRPClocks clocks;
         private readonly List<IPioBlock> blocks = new List<IPioBlock>();
-        private Source[] sources = new Source[2];
+        private Source[] sources = new Source[0];
         private bool operationDoneConnected;
 
         // Write in progress on this thread, every PIO block runs on its own
@@ -324,7 +356,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private class Source
         {
-            public RP2040PioPins Owner;
+            public RpPioPins Owner;
             public IPioBlock Block;
             public RpGpioFunction Function;
             public int Select;

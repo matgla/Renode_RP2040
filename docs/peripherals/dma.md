@@ -14,7 +14,7 @@ Transfer requests (DREQ):
 
 | Request | RP2040 | RP2350 |
 | :--- | :--- | :--- |
-| PIO | ✅ 0-15 | ❌, no PIO |
+| PIO | ✅ 0-15 | ✅ 0-23 |
 | UART | ✅ 20-23 | ✅ 28-31 |
 | ADC | ✅ 36 | ✅ 48 |
 | SSI | ✅ 38, 39 | — |

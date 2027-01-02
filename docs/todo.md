@@ -11,8 +11,8 @@ not aliases; an old `.repl` that uses them does not load.
 | Missing on | Peripherals |
 | :--- | :--- |
 | Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC, reset of peripherals one by one, DMA requests and slave mode of [I2C](peripherals/i2c.md) |
-| RP2350 | PIO, I2C, nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
+| RP2040 | RTC, DMA requests and slave mode of [I2C](peripherals/i2c.md) |
+| RP2350 | I2C, nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, double coprocessor arithmetic, OTP data, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
 

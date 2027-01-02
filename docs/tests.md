@@ -51,14 +51,14 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [multicore/multicore_fifo_irqs](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_fifo_irqs) | ✅ | — |  |
 | [multicore/multicore_runner](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner) | ✅ | ✅ |  |
 | [multicore/multicore_runner_queue](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner_queue) | ✅ | ✅ |  |
-| [pio/addition](https://github.com/raspberrypi/pico-examples/tree/master/pio/addition) | ✅ | — |  |
-| [pio/clocked_input](https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input) | ✅ | — |  |
-| [pio/differential_manchester](https://github.com/raspberrypi/pico-examples/tree/master/pio/differential_manchester) | ✅ | — |  |
-| [pio/hello_pio](https://github.com/raspberrypi/pico-examples/tree/master/pio/hello_pio) | ✅ | — |  |
-| [pio/i2c](https://github.com/raspberrypi/pico-examples/tree/master/pio/i2c) | ✅ | — | bus scan only |
-| [pio/manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | ✅ | — |  |
-| [pio/pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | ✅ | — |  |
-| [pio/spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | ✅ | — | loopback only |
+| [pio/addition](https://github.com/raspberrypi/pico-examples/tree/master/pio/addition) | ✅ | ✅ |  |
+| [pio/clocked_input](https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input) | ✅ | ✅ |  |
+| [pio/differential_manchester](https://github.com/raspberrypi/pico-examples/tree/master/pio/differential_manchester) | ✅ | ✅ |  |
+| [pio/hello_pio](https://github.com/raspberrypi/pico-examples/tree/master/pio/hello_pio) | ✅ | ✅ |  |
+| [pio/i2c](https://github.com/raspberrypi/pico-examples/tree/master/pio/i2c) | ✅ | ✅ | bus scan only |
+| [pio/manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | ✅ | ✅ |  |
+| [pio/pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | ✅ | ✅ |  |
+| [pio/spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | ✅ | ✅ | loopback only |
 | [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm) | ✅ | ✅ | |
 | [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | ✅ | ✅ | |
 | [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | ✅ | ✅ | GPIO2 connected to GPIO5 |
@@ -74,7 +74,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 
 The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, to avoid floating-point formatting through the unmodelled DCP.
 
-`pio/manchester_encoding`, `pio/spi` and `pio/i2c` are tested together in `tests/testcases/pio/examples`.
+`pio/manchester_encoding`, `pio/spi` and `pio/i2c` are tested together in `tests/testcases/pio/examples`, all of the RP2350 ones in `tests/testcases/rp2350/pio/examples`.
 
 ## Tests added in this repository
 

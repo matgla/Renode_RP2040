@@ -95,7 +95,6 @@ gpio:
 - An `ISPIPeripheral` gets the whole frame when it starts and works in every mode, also in one that the real device does not support
 - A TI slave releases TX with the last falling edge, the chip up to 1.5 periods later
 - The DMA requests of a slave wait for the end of the quantum. At high speed the FIFO can overrun, set a shorter quantum then
-- The reset of the block in `RESETS` does not reset the model
 
 Times, idle levels and the rules of the slave, including TI and Microwire, are [measured on RP2350](../../tests/hardware/spi_questions/README.md). RP2040 is not measured, the model assumes the same rules, except the output of TX, which follows the datasheet. FRF = 3 remains the documented Motorola-with-warning default.
 

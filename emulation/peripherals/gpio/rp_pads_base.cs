@@ -8,6 +8,7 @@
 
 using System.Collections.Generic;
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Core.Structure.Registers;
 
@@ -15,7 +16,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 {
 
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
-    public abstract class RpPadsBase : RP2040PeripheralBase, IKnownSize
+    public abstract class RpPadsBase : RP2040PeripheralBase, IBlockResettable, IAccessibleInReset, IKnownSize
     {
         // RP2350: numberOfPads is 48 regardless of package, pads have isolation latch (ISO)
         protected RpPadsBase(IMachine machine, RpGpioBase gpio, ulong address, int numberOfPads, bool hasIsolation) : base(machine, address)
@@ -23,6 +24,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             this.gpio = gpio;
             this.numberOfPads = numberOfPads > 0 ? numberOfPads : gpio.NumberOfPins;
             this.hasIsolation = hasIsolation;
+            isolation = new IFlagRegisterField[this.numberOfPads];
             DefineRegisters();
             Reset();
         }
@@ -33,6 +35,111 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             voltageSelect = false;
             PadsVoltage = 3.3;
             // implement
+        }
+
+        // ISO is not reset by RESETS, measured on RP2350. The level of a pin that is not driven follows the pull-down.
+        public void ResetBlock()
+        {
+            var isolated = new bool[numberOfPads];
+            for (int i = 0; i < numberOfPads; ++i)
+            {
+                isolated[i] = hasIsolation && isolation[i].Value;
+            }
+            Reset();
+            for (int i = 0; i < numberOfPads; ++i)
+            {
+                if (hasIsolation)
+                {
+                    isolation[i].Value = isolated[i];
+                }
+                if (i < gpio.NumberOfPins)
+                {
+                    gpio.ForcePinOutputDisable(i, false);
+                    gpio.SetPullUp(i, false);
+                    // A pull acts when it is turned on
+                    gpio.SetPullDown(i, false);
+                    gpio.SetPullDown(i, true);
+                }
+            }
+        }
+
+        // RESETS holds the pads in reset: the registers read their reset values and only ISO can be written. Measured on
+        // RP2350, its bootrom isolates all pads this way.
+        public bool InReset { get; set; }
+
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset, value);
+                return;
+            }
+            base.WriteDoubleWord(offset, value);
+        }
+
+        public override void WriteDoubleWordXor(long offset, uint value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) ^ value);
+                return;
+            }
+            base.WriteDoubleWordXor(offset, value);
+        }
+
+        public override void WriteDoubleWordSet(long offset, uint value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) | value);
+                return;
+            }
+            base.WriteDoubleWordSet(offset, value);
+        }
+
+        public override void WriteDoubleWordClear(long offset, uint value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset, RegistersCollection.Read(offset) & ~value);
+                return;
+            }
+            base.WriteDoubleWordClear(offset, value);
+        }
+
+        public override void WriteByte(long offset, byte value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset & ~3L, value * 0x01010101u);
+                return;
+            }
+            base.WriteByte(offset, value);
+        }
+
+        public override void WriteWord(long offset, ushort value)
+        {
+            if (InReset)
+            {
+                WriteInReset(offset & ~3L, value * 0x00010001u);
+                return;
+            }
+            base.WriteWord(offset, value);
+        }
+
+        private void WriteInReset(long offset, uint value)
+        {
+            var writable = 0u;
+            var pad = offset / 4 - 1;
+            if (hasIsolation && pad >= 0 && pad < numberOfPads)
+            {
+                writable = IsolationBit;
+                isolation[pad].Value = (value & IsolationBit) != 0;
+            }
+            if (((RegistersCollection.Read(offset) ^ value) & ~writable) != 0)
+            {
+                this.Log(LogLevel.Warning, "Write of 0x{0:X} to offset 0x{1:X} is lost, the pads are in reset", value, offset);
+            }
         }
 
         private void DefineRegisters()
@@ -88,7 +195,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 }
                 if (hasIsolation)
                 {
-                    pad.WithFlag(8, name: "ISO").WithReservedBits(9, 23);
+                    pad.WithFlag(8, out isolation[i], name: "ISO").WithReservedBits(9, 23);
                 }
                 else
                 {
@@ -133,6 +240,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private readonly RpGpioBase gpio;
         private readonly int numberOfPads;
         private readonly bool hasIsolation;
+        private readonly IFlagRegisterField[] isolation;
+        private const uint IsolationBit = 1u << 8;
 
         private bool voltageSelect;
     }

@@ -22,10 +22,8 @@ Prepare Boot
     Execute Command    include @${CURDIR}/boot_rp2040_unit_tests.resc
 
 Hold Csn Low
-    # QSPI pin 1 (CSn) with the SIO function, OE set and OUT clear
-    Execute Command    sysbus WriteDoubleWord 0x4001800c 5
-    Execute Command    sysbus WriteDoubleWord 0xd0000040 0x2 sysbus.cpu0
-    Execute Command    sysbus WriteDoubleWord 0xd0000030 0 sysbus.cpu0
+    # The BOOTSEL button drives QSPI pin 1 (CSn) from outside, IO_QSPI is in reset until the bootrom releases it
+    Execute Command    sysbus.gpio_qspi OnGPIO 1 false
 
 *** Test Cases ***
 # --- Behaviour that is already right ---

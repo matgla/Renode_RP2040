@@ -11,11 +11,12 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
 | **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from I2C. RP2350: no effect of the security registers |
-| **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | No `OUT_STICKY` |
+| **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No `OUT_STICKY`, no GPIO30-47 on RP2350 |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Shared `RpTimerBase`: alarms and interrupt registers as measured on RP2350, low-32-bit matching, `TIMEHW`/`TIMELW`. No pause, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
-| **[Watchdog](watchdog.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Individual resets are not modelled; `WDSEL=0` can set `REASON` without resetting the machine |
-| **[Resets and PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | `RESET_DONE` is always ready. The PSM resets cores, peripherals can not be reset one by one |
+| **[Watchdog](watchdog.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Any stage selected in the PSM resets the whole machine |
+| **[Resets](resets.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Blocks without a model have only their bits |
+| **[PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Resets cores, other stages are only stored |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers. No power states, timer or alarms |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
@@ -39,6 +40,6 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 - Registers have the XOR, SET and CLEAR aliases, except [I2C](i2c.md). SIO has none in the chip either
 - An access to a register that is not modelled logs a warning. Start here when firmware does not work
 - `ACCESSCTRL` of RP2350 is not modelled, registers are not protected
-- Peripherals work without a release from reset by `RESETS`
+- Peripherals have to be released from reset by [RESETS](resets.md). Scripts without firmware use `sysbus.resets ReleaseAll`
 
 A new model needs a page here, use the others as a template.

@@ -13,6 +13,8 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350BootRam"
 include $ORIGIN/../emulation/peripherals/rp2040_peripheral_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.RP2040PeripheralBase"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRP2040Peripheral"
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IBlockResettable"
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IAccessibleInReset"
 
 
 include $ORIGIN/../emulation/peripherals/clocks/rp_xosc_base.cs
@@ -89,9 +91,13 @@ include $ORIGIN/../emulation/peripherals/pio/pio_interfaces.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IPioPins"
 include $ORIGIN/../emulation/peripherals/pio/pio_block.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.PioBlock"
+include $ORIGIN/../emulation/peripherals/pio/rp_managed_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpManagedPioBase"
 include $ORIGIN/../emulation/peripherals/pio/rp2040_managed_pio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2040ManagedPio"
-include $ORIGIN/../emulation/peripherals/pio/rp2040_pio_pins.cs
+include $ORIGIN/../emulation/peripherals/pio/rp2350_managed_pio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350ManagedPio"
+include $ORIGIN/../emulation/peripherals/pio/rp_pio_pins.cs
 
 
 include $ORIGIN/../emulation/peripherals/spi/rp_spi_base.cs
@@ -155,5 +161,9 @@ include $ORIGIN/../emulation/peripherals/psm/rp_psm_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPsmBase"
 include $ORIGIN/../emulation/peripherals/psm/rp2040_psm.cs
 include $ORIGIN/../emulation/peripherals/psm/rp2350_psm.cs
+include $ORIGIN/../emulation/peripherals/resets/rp_resets_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpResetsBase"
+include $ORIGIN/../emulation/peripherals/resets/rp2040_resets.cs
+include $ORIGIN/../emulation/peripherals/resets/rp2350_resets.cs
 include $ORIGIN/../emulation/peripherals/power/rp2350_powman.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350Powman"

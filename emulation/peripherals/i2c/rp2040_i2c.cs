@@ -21,7 +21,7 @@ using Antmicro.Renode.Peripherals.Miscellaneous;
 namespace Antmicro.Renode.Peripherals.I2C
 {
     public class RP2040I2C : SimpleContainer<II2CPeripheral>, II2CPeripheral, IDoubleWordPeripheral,
-        IProvidesRegisterCollection<DoubleWordRegisterCollection>, IKnownSize, IGPIOReceiver
+        IProvidesRegisterCollection<DoubleWordRegisterCollection>, IKnownSize, IGPIOReceiver, IBlockResettable
     {
         public RP2040I2C(IMachine machine, RP2040GPIO gpio, int id, IRPClocks clocks) : base(machine)
         {
@@ -117,6 +117,13 @@ namespace Antmicro.Renode.Peripherals.I2C
             currentTargetAddress = 0;
             stateBeforeAck = I2CState.Idle;
 
+            pendingStop = false;
+            pendingRestart = false;
+            currentCommand = null;
+            cmd.Value = false;
+            stop.Value = false;
+            restart.Value = false;
+
             // Reset device communication
             currentDevice = null;
             writeBuffer.Clear();
@@ -141,6 +148,15 @@ namespace Antmicro.Renode.Peripherals.I2C
 
             UpdateInterrupts();
             UpdateDreqSignals();
+        }
+
+        // By RESETS, in the middle of a transfer. The device is not reset: it has got the bytes written before, and the next
+        // START begins a new transfer for it
+        public void ResetBlock()
+        {
+            FlushPendingWriteBuffer();
+            currentDevice?.FinishTransmission();
+            Reset();
         }
 
         #region II2CPeripheral Implementation

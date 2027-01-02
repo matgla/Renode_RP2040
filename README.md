@@ -21,11 +21,12 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | GPIO with interrupts | ✅ | ✅ |
 | UART | ✅ | ✅ |
 | Timers, watchdog | ✅ | ✅ |
+| Reset of single peripherals | ✅ | ✅ |
 | Clocks, PLL, XOSC | ✅ | ✅ |
 | SPI | ✅ | ✅ |
 | I2C (master) | ✅ | ❌ |
 | DMA | ✅ | ✅ |
-| PIO | ✅ | ❌ |
+| PIO | ✅ | ✅ |
 | ADC | ✅ | ✅ |
 | Flash programming | ✅ | ✅ |
 | PWM | ✅ | ✅ |

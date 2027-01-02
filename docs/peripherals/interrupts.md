@@ -7,7 +7,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | Source | RP2040 | RP2350 | Cores |
 | :--- | :--- | :--- | :--- |
 | Timer | 0-3 | 0-3 (`timer0`), 4-7 (`timer1`) | only core 0 |
-| PIO | 7-10 | — | both |
+| PIO | 7-10 | 15-20 | both |
 | DMA | 11, 12 | 10-13 | both |
 | GPIO | 13 | 21 | each core has its own |
 | SIO FIFO | 15, 16 | 25 | RP2040: both cores get both, RP2350: each core has its own |

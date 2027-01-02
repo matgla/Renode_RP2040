@@ -28,10 +28,18 @@ namespace Antmicro.Renode.Peripherals.Timers
         bool HasResetLevel { get; }
     }
 
-    // Whether PSM WDSEL selects at least one stage. RESETS.WDSEL is not modelled.
+    // Whether PSM WDSEL selects at least one stage
     public interface IWatchdogResetSelection
     {
         bool HasResetSelection { get; }
+    }
+
+    // RESETS: single blocks are reset when WDSEL of the PSM selects nothing, the program runs on
+    public interface IWatchdogBlockReset
+    {
+        bool HasBlockSelection { get; }
+        void ResetSelectedBlocks(bool tickRunning);
+        void OnTickRunning();
     }
 
     // The watchdog is shared by RP2040 and RP2350. RP2040 has its own tick generator
@@ -115,6 +123,9 @@ namespace Antmicro.Renode.Peripherals.Timers
         // in that case the historical whole-machine reset is preserved.
         public IWatchdogResetSelection ResetSelection { get; set; }
 
+        // Set by RESETS on both chips
+        public IWatchdogBlockReset BlockReset { get; set; }
+
         // Tick output for the system timer (RP2040): clk_ref / CYCLES while
         // the tick generator is enabled, 0 otherwise. One tick per count;
         // the RP2040-E1 doubling applies only to the watchdog counter.
@@ -154,6 +165,10 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             // ENABLE without a LOAD write does not start a countdown (Q2).
             // A debug pause has its own timer, so the visible counter stays frozen.
+            if (!tickStopped)
+            {
+                BlockReset?.OnTickRunning();
+            }
             timer.Enabled = enabled && (!requireLoadForEnable || loadWritten) && !expired && !tickStopped && !debugPaused;
         }
 
@@ -418,7 +433,8 @@ namespace Antmicro.Renode.Peripherals.Timers
                 // CLOCKS, so the reset has no POWMAN side effects.
                 return false;
             }
-            this.Log(LogLevel.Warning, "PSM WDSEL=0; RESETS.WDSEL is not modelled and is assumed 0");
+            this.Log(LogLevel.Info, "PSM WDSEL is 0, {0}", BlockReset != null && BlockReset.HasBlockSelection
+                ? "only the blocks selected in WDSEL of RESETS are reset" : "nothing is reset");
             return true;
         }
 
@@ -428,6 +444,7 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             forced = !rebootByTimer;
             rebootedByTimer = rebootByTimer;
+            BlockReset?.ResetSelectedBlocks(tickRunning: !tickStopped);
             if (tickStopped)
             {
                 return;

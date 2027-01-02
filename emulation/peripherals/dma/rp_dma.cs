@@ -44,7 +44,7 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.DMA
 {
-    public class RpDma : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput,
+    public class RpDma : IBlockResettable, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput,
         IProvidesRegisterCollection<DoubleWordRegisterCollection>
     {
         public enum Chip
@@ -104,6 +104,14 @@ namespace Antmicro.Renode.Peripherals.DMA
                 wakeAt = ulong.MaxValue;
                 UpdateInterrupts();
             }
+        }
+
+        // By RESETS, while transfers run: what was due before the reset is done
+        public void ResetBlock()
+        {
+            Synchronize();
+            CatchUp();
+            Reset();
         }
 
         public uint ReadDoubleWord(long offset)

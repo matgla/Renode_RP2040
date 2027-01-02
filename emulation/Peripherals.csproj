@@ -66,8 +66,10 @@
     <!-- PIO -->
     <Compile Include="peripherals/pio/pio_interfaces.cs" />
     <Compile Include="peripherals/pio/pio_block.cs" />
+    <Compile Include="peripherals/pio/rp_managed_pio.cs" />
     <Compile Include="peripherals/pio/rp2040_managed_pio.cs" />
-    <Compile Include="peripherals/pio/rp2040_pio_pins.cs" />
+    <Compile Include="peripherals/pio/rp2350_managed_pio.cs" />
+    <Compile Include="peripherals/pio/rp_pio_pins.cs" />
     
     <!-- SPI -->
     <Compile Include="peripherals/spi/rp_spi_base.cs" />
@@ -114,6 +116,11 @@
     <Compile Include="peripherals/psm/rp_psm_base.cs" />
     <Compile Include="peripherals/psm/rp2040_psm.cs" />
     <Compile Include="peripherals/psm/rp2350_psm.cs" />
+
+    <!-- Resets -->
+    <Compile Include="peripherals/resets/rp_resets_base.cs" />
+    <Compile Include="peripherals/resets/rp2040_resets.cs" />
+    <Compile Include="peripherals/resets/rp2350_resets.cs" />
     
     <!-- External devices -->
     <Compile Include="externals/w25q16.cs" />

@@ -36,7 +36,7 @@ for board in "${BOARDS[@]}"; do
     index=$((index + 1))
     result="$OUT/run${index}_$board"
     ssh "${SSH[@]}" "$RIG_HOST" "~/.local/bin/yasos-board run --board $board --wait 600 --keeps-state \
-        --what 'Renode $NAME, SRAM only' -- timeout 90 $remote/measure.sh $remote/ram.elf" > "$result.raw" 2>&1 || true
+        --what 'Renode $NAME, SRAM only' -- timeout 240 $remote/measure.sh $remote/ram.elf" > "$result.raw" 2>&1 || true
     python3 decode.py "$result.raw" > "$result.txt"
     echo "board $board: $(tail -1 "$result.txt"), $(grep restore "$result.raw" || echo 'NOT RESTORED'), $result.txt"
     if [ -z "$first" ]; then

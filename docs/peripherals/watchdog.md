@@ -1,4 +1,4 @@
-# Watchdog and resets
+# Watchdog and PSM
 
 The common implementation is `RpWatchdogBase`
 (`emulation/peripherals/watchdog/rp_watchdog_base.cs`). `RP2040Watchdog` uses its own
@@ -13,7 +13,6 @@ The common implementation is `RpWatchdogBase`
 | Tick | own `TICK` register | generator of `sysbus.ticks` |
 | Counts per tick | 2 (erratum RP2040-E1) | 1 |
 | Scratch registers | 8 | 8 |
-| `RESETS` | only `RESET_DONE`, always ready | only `RESET_DONE`, always ready |
 | `PSM` | `sysbus.psm` at `0x40010000` | `sysbus.psm` at `0x40018000` |
 
 ## What works
@@ -27,15 +26,14 @@ The common implementation is `RpWatchdogBase`
 - `PAUSE_DBG0` and `PAUSE_DBG1`: the shared counter stops while the corresponding core is stopped by GDB, and counts the rest when the core runs on. By default Renode stops the time of the whole machine then. With `emulation SingleStepBlocking false` the other core runs, and the watchdog checks every 100 us if the stopped core runs again
 - `TRIGGER` reboots at once, also while the counter is stopped by a debugger (Q5b)
 - `LOAD` is write-only and loads `CTRL.TIME`, also while the watchdog is disabled. On RP2350, `ENABLE` without a previous `LOAD` does not start a countdown (Q2)
-- With PSM `WDSEL=0` and no POWMAN reset level, `TRIGGER` and timeout set `REASON` without resetting the machine (Q4). `TIME` is 0 then, `ENABLE` stays as written and no timeout follows a `TRIGGER` (Q4b). Without the tick `TIME` does not change (Q4c)
+- With PSM `WDSEL=0` and no POWMAN reset level, `TRIGGER` and timeout set `REASON` without resetting the machine (Q4). Only the blocks selected in `WDSEL` of [RESETS](resets.md) are reset. `TIME` is 0 then, `ENABLE` stays as written and no timeout follows a `TRIGGER` (Q4b). Without the tick `TIME` does not change (Q4c)
 
 ## Limitations
 
 **Do not work**
 
-- Reset of a single peripheral by `RESETS`. A write has no effect and `RESET_DONE` is always set. The registers of the peripheral keep their values
 - Other stages of the PSM are only stored
-- Full selection of what is reset. `RESETS.WDSEL` is not modelled; only the zero/nonzero selection of PSM and POWMAN is used
+- Selection of single stages in PSM `WDSEL`: any stage resets the whole machine. On hardware the processors alone leave the peripherals as they are
 
 **Differ from the hardware**
 

@@ -50,6 +50,11 @@ def set_pio_clock():
 def halt_cores():
     execute("sysbus.cpu0 IsHalted true")
     execute("sysbus.cpu1 IsHalted true")
+    # Older trees without this command can still be the baseline
+    try:
+        execute("sysbus.resets ReleaseAll")
+    except Exception:
+        pass
     set_pio_clock()
     run_for(0.0002)
 
