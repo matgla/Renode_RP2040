@@ -4,7 +4,7 @@ Measures RESETS of RP2350. Runs from SRAM at `0x20010000` with the results at `0
 
 ## Results
 
-Measured on 2027-01-01, Q12 on 2027-01-02, on two Pimoroni Pico Plus 2 boards (RP2350B, `CPUID` 0x411fd210). Flags, counts and registers were the same in every run, only the last digit of a time differs.
+Measured on 2027-01-01, Q12-Q14 on 2027-01-02, on two Pimoroni Pico Plus 2 boards (RP2350B, `CPUID` 0x411fd210). Flags, counts and registers were the same in every run, only the last digit of a time differs.
 
 | Question | Answer |
 |---|---|
@@ -20,6 +20,8 @@ Measured on 2027-01-01, Q12 on 2027-01-02, on two Pimoroni Pico Plus 2 boards (R
 | Q10 Watchdog, `WDSEL` of the PSM = 0 and of RESETS = PWM | `TRIGGER` and a timeout reset only PWM, the program runs on. `REASON` is set, `RESET` reads 0, `WDSEL` is kept and DONE is 1 again. Without the tick PWM stays in reset with `RESET` = 0. A pulse of `RESET` does not change it, starting the tick releases it. With only the processors in `WDSEL` of the PSM the vector runs and RESETS is not touched. |
 | Q11 Registers that survive | None of 69 registers of ADC, UART, SPI, PWM, TIMER, DMA, PIO, I2C, PLL and IO_BANK0. |
 | Q12 Reset of a PIO that drives a pin, an interrupt and a DMA | The output and its enable go low at once, the flag and the FIFO are cleared. A DMA channel that waits for the TX FIFO (4 words moved, 196 left) stays busy and moves nothing: in reset, after the release, and also when the state machine pulls again. |
+| Q13 PIO0 enables a state machine and sets a flag of PIO1, which is in reset | Nothing happens: `CTRL` and `IRQ` of PIO1 are 0 in reset and after the release. Without the reset they are 1 and 4. |
+| Q14 The reset of IO_BANK0 changes the level of a pin with an enabled interrupt | Nothing is pending in the NVIC, 0 of 100 resets, for a level and for an edge interrupt. The level was changed with `INOVER` and `IRQOVER`, not with an output. |
 
 Not measured: RP2040, the blocks that are never reset, USBCTRL and HSTX without their clocks, TIMER1, UART1, SPI1, PIO1, PIO2 and I2C1 beyond Q2. A reset of I2C in a transfer with a device: the rig has none on the bus.
 
