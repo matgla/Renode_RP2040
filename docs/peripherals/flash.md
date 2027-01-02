@@ -22,6 +22,7 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 - Status registers 1-3 with write enable `0x06` or `0x50`. `QE` is set, as in a new chip. `0x01` with two bytes writes registers 1 and 2
 - RP2040: standard, dual and quad reads, also in the continuous mode used by the second stage
 - RP2040: reads by the DMA through the SSI, as in the example `flash/ssi_dma`
+- RP2040: interrupts of the SSI on IRQ 6: levels of the FIFOs with their thresholds, overflow and underflow. They follow the datasheet (4.10.7) and are not measured. `RISR` is assumed to have no `TXE` while the SSI is disabled
 
 ## Limitations
 
@@ -31,7 +32,7 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 - Protection of blocks by the status registers, which are only stored
 - Security registers, suspend and resume, power-down, QPI mode
 - XIP control registers, cache as SRAM at `0x15000000`, streaming
-- Transmit-only and EEPROM modes of the SSI, its interrupts, error flags and thresholds
+- Transmit-only and EEPROM modes of the SSI, its error flags in `SR`
 
 **Differ from the hardware**
 

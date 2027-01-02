@@ -63,6 +63,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       receiveBuffer = new CircularBuffer<UInt32>(16);
       transmitBuffer = new CircularBuffer<UInt32>(16);
       machine.GetSystemBus(this).RegisterAliases(this, address);
+      IRQ = new GPIO();
       DmaTransmitDreq = new GPIO();
       DmaStreamDreq = new GPIO();
       Connections = new Dictionary<int, IGPIO> { { TransmitRequestLine, DmaTransmitDreq }, { ReceiveRequestLine, DmaStreamDreq } };
@@ -188,7 +189,10 @@ namespace Antmicro.Renode.Peripherals.SPI
         receiveBuffer.Clear();
         transmitBuffer.Clear();
         ssiEnabled = false;
+        latchedInterrupts = 0;
       }
+      interruptMask.Value = 0;
+      IRQ.Unset();
 
       slaveEnabled.Value = false;
       numberOfDataFrames.Value = 0;
@@ -225,14 +229,20 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private ulong PeripheralDataRead()
     {
+      ulong result = 0;
       lock (transferLock)
       {
         if (receiveBuffer.TryDequeue(out var value))
         {
-          return value;
+          result = value;
         }
-        return 0;
+        else
+        {
+          latchedInterrupts |= ReceiveUnderflow;
+        }
       }
+      UpdateInterrupt();
+      return result;
     }
 
     private int CountOf(CircularBuffer<UInt32> buffer)
@@ -257,19 +267,24 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     private void PeripheralDataWrite(ulong data)
     {
+      bool startClock = false;
       lock (transferLock)
       {
         if (transmitBuffer.Count >= 16)
         {
-          return;
+          latchedInterrupts |= TransmitOverflow;
         }
-        transmitBuffer.Enqueue((uint)data);
-        if (!ssiEnabled)
+        else
         {
-          return;
+          transmitBuffer.Enqueue((uint)data);
+          startClock = ssiEnabled;
         }
       }
-      clockingThread.Start();
+      UpdateInterrupt();
+      if (startClock)
+      {
+        clockingThread.Start();
+      }
     }
 
     void PushToReceiveFifo(uint data)
@@ -278,6 +293,10 @@ namespace Antmicro.Renode.Peripherals.SPI
       {
         receiveBuffer.Enqueue(data);
         ++totalReceived;
+      }
+      else
+      {
+        latchedInterrupts |= ReceiveOverflow;
       }
       ++receivedFrames;
     }
@@ -470,10 +489,80 @@ namespace Antmicro.Renode.Peripherals.SPI
       {
         clockingThread.Stop();
       }
+      UpdateInterrupt();
       for (int i = 0; i < requests; ++i)
       {
         DmaStreamDreq.Blink();
       }
+    }
+
+    // TXE and RXF follow the levels of the FIFOs, the others stay set until their clear register is read (datasheet 4.10.7). The
+    // FIFOs are empty while SSI is disabled, no TXE is assumed then, because RISR is 0 after a reset.
+    // There is only one master, so MST is never set.
+    private ulong RawInterrupts
+    {
+      get
+      {
+        lock (transferLock)
+        {
+          var raw = latchedInterrupts;
+          if (ssiEnabled && (ulong)transmitBuffer.Count <= transmitFifoThreshold.Value)
+          {
+            raw |= TransmitEmpty;
+          }
+          if ((ulong)receiveBuffer.Count > receiveFifoThreshold.Value)
+          {
+            raw |= ReceiveFull;
+          }
+          return raw;
+        }
+      }
+    }
+
+    // Must not be called with transferLock taken
+    private void UpdateInterrupt()
+    {
+      if (interruptMask.Value == 0 && !IRQ.IsSet)
+      {
+        return;
+      }
+      // The cores and the clock of SSI change the state on their own threads. Only one of them sets the line, without a lock because
+      // of the NVIC, and looks again for changes made in the meantime
+      while (true)
+      {
+        bool level;
+        lock (transferLock)
+        {
+          level = (RawInterrupts & interruptMask.Value) != 0;
+          if (interruptChanging || level == IRQ.IsSet)
+          {
+            return;
+          }
+          interruptChanging = true;
+        }
+        IRQ.Set(level);
+        lock (transferLock)
+        {
+          interruptChanging = false;
+        }
+      }
+    }
+
+    private void DefineInterruptClear(Registers register, ulong interrupts)
+    {
+      register.Define(registers)
+        .WithFlag(0, FieldMode.Read, valueProviderCallback: _ =>
+        {
+          bool wasSet;
+          lock (transferLock)
+          {
+            wasSet = (latchedInterrupts & interrupts) != 0;
+            latchedInterrupts &= ~interrupts;
+          }
+          UpdateInterrupt();
+          return wasSet;
+        }, name: register.ToString())
+        .WithReservedBits(1, 31);
     }
 
     private void DefineRegisters()
@@ -527,6 +616,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             this.Log(LogLevel.Noisy, "Disabling clocking thread, transmission finished");
             clockingThread.Stop();
           }
+          UpdateInterrupt();
         }, valueProviderCallback: _ => ssiEnabled, name: "ENABLED")
         .WithReservedBits(1, 31);
 
@@ -554,11 +644,11 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithReservedBits(16, 16);
 
       Registers.TXFTLR.Define(registers)
-        .WithValueField(0, 8, out transmitFifoThreshold, name: "TFT")
+        .WithValueField(0, 8, out transmitFifoThreshold, writeCallback: (_, __) => UpdateInterrupt(), name: "TFT")
         .WithReservedBits(8, 24);
 
       Registers.RXFTLR.Define(registers)
-        .WithValueField(0, 8, out receiveFifoThreshold, name: "RFT")
+        .WithValueField(0, 8, out receiveFifoThreshold, writeCallback: (_, __) => UpdateInterrupt(), name: "RFT")
         .WithReservedBits(8, 24);
 
       Registers.TXFLR.Define(registers)
@@ -584,51 +674,22 @@ namespace Antmicro.Renode.Peripherals.SPI
         .WithReservedBits(7, 25);
 
       Registers.IMR.Define(registers)
-        .WithTaggedFlag("TXEIM", 0)
-        .WithTaggedFlag("TXOIM", 1)
-        .WithTaggedFlag("RXUIM", 2)
-        .WithTaggedFlag("RXOIM", 3)
-        .WithTaggedFlag("RXFIM", 4)
-        .WithTaggedFlag("MSTIM", 5)
+        .WithValueField(0, 6, out interruptMask, writeCallback: (_, __) => UpdateInterrupt(), name: "IMR")
         .WithReservedBits(6, 26);
 
       Registers.ISR.Define(registers)
-        .WithTaggedFlag("TXEIS", 0)
-        .WithTaggedFlag("TXOIS", 1)
-        .WithTaggedFlag("RXUIS", 2)
-        .WithTaggedFlag("RXOIS", 3)
-        .WithTaggedFlag("RXFIS", 4)
-        .WithTaggedFlag("MSTIS", 5)
+        .WithValueField(0, 6, FieldMode.Read, valueProviderCallback: _ => RawInterrupts & interruptMask.Value, name: "ISR")
         .WithReservedBits(6, 26);
 
       Registers.RISR.Define(registers)
-        .WithTaggedFlag("TXEIR", 0)
-        .WithTaggedFlag("TXOIR", 1)
-        .WithTaggedFlag("RXUIR", 2)
-        .WithTaggedFlag("RXOIR", 3)
-        .WithTaggedFlag("RXFIR", 4)
-        .WithTaggedFlag("MSTIR", 5)
+        .WithValueField(0, 6, FieldMode.Read, valueProviderCallback: _ => RawInterrupts, name: "RISR")
         .WithReservedBits(6, 26);
 
-      Registers.TXOICR.Define(registers)
-        .WithTaggedFlag("TXOICR", 0)
-        .WithReservedBits(1, 31);
-
-      Registers.RXOICR.Define(registers)
-        .WithTaggedFlag("RXOICR", 0)
-        .WithReservedBits(1, 31);
-
-      Registers.RXUICR.Define(registers)
-        .WithTaggedFlag("RXUICR", 0)
-        .WithReservedBits(1, 31);
-
-      Registers.MSTICR.Define(registers)
-        .WithTaggedFlag("MSTICR", 0)
-        .WithReservedBits(1, 31);
-
-      Registers.ICR.Define(registers)
-        .WithTaggedFlag("ICR", 0)
-        .WithReservedBits(1, 31);
+      DefineInterruptClear(Registers.TXOICR, TransmitOverflow);
+      DefineInterruptClear(Registers.RXOICR, ReceiveOverflow);
+      DefineInterruptClear(Registers.RXUICR, ReceiveUnderflow);
+      DefineInterruptClear(Registers.MSTICR, MultiMasterContention);
+      DefineInterruptClear(Registers.ICR, TransmitOverflow | ReceiveOverflow | ReceiveUnderflow | MultiMasterContention);
 
       Registers.DMACR.Define(registers)
         .WithFlag(0, valueProviderCallback: _ => rxDmaEnabled,
@@ -717,6 +778,17 @@ namespace Antmicro.Renode.Peripherals.SPI
     // so clocking threads must not be changed and DREQs must not be signalled with this lock taken.
     private readonly object transferLock = new object();
     private int receivedFrames;
+    private ulong latchedInterrupts;
+    private bool interruptChanging;
+    private IValueRegisterField interruptMask;
+
+    // Bits of IMR, ISR and RISR
+    private const ulong TransmitEmpty = 1 << 0;
+    private const ulong TransmitOverflow = 1 << 1;
+    private const ulong ReceiveUnderflow = 1 << 2;
+    private const ulong ReceiveOverflow = 1 << 3;
+    private const ulong ReceiveFull = 1 << 4;
+    private const ulong MultiMasterContention = 1 << 5;
 
     private bool ssiEnabled;
     private IFlagRegisterField slaveEnabled;
@@ -726,6 +798,7 @@ namespace Antmicro.Renode.Peripherals.SPI
     private IManagedThread clockingThread;
     private bool rxDmaEnabled;
     private bool txDmaEnabled;
+    public GPIO IRQ { get; }
     public GPIO DmaTransmitDreq { get; }
     public GPIO DmaStreamDreq { get; }
     public IReadOnlyDictionary<int, IGPIO> Connections { get; }
