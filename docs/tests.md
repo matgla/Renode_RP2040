@@ -93,5 +93,6 @@ The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-
 | [dma/sniff_sum](../tests/testcases/dma/sniff_sum) | ✅ | — |
 | [gpio/gpio_level_first](../tests/testcases/gpio/gpio_level_first) | ✅ | ✅ |
 | [multicore/sio_regression](../tests/testcases/multicore/sio_regression) | ✅ | — |
+| [timer/hello_aon_timer](../tests/testcases/rp2350/timer/hello_aon_timer) | — | ✅ |
 
 Examples without a test are in [todo.md](todo.md).

@@ -929,11 +929,12 @@ POWMAN Aliases Of Protected Registers
 
 POWMAN Timer Self-Clearing Bits Read Zero
     # RUN and ALARM_ENAB stay, CLEAR, USE_LPOSC, USE_XOSC and USE_GPIO_1KHZ do not
+    # The time of the alarm (0) has passed, so ALARM is set. The last source, USING_GPIO_1KHZ, is used
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0x88    0x5afe0716
-    Register Should Be    ${POWMAN_BASE}    0x88    0x12
+    Register Should Be    ${POWMAN_BASE}    0x88    0x40052
 
 POWMAN Bootdis Next Blocks The Vector After A Chip Level Reset
     Prepare Boot

@@ -1,0 +1,103 @@
+From d5e0eb29789e626bbd6028236ed9b5a8a7e1a14e Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Date: Sat, 2 Jan 2027 14:22:56 +0100
+Subject: [PATCH] added hello_aon_timer example
+
+---
+ timer/CMakeLists.txt                    |  1 +
+ timer/hello_aon_timer/CMakeLists.txt    | 11 +++++
+ timer/hello_aon_timer/hello_aon_timer.c | 55 +++++++++++++++++++++++++
+ 3 files changed, 67 insertions(+)
+ create mode 100644 timer/hello_aon_timer/CMakeLists.txt
+ create mode 100644 timer/hello_aon_timer/hello_aon_timer.c
+
+diff --git a/timer/CMakeLists.txt b/timer/CMakeLists.txt
+index f7e000d..c1ea075 100644
+--- a/timer/CMakeLists.txt
++++ b/timer/CMakeLists.txt
+@@ -1,3 +1,4 @@
+ add_subdirectory_exclude_platforms(hello_timer host)
+ add_subdirectory_exclude_platforms(periodic_sampler)
+ add_subdirectory_exclude_platforms(timer_lowlevel host)
++add_subdirectory_exclude_platforms(hello_aon_timer host)
+diff --git a/timer/hello_aon_timer/CMakeLists.txt b/timer/hello_aon_timer/CMakeLists.txt
+new file mode 100644
+index 0000000..4ab50ea
+--- /dev/null
++++ b/timer/hello_aon_timer/CMakeLists.txt
+@@ -0,0 +1,11 @@
++add_executable(hello_aon_timer
++        hello_aon_timer.c
++        )
++
++target_link_libraries(hello_aon_timer pico_stdlib pico_aon_timer)
++
++# create map/bin/hex file etc.
++pico_add_extra_outputs(hello_aon_timer)
++
++# add url via pico_set_program_url
++example_auto_set_url(hello_aon_timer)
+diff --git a/timer/hello_aon_timer/hello_aon_timer.c b/timer/hello_aon_timer/hello_aon_timer.c
+new file mode 100644
+index 0000000..aabbdc5
+--- /dev/null
++++ b/timer/hello_aon_timer/hello_aon_timer.c
+@@ -0,0 +1,55 @@
++/**
++ * hello_aon_timer.c
++ *
++ * Copyright (c) 2027 Mateusz Stadnik <matgla@live.com>
++ *
++ * Distributed under the terms of the MIT License.
++ */
++
++// pico_aon_timer uses the RTC of RP2040 and the timer of POWMAN on RP2350
++
++#include <stdio.h>
++#include "pico/aon_timer.h"
++#include "pico/stdlib.h"
++
++static volatile bool fired = false;
++
++static void alarm_callback(void) {
++    fired = true;
++}
++
++static void print_time(const char *name) {
++    struct tm now;
++    aon_timer_get_time_calendar(&now);
++    printf("%s: %04d-%02d-%02d %02d:%02d:%02d\n", name, now.tm_year + 1900, now.tm_mon + 1, now.tm_mday,
++           now.tm_hour, now.tm_min, now.tm_sec);
++}
++
++int main() {
++    stdio_init_all();
++    printf("Hello AON timer!\n");
++    printf("Running before start: %d\n", aon_timer_is_running());
++
++    // Wednesday 2024-02-28 23:59:58, the next day is the 29th
++    struct timespec ts = { .tv_sec = 1709164798, .tv_nsec = 0 };
++    aon_timer_start(&ts);
++    printf("Running after start: %d\n", aon_timer_is_running());
++    print_time("Started");
++
++    sleep_ms(2100);
++    print_time("After 2.1 s");
++
++    ts.tv_sec += 5;
++    uint64_t start = time_us_64();
++    aon_timer_enable_alarm(&ts, alarm_callback, false);
++    while (!fired) {
++        tight_loop_contents();
++    }
++    printf("Alarm after %d ms\n", (int)((time_us_64() - start + 50000) / 100000) * 100);
++    print_time("Alarm");
++
++    aon_timer_stop();
++    sleep_ms(1500);
++    printf("Running after stop: %d\n", aon_timer_is_running());
++    return 0;
++}
+-- 
+2.98.0
+
