@@ -67,9 +67,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             interruptForce = new uint[layout.Interrupts];
             Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, layout.Interrupts).ToDictionary(i => i, _ => (IGPIO)new GPIO()));
 
-            bus.Register(this, new BusMultiRegistration(address + 0x1000, 0x1000, "XOR"));
-            bus.Register(this, new BusMultiRegistration(address + 0x2000, 0x1000, "SET"));
-            bus.Register(this, new BusMultiRegistration(address + 0x3000, 0x1000, "CLEAR"));
+            bus.RegisterAliases(this, address);
 
             wakeTimer = new LimitTimer(machine.ClockSource, (ulong)frequency, this, "wake", direction: Direction.Ascending, enabled: false,
                 workMode: WorkMode.OneShot, eventEnabled: true);

@@ -55,9 +55,7 @@ namespace Antmicro.Renode.Peripherals.I2C
             clocks.OnSystemClockChange(frequency => timer.Frequency = (ulong)Math.Max(1, frequency));
 
             var systemBus = machine.GetSystemBus(this);
-            systemBus.Register(this, new BusMultiRegistration(address + 0x1000, 0x1000, "XOR"));
-            systemBus.Register(this, new BusMultiRegistration(address + 0x2000, 0x1000, "SET"));
-            systemBus.Register(this, new BusMultiRegistration(address + 0x3000, 0x1000, "CLEAR"));
+            systemBus.RegisterAliases(this, address);
             Reset();
         }
 

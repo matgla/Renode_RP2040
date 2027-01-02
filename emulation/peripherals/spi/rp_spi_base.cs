@@ -30,11 +30,6 @@ namespace Antmicro.Renode.Peripherals.SPI
   {
     public long Size { get { return 0x1000; } }
 
-    public const ulong aliasSize = 0x1000;
-    public const ulong xorAliasOffset = 0x1000;
-    public const ulong setAliasOffset = 0x2000;
-    public const ulong clearAliasOffset = 0x3000;
-
     protected RpSpiBase(IMachine machine, RpGpioBase gpio, int id, IRPClocks clocks, ulong address, bool txAlwaysEnabled, int chipSelectPin = -1) : base(machine)
     {
       this.machine = machine;
@@ -59,9 +54,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       this.gpio.SubscribeOnFunctionChange(OnGpioFunctionSelect);
       this.gpio.LevelChanged += OnLevelChanged;
       clocks.OnPeripheralChange(UpdateFrequency);
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+      machine.GetSystemBus(this).RegisterAliases(this, address);
       Reset();
     }
 

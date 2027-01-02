@@ -27,10 +27,6 @@ namespace Antmicro.Renode.Peripherals.SPI
   {
     public long Size { get { return 0x1000; } }
 
-    public const ulong aliasSize = 0x1000;
-    public const ulong xorAliasOffset = 0x1000;
-    public const ulong setAliasOffset = 0x2000;
-    public const ulong clearAliasOffset = 0x3000;
     ulong GetBitWidth()
     {
       // standard SPI
@@ -66,9 +62,7 @@ namespace Antmicro.Renode.Peripherals.SPI
       registers = new DoubleWordRegisterCollection(this);
       receiveBuffer = new CircularBuffer<UInt32>(16);
       transmitBuffer = new CircularBuffer<UInt32>(16);
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-      machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+      machine.GetSystemBus(this).RegisterAliases(this, address);
       DmaTransmitDreq = new GPIO();
       DmaStreamDreq = new GPIO();
       Connections = new Dictionary<int, IGPIO> { { TransmitRequestLine, DmaTransmitDreq }, { ReceiveRequestLine, DmaStreamDreq } };

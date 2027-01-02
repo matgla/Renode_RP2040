@@ -9,7 +9,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no partition tables, OTP boot or secure boot. No USB boot. No cache or wait states, constant speed of the cores |
 | **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Timers reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
-| **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. Bus keeper and `ReleasePin` are supported. RP2350: only GPIO0-29 |
+| **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | All overrides, the bus keeper and `ReleasePin` are supported. RP2350: only GPIO0-29 |
 | **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no effect of the security registers |
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No GPIO30-47 on RP2350 |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |

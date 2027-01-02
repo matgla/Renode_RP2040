@@ -81,9 +81,7 @@ namespace Antmicro.Renode.Peripherals.UART
             peripheralID = new uint[4] { 0x11, 0x10, 0x34, 0x0 };
             primeCellID = new uint[4] { 0x0D, 0xF0, 0x05, 0xB1 };
             RegistersCollection = new DoubleWordRegisterCollection(this);
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+            machine.GetSystemBus(this).RegisterAliases(this, address);
             eventTimer = new LimitTimer(machine.ClockSource, 1000000000UL, this, "UART",
                 direction: Direction.Ascending, enabled: false, workMode: WorkMode.OneShot, eventEnabled: true);
             eventTimer.LimitReached += OnEventTimer;
@@ -822,11 +820,6 @@ namespace Antmicro.Renode.Peripherals.UART
         }
 
         public long Size => 0x1000;
-
-        public const ulong aliasSize = 0x1000;
-        public const ulong xorAliasOffset = 0x1000;
-        public const ulong setAliasOffset = 0x2000;
-        public const ulong clearAliasOffset = 0x3000;
 
         public int GetRequestLevel(int line)
         {

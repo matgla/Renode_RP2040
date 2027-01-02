@@ -42,10 +42,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // The registers repeat in the whole lower half (measured)
             for (var mirror = address + MirrorSize; mirror < address + DataOffset; mirror += MirrorSize)
             {
-                sysbus.Register(this, new BusMultiRegistration(mirror, aliasSize, "MIRROR"));
-                sysbus.Register(this, new BusMultiRegistration(mirror + xorAliasOffset, aliasSize, "XOR"));
-                sysbus.Register(this, new BusMultiRegistration(mirror + setAliasOffset, aliasSize, "SET"));
-                sysbus.Register(this, new BusMultiRegistration(mirror + clearAliasOffset, aliasSize, "CLEAR"));
+                sysbus.Register(this, new BusMultiRegistration(mirror, RegisterAliasesExtensions.AliasSize, "MIRROR"));
+                sysbus.RegisterAliases(this, mirror);
             }
             sysbus.Register(this, new BusMultiRegistration(address + DataOffset, DataSize, "DATA"));
 

@@ -20,17 +20,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             data = new byte[Size];
             var sysbus = machine.GetSystemBus(this);
-            sysbus.Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-            sysbus.Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-            sysbus.Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+            sysbus.RegisterAliases(this, address, AliasSize);
         }
 
         public long Size { get { return 0x400; } }
 
-        public const ulong aliasSize = 0x400;
-        public const ulong xorAliasOffset = 0x1000;
-        public const ulong setAliasOffset = 0x2000;
-        public const ulong clearAliasOffset = 0x3000;
+        private const ulong AliasSize = 0x400;
 
         public override uint ReadDoubleWord(long offset)
         {

@@ -35,9 +35,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Pins = pins;
 
             var bus = machine.GetSystemBus(this);
-            bus.Register(this, new BusMultiRegistration(address + 0x1000, 0x1000, "XOR"));
-            bus.Register(this, new BusMultiRegistration(address + 0x2000, 0x1000, "SET"));
-            bus.Register(this, new BusMultiRegistration(address + 0x3000, 0x1000, "CLEAR"));
+            bus.RegisterAliases(this, address);
 
             machine.StateChanged += OnMachineStateChanged;
             Reset();

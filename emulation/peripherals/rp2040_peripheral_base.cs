@@ -1,5 +1,5 @@
 /**
- * basic_rp2040_peripheral.cs
+ * rp2040_peripheral_base.cs
  *
  * Copyright (c) 2024 Mateusz Stadnik <matgla@live.com>
  *
@@ -9,11 +9,27 @@
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Peripherals.Bus;
-using IronPython.Modules;
 using Antmicro.Renode.Logging;
 
 namespace Antmicro.Renode.Peripherals
 {
+
+    // Every block has its registers again at +0x1000 (XOR), +0x2000 (SET) and +0x3000 (CLEAR). Renode looks for the methods
+    // of these regions, marked with ConnectionRegion, in the type of the peripheral, so they can not be here
+    public static class RegisterAliasesExtensions
+    {
+        public static void RegisterAliases(this IBusController bus, IBusPeripheral peripheral, ulong address, ulong size = AliasSize)
+        {
+            bus.Register(peripheral, new BusMultiRegistration(address + XorOffset, size, "XOR"));
+            bus.Register(peripheral, new BusMultiRegistration(address + SetOffset, size, "SET"));
+            bus.Register(peripheral, new BusMultiRegistration(address + ClearOffset, size, "CLEAR"));
+        }
+
+        public const ulong AliasSize = 0x1000;
+        public const ulong XorOffset = 0x1000;
+        public const ulong SetOffset = 0x2000;
+        public const ulong ClearOffset = 0x3000;
+    }
 
     public interface IRP2040Peripheral : IKnownSize, IDoubleWordPeripheral
     {
@@ -44,10 +60,7 @@ namespace Antmicro.Renode.Peripherals
     {
         public RP2040PeripheralBase(IMachine machine, ulong address) : base(machine)
         {
-            // sysbus.Register(this, new BusRangeRegistration(new Antmicro.Renode.Core.Range(address, (ulong)Size)));
-            sysbus.Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-            sysbus.Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-            sysbus.Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+            sysbus.RegisterAliases(this, address);
         }
 
         [ConnectionRegion("XOR")]
@@ -138,11 +151,6 @@ namespace Antmicro.Renode.Peripherals
         {
             get { return 0x1000; }
         }
-
-        public const ulong aliasSize = 0x1000;
-        public const ulong xorAliasOffset = 0x1000;
-        public const ulong setAliasOffset = 0x2000;
-        public const ulong clearAliasOffset = 0x3000;
     }
 
 }
