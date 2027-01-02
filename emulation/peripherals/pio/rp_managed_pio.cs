@@ -192,7 +192,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void RememberForcedWrite(long offset)
         {
-            if(offset < 0xc8 || offset >= 0x128 || (offset - 0xc8) % 0x18 != 0x10) return;
+            // On RP2350 the next instruction already sees the state after the execution (measured on a Pico 2 H)
+            if(Engine.Version != 0 || offset < 0xc8 || offset >= 0x128 || (offset - 0xc8) % 0x18 != 0x10) return;
             if(machine.SystemBus.TryGetCurrentCPU(out var cpu)) { forcedPc = cpu.PC.RawValue; postponed = false; forcedCpu = cpu; }
         }
 
@@ -324,7 +325,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     r |= (s.Tx.Count == 0 ? 1u : 0) << (24 + s.Index);
                     r |= (s.Tx.Count >= s.TxDepth ? 1u : 0) << (16 + s.Index);
                     r |= (s.Rx.Count == 0 ? 1u : 0) << (8 + s.Index);
-                    r |= (s.Rx.Count >= s.RxDepth ? 1u : 0) << s.Index;
+                    r |= (s.RxFull ? 1u : 0) << s.Index;
                 }
                 return r;
             case 0x08:
@@ -838,8 +839,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 exec = 0x0001f000; WriteRegister(0x04, exec);
                 shift = 0x000c0000; WriteRegister(0x08, shift);
                 WriteRegister(0x14, 0x14000000);
-                Tx.Clear(); Rx.Clear();
-                Array.Clear(entries);
+                Tx.Clear(); Rx.Clear(); rxWritten = 0;
             }
 
             public void Restart()
@@ -912,7 +912,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         v &= 0xffffc01f;
                         if((v & 0xc000) != 0) v &= 0x3fffffff; // FJOIN_RX_PUT and FJOIN_RX_GET clear FJOIN_TX and FJOIN_RX
                     }
-                    if(((shift ^ v) & (p.version1 ? 0xc000c000 : 0xc0000000)) != 0) { Tx.Clear(); Rx.Clear(); }
+                    if(((shift ^ v) & (p.version1 ? 0xc000c000 : 0xc0000000)) != 0) { Tx.Clear(); Rx.Clear(); rxWritten = 0; }
                     shift = v;
                     inMask = p.version1 && (v & 31) != 0 ? (1u << (int)(v & 31)) - 1 : uint.MaxValue;
                     entriesPut = p.version1 && (v >> 15 & 1) != 0; entriesGet = p.version1 && (v >> 14 & 1) != 0;
@@ -937,7 +937,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             // RXFx_PUTGETy. The storage of the RX FIFO belongs to the processor in one direction and to the state machine in the other one
-            public uint ReadEntry(uint entry) => entriesPut && !entriesGet ? entries[entry] : 0;
+            // With FJOIN_RX_GET the processor reads the entry selected by Y of the state machine instead of the addressed one.
+            // It can write only if FJOIN_RX_PUT is not set as well (measured on a Pico 2 H)
+            public uint ReadEntry(uint entry) => entries[entriesGet ? y & 3 : entry];
             public void WriteEntry(uint entry, uint value) { if(entriesGet && !entriesPut) entries[entry] = value; }
 
             public void ExecuteForced()
@@ -1104,7 +1106,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     if(n == 0) n = 32;
                     var count = Math.Min(32, isrCount + n);
                     var push = autopush && count >= pushThreshold;
-                    if(push && Rx.Count >= RxDepth) { p.fdebug |= 1u << Index; return Stall.Rx; }
+                    if(push && RxFull) { p.fdebug |= 1u << Index; return Stall.Rx; }
                     uint data = 0;
                     switch(op >> 5 & 7)
                     {
@@ -1142,7 +1144,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0: OutPins(o); break;
                     case 1: x = o; break;
                     case 2: y = o; break;
-                    case 4: SetDirs(o, outBase, outCount); break;
+                    case 4: if(!p.version1 || InlineEnable(o)) SetDirs(o, outBase, outCount); break; // RP2040 was not measured
                     case 5: Jump(o & 31); break;
                     case 6: isr = o; isrCount = n; break;
                     case 7: newPending = (ushort)o; break;
@@ -1161,7 +1163,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     if((op >> 7 & 1) == 0)
                     {
                         if(conditional && isrCount < pushThreshold) return Stall.None;
-                        if(Rx.Count >= RxDepth)
+                        if(RxFull)
                         {
                             p.fdebug |= 1u << Index;
                             if(block) return Stall.Rx;
@@ -1199,7 +1201,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0: OutPins(m); break;
                     case 1: x = m; break;
                     case 2: y = m; break;
-                    case 3: if(p.version1) SetDirs(m, outBase, outCount); break;
+                    case 3: if(p.version1 && InlineEnable(m)) SetDirs(m, outBase, outCount); break;
                     case 4: newPending = (ushort)m; break;
                     case 5: Jump(m & 31); break;
                     case 6: isr = m; isrCount = 0; break;
@@ -1226,7 +1228,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
 
             private void Jump(uint target) { pc = (int)target; jumped = true; }
-            private void Push() { Rx.Enqueue(isr); RxAdded++; isr = 0; isrCount = 0; p.fifoMoved |= 0x10u << Index; }
+            private void Push()
+            {
+                if(EntryMode) { isr = 0; isrCount = 0; return; }
+                entries[rxWritten++ & 3] = isr;
+                Rx.Enqueue(isr); RxAdded++; isr = 0; isrCount = 0; p.fifoMoved |= 0x10u << Index;
+            }
             private uint Pins() => (inBase == 0 ? p.inputs : p.inputs >> inBase | p.inputs << (32 - inBase)) & inMask;
 
             // On RP2350 bit 3 selects a flag of the previous (bit 4 = 0) or of the next block, the index is not relative then
@@ -1248,9 +1255,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             private void OutPins(uint v)
             {
-                if((exec >> 18 & 1) != 0 && (v >> (int)(exec >> 19 & 31) & 1) == 0) return; // INLINE_OUT_EN
-                SetLevels(v, outBase, outCount);
+                if(InlineEnable(v)) SetLevels(v, outBase, outCount);
             }
+
+            // INLINE_OUT_EN
+            private bool InlineEnable(uint v) => (exec >> 18 & 1) == 0 || (v >> (int)(exec >> 19 & 31) & 1) != 0;
 
             private void SetLevels(uint v, int b, int n)
             {
@@ -1297,7 +1306,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             private uint irqWaitFlag, inMask = uint.MaxValue;
             private int irqWaitBlock;
             private bool entriesPut, entriesGet;
-            private readonly uint[] entries = new uint[4]; // RX FIFO as registers (FJOIN_RX_PUT, FJOIN_RX_GET)
+            private bool EntryMode => entriesPut || entriesGet;
+            public bool RxFull => Rx.Count >= RxDepth && !EntryMode; // never full as registers (measured on a Pico 2 H)
+            // Storage of the RX FIFO, used as registers with FJOIN_RX_PUT or FJOIN_RX_GET. Neither a reset nor a change of the mode clears it
+            private readonly uint[] entries = new uint[4];
+            private uint rxWritten;
             private Stall lastStall;
         }
     }

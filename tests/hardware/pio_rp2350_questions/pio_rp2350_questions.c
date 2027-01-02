@@ -64,9 +64,12 @@
 #define SET_Y(v) (0xe040u | (v))
 #define MOV_ISR_X 0xa0c1u
 #define MOV_ISR_PINS 0xa0c0u
+#define MOV_ISR_OSR 0xa0c7u
 #define MOV_ISR_STATUS 0xa0c5u
 #define MOV_PINDIRS_X 0xa061u
+#define MOV_PINS_X 0xa001u
 #define OUT_PINDIRS(n) (0x6080u | (n))
+#define OUT_PINS(n) (0x6000u | (n))
 #define OUT_NULL(n) (0x6060u | (n))
 #define IN_PINS(n) (0x4000u | (n))
 #define IN_Y(n) (0x4040u | (n))
@@ -269,7 +272,7 @@ static uint32_t wait_edges(uint32_t actor, uint32_t action, uint32_t observer, u
     masks[actor] |= 1u;
     masks[observer] |= 2u;
     start(masks[0], masks[1], masks[2]);
-    return edges();
+    return edges() & 0xffffu;
 }
 
 // ---- FIFOs and shift registers ----
@@ -304,6 +307,128 @@ static uint32_t isr_count(uint32_t *value)
     }
     *value = 0;
     return 0;
+}
+
+// Lowest bytes of the entries
+static uint32_t read_entries(void)
+{
+    PIO(0, SM(0, SHIFTCTRL)) = FJOIN_RX_PUT;
+    return (PIO(0, PUTGET(0)) & 0xffu) | (PIO(0, PUTGET(1)) & 0xffu) << 8 | (PIO(0, PUTGET(2)) & 0xffu) << 16 | PIO(0, PUTGET(3)) << 24;
+}
+
+static void write_entries(uint32_t bytes)
+{
+    PIO(0, SM(0, SHIFTCTRL)) = FJOIN_RX_GET;
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        PIO(0, PUTGET(i)) = bytes >> 8 * i & 0xffu;
+    }
+}
+
+static void push_value(uint32_t value)
+{
+    execute(0, 0, SET_X(value));
+    execute(0, 0, MOV_ISR_X);
+    execute(0, 0, PUSH);
+}
+
+// PUSH while the RX FIFO is used as registers, and which entries the FIFO uses
+static void storage_questions(void (*report)(const char *, uint32_t))
+{
+    static const uint32_t modes[3] = {FJOIN_RX_PUT, FJOIN_RX_GET, FJOIN_RX_PUT | FJOIN_RX_GET};
+    static const char *const names[3][4] = {
+        {"push_in_put_flevel", "push_in_put_state", "push_in_put_entries", "push_in_put_rxf"},
+        {"push_in_get_flevel", "push_in_get_state", "push_in_get_entries", "push_in_get_rxf"},
+        {"push_in_both_flevel", "push_in_both_state", "push_in_both_entries", "push_in_both_rxf"}};
+    for (uint32_t i = 0; i < 3; ++i)
+    {
+        uint32_t levels = 0;
+        reset_blocks();
+        write_entries(0x44332211u);
+        PIO(0, SM(0, SHIFTCTRL)) = modes[i];
+        PIO(0, FDEBUG) = 0xffffffffu;
+        for (uint32_t j = 0; j < 6; ++j)
+        {
+            push_value(j + 1);
+            levels |= (PIO(0, FLEVEL) >> 4 & 15u) << 4 * j;
+        }
+        report(names[i][0], levels);
+        // Stalled, FSTAT of the RX FIFO (full, empty), INTR (not empty), RXSTALL
+        report(names[i][1], PIO(0, SM(0, EXECCTRL)) >> 31 | (PIO(0, FSTAT) & 1u) << 4 | (PIO(0, FSTAT) >> 8 & 1u) << 8
+            | (PIO(0, INTR) & 1u) << 12 | (PIO(0, FDEBUG) & 1u) << 16);
+        PIO(0, CTRL) = 1u << 4;
+        report(names[i][3], PIO(0, RXF0));
+        report(names[i][2], read_entries());
+    }
+
+    // The FIFO wraps: 6 words pushed, 3 of them read in between
+    reset_blocks();
+    write_entries(0x44332211u);
+    PIO(0, SM(0, SHIFTCTRL)) = 0;
+    for (uint32_t i = 1; i < 7; ++i)
+    {
+        push_value(i);
+        if (i > 2 && i < 6)
+        {
+            (void)PIO(0, RXF0);
+        }
+    }
+    report("entries_after_wrap", read_entries());
+    // And the next word after a flush
+    PIO(0, SM(0, SHIFTCTRL)) = 0;
+    push_value(9);
+    report("entries_after_flush", read_entries());
+    // FIFO of 8 words
+    PIO(0, SM(0, SHIFTCTRL)) = FJOIN_RX;
+    for (uint32_t i = 1; i < 7; ++i)
+    {
+        push_value(16 + i);
+    }
+    report("entries_after_joined_rx", read_entries());
+    write_entries(0x44332211u);
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 30;
+    for (uint32_t i = 1; i < 7; ++i)
+    {
+        PIO(0, TXF0) = 0x50u + i;
+    }
+    report("entries_after_joined_tx", read_entries());
+    // With FJOIN_RX_GET the address does not select the entry which the processor reads
+    for (uint32_t i = 0; i < 2; ++i)
+    {
+        uint32_t result = 0;
+        write_entries(0x44332211u);
+        execute(0, 0, SET_Y(i * 2));
+        for (uint32_t j = 0; j < 4; ++j)
+        {
+            result |= (PIO(0, PUTGET(j)) & 0xffu) << 8 * j;
+        }
+        report(i == 0 ? "cpu_read_in_get_y_0" : "cpu_read_in_get_y_2", result);
+    }
+    // Y is 2, the last instruction names entry 3
+    execute(0, 0, MOV_OSR_RXFIFO0 | 3u);
+    report("cpu_read_in_get_after_mov_3", PIO(0, PUTGET(0)) & 0xffu);
+    // The state machine reads entry 0 into the OSR, writes 9 to entry 1, then pushes what it has read
+    static const uint32_t all_modes[4] = {0, FJOIN_RX_PUT, FJOIN_RX_GET, FJOIN_RX_PUT | FJOIN_RX_GET};
+    static const char *const read_names[4] = {"sm_read_in_normal", "sm_read_in_put", "sm_read_in_get", "sm_read_in_both"};
+    static const char *const write_names[4] = {"sm_write_in_normal", "sm_write_in_put", "sm_write_in_get", "sm_write_in_both"};
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        reset_blocks();
+        write_entries(0x44332211u);
+        PIO(0, SM(0, SHIFTCTRL)) = 0;
+        PIO(0, TXF0) = 0x77u;
+        execute(0, 0, PULL_NOBLOCK);
+        PIO(0, SM(0, SHIFTCTRL)) = all_modes[i];
+        execute(0, 0, MOV_OSR_RXFIFO0);
+        execute(0, 0, SET_X(9));
+        execute(0, 0, MOV_ISR_X);
+        execute(0, 0, MOV_RXFIFO0_ISR | 1u);
+        report(write_names[i], read_entries());
+        PIO(0, SM(0, SHIFTCTRL)) = 0;
+        execute(0, 0, MOV_ISR_OSR);
+        execute(0, 0, PUSH);
+        report(read_names[i], PIO(0, RXF0));
+    }
 }
 
 static void fifo_questions(void (*report)(const char *, uint32_t))
@@ -440,15 +565,26 @@ static void pin_questions(void (*report)(const char *, uint32_t))
     report("in_count_wait_stalled", stalled | PIO(0, SM(0, EXECCTRL)) >> 31 << 1);
     PIO(0, CTRL) = 1u << 4;
 
-    // INLINE_OUT_EN with bit 0 as the enable, X = 2
-    PIO(0, SM(0, EXECCTRL)) = 31u << 12 | 1u << 18;
-    execute(0, 0, SET_X(2));
-    execute(0, 0, MOV_PINDIRS_X);
-    report("mov_pindirs_inline_out_en", PIO(0, DBG_PADOE));
-    execute(0, 0, SET_PINDIRS(15));
-    execute(0, 0, PULL_NOBLOCK); // the FIFO is empty, so X
-    execute(0, 0, OUT_PINDIRS(4));
-    report("out_pindirs_inline_out_en", PIO(0, DBG_PADOE));
+    // INLINE_OUT_EN with bit 0 as the enable. Before each instruction all four levels or enables are 1
+    static const char *const inline_names[2] = {"inline_out_en_off", "inline_out_en_on"};
+    for (uint32_t i = 0; i < 2; ++i)
+    {
+        uint32_t result = 0;
+        PIO(0, SM(0, SHIFTCTRL)) = 1u << 19; // OUT shifts right
+        PIO(0, SM(0, EXECCTRL)) = 31u << 12 | i << 18;
+        for (uint32_t j = 0; j < 8; ++j)
+        {
+            // Enable bit 0 (X = 2) and 1 (X = 3)
+            static const uint32_t instructions[4] = {MOV_PINDIRS_X, OUT_PINDIRS(4), MOV_PINS_X, OUT_PINS(4)};
+            execute(0, 0, SET_PINDIRS(15));
+            execute(0, 0, SET_PINS(15));
+            execute(0, 0, SET_X(2 + (j & 1)));
+            execute(0, 0, PULL_NOBLOCK); // the FIFO is empty, so X
+            execute(0, 0, instructions[j / 2]);
+            result |= (PIO(0, j < 4 ? DBG_PADOE : DBG_PADOUT) >> PIN & 15u) << 4 * j;
+        }
+        report(inline_names[i], result);
+    }
 
     reset_blocks();
     PIO(0, GPIOBASE) = 0xffffffffu;
@@ -457,10 +593,10 @@ static void pin_questions(void (*report)(const char *, uint32_t))
     setup(0, 0, 0, 4u << 26 | PIN << 5 | PIN << 15);
     execute(0, 0, SET_PINDIRS(15));
     execute(0, 0, SET_PINS(5));
-    report("gpiobase_0_sio_in", REG(0xd0000004u) & 0x003c003cu);
+    report("gpiobase_0_sio_in", REG(0xd0000004u) & output_enables());
     PIO(0, GPIOBASE) = 16;
     settle();
-    report("gpiobase_16_sio_in", REG(0xd0000004u) & 0x003c003cu);
+    report("gpiobase_16_sio_in", REG(0xd0000004u) & output_enables());
     report("gpiobase_16_oe", output_enables());
     report("gpiobase_16_padout", PIO(0, DBG_PADOUT));
     execute(0, 0, MOV_ISR_PINS);
@@ -492,6 +628,7 @@ void pio_rp2350_measure(void (*report)(const char *name, uint32_t value))
 {
     control_questions(report);
     fifo_questions(report);
+    storage_questions(report);
     pin_questions(report);
     report("forced_latency", forced_latency());
     report("start_edges", start_edges());
