@@ -64,9 +64,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     continue;
                 }
-                gpio.ForcePinOutputDisable(pad.Pin, (pad.ResetValue & PadOd) != 0);
-                gpio.SetPullDown(pad.Pin, (pad.ResetValue & PadPde) != 0);
-                gpio.SetPullUp(pad.Pin, (pad.ResetValue & PadPue) != 0);
+                gpio.SetPadControls(pad.Pin, (pad.ResetValue & PadPde) != 0,
+                    (pad.ResetValue & PadPue) != 0, (pad.ResetValue & PadOd) != 0);
             }
         }
 
@@ -100,12 +99,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
                 if (pin >= 0)
                 {
+                    // The whole register is written atomically below. Field
+                    // callbacks must not apply one pull before the other one.
                     register.WithFlag(2, valueProviderCallback: _ => gpio.GetPullDown(pin),
-                            writeCallback: (_, value) => gpio.SetPullDown(pin, value),
-                            name: "PDE")
+                            writeCallback: (_, __) => { }, name: "PDE")
                         .WithFlag(3, valueProviderCallback: _ => gpio.GetPullUp(pin),
-                            writeCallback: (_, value) => gpio.SetPullUp(pin, value),
-                            name: "PUE");
+                            writeCallback: (_, __) => { }, name: "PUE");
                 }
                 else
                 {
@@ -119,8 +118,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 if (pin >= 0)
                 {
                     register.WithFlag(7, valueProviderCallback: _ => gpio.IsPinOutputForcedDisabled(pin),
-                        writeCallback: (_, value) => gpio.ForcePinOutputDisable(pin, value),
-                        name: "OD");
+                        writeCallback: (_, __) => { }, name: "OD");
+                    register.WithWriteCallback((_, value) => gpio.SetPadControls(pin,
+                        (value & PadPde) != 0, (value & PadPue) != 0, (value & PadOd) != 0));
                 }
                 else
                 {

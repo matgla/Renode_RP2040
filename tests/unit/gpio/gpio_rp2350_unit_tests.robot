@@ -102,48 +102,58 @@ G2 SWCLK And SWD Reset Values
     Repro G2 Swclk Swd Reset Values
 
 G4 STATUS After Reset
-    [Tags]    G4    robot:skip-on-failure
+    [Tags]    G4
     Repro G4 Status After Reset
 
 G4 STATUS With Output Disabled By OEOVER
-    [Tags]    G4    robot:skip-on-failure
+    [Tags]    G4
     Prepare GPIO For Tests
     Repro G4 Status With Output Disabled By Oeover
 
 G4 STATUS With Inverted Output
-    [Tags]    G4    robot:skip-on-failure
+    [Tags]    G4
     Prepare GPIO For Tests
     Repro G4 Status With Inverted Output
 
 G5 CLEAR Alias Clears Only The Named Edge
-    [Tags]    G5    robot:skip-on-failure
+    [Tags]    G5
     Prepare GPIO For Tests
     Repro G5 Alias Clears Only The Named Edge    0x3000
 
 G5 XOR Alias Clears Only The Named Edge
-    [Tags]    G5    robot:skip-on-failure
+    [Tags]    G5
     Prepare GPIO For Tests
     Repro G5 Alias Clears Only The Named Edge    0x1000
 
 G5 SET Alias Keeps The Named Edge
-    [Tags]    G5    robot:skip-on-failure
+    [Tags]    G5
     Prepare GPIO For Tests
     Repro G5 Set Alias Keeps The Named Edge
 
 G6 Both Pulls Keep The Level
-    [Tags]    G6    robot:skip-on-failure
+    [Tags]    G6
     Prepare GPIO For Tests
     Repro G6 Both Pulls Keep The Level
 
 G6 Both Pulls Keep A High Level
-    [Tags]    G6    robot:skip-on-failure
+    [Tags]    G6
     Prepare GPIO For Tests
     Repro G6 Both Pulls Keep A High Level
 
 G7 Pull Transition Is Applied
-    [Tags]    G7    robot:skip-on-failure
+    [Tags]    G7
     Prepare GPIO For Tests
     Repro G7 Pull Transition Is Applied
+
+G8 Release Pin Follows Its Pulls
+    [Tags]    G8
+    Prepare GPIO For Tests
+    Repro G8 Release Pin Follows Its Pulls
+
+G9 Interrupt Register Aliases Are Atomic
+    [Tags]    G9
+    Prepare GPIO For Tests
+    Repro G9 Interrupt Register Aliases Are Atomic
 
 G10 Input Enable Has Effect
     [Tags]    G10    robot:skip-on-failure

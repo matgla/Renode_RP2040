@@ -310,6 +310,19 @@ Repro G7 Pull Transition Is Applied
     Write Pad    7    0x4
     Pin Should Be    7    False
 
+Repro G8 Release Pin Follows Its Pulls
+    Drive Pin    7    true
+    Write Pad    7    0x4
+    Execute Command    sysbus.gpio ReleasePin 7
+    Pin Should Be    7    False
+    Drive Pin    7    true
+    Pin Should Be    7    True
+
+Repro G9 Interrupt Register Aliases Are Atomic
+    Execute Command    include @${CURDIR}/gpio_irq_race.py
+    ${result}=    Execute Command    gpio_irq_race ${PROC0_INTE0}
+    Should Be Equal    ${result.strip()}    lost 0
+
 Repro G10 Input Enable Has Effect
     Drive Pin With SIO    7    1
     Write Pad Value    7    0

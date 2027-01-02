@@ -20,6 +20,10 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | PLL lost lock | — | 42, 43 | both |
 | PWM wrap | 4 | 8 (`IRQ0`), 9 (`IRQ1`) | both |
 
+### GPIO interrupt registers
+
+For GPIO `INTR`, plain, XOR and CLEAR writes clear only the named edge events; SET clears nothing. `INTE`, `INTF` and `INTR` updates are serialized with pin-edge latching. The alias behavior is measured on RP2350 (Q7) and assumed to be the same on RP2040.
+
 ## Limitations
 
 **Do not work**

@@ -32,15 +32,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return new DoubleWordRegister(this)
                 .WithReservedBits(0, 9)
                 .WithFlag(9, FieldMode.Read,
-                    valueProviderCallback: _ => State[pinId],
+                    valueProviderCallback: _ => GetOutputToPad(pinId),
                     name: "GPIO" + pinId + "_STATUS_OUTTOPAD")
                 .WithReservedBits(10, 3)
                 .WithFlag(13, FieldMode.Read,
-                    valueProviderCallback: _ => IsPinOutput(pinId),
+                    valueProviderCallback: _ => IsPinOutputBeforePadDisable(pinId),
                     name: "GPIO" + pinId + "_STATUS_OETOPAD")
                 .WithReservedBits(14, 3)
                 .WithFlag(17, FieldMode.Read,
-                    valueProviderCallback: _ => State[pinId],
+                    valueProviderCallback: _ => GetInputFromPad(pinId),
                     name: "GPIO" + pinId + "_STATUS_INFROMPAD")
                 .WithReservedBits(18, 8)
                 .WithFlag(26, FieldMode.Read,

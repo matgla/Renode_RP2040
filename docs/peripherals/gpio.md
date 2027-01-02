@@ -1,6 +1,6 @@
 # GPIO and pads
 
-`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, and the chip-specific GPIO classes have the differences. `RpPadsBase` keeps the pad tables; `RP2040Pads`, `RP2350Pads` and `RP2040QspiPads` define the registers and their reset values. IE and ISO are stored, but have no effect yet.
+`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, and the chip-specific GPIO classes have the differences. Pin state is kept in masks and `Update(mask)` applies the output, pad, input and interrupt paths. `RpPadsBase` keeps the pad tables; `RP2040Pads`, `RP2350Pads` and `RP2040QspiPads` define the registers and their reset values. IE and ISO are stored, but have no effect yet.
 
 ## Compatibility
 
@@ -36,15 +36,18 @@ sysbus.gpio OnGPIO 2 True
 sysbus.gpio GetGpioState 2
 ```
 
+`sysbus.gpio ReleasePin 2` releases the level supplied by `OnGPIO`. The selected peripheral can still drive the pin; otherwise its pulls and bus keeper determine the level. `OnGPIO` drives it again.
+
 ## What works
 
 - Function select with the tables of both chips
 - Level and edge interrupts of every pin for both cores, also forced ones
-- Pull-ups, pull-downs, output disable (`OD`) of the pad
+- Plain, XOR and CLEAR writes to `INTR` clear only the named edge events; SET clears nothing. Interrupt register updates are serialized with pin updates
+- Pull-ups and pull-downs, including bus keeper mode when both are enabled. A pad write applies both pulls and OD atomically
 - Pad reset values, including SWCLK/SWD and the RP2040 QSPI pads, also after `machine Reset`
 - Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; only the last two affect the pin in later steps
-- `OUTOVER` and `OEOVER`
-- A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull
+- `OUTOVER` and `OEOVER`, and `STATUS` fields for the peripheral and pad sides of the output and input paths
+- A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull or the retained external level
 
 ## Limitations
 
@@ -56,11 +59,10 @@ sysbus.gpio GetGpioState 2
 
 **Differ from the hardware**
 
-- A pin once driven by a device stays driven, its pulls have no effect until the reset
-- When both pulls are enabled the pin is high
+- Erratum E9 of RP2350 is not modelled: a pull-down after a pull-up can behave differently while IE is enabled
 - Drive strength, slew rate and Schmitt trigger have no effect
-- `STATUS` shows the level and output enable of the pad also in the fields before the overrides
-- A write to `INTR` through the SET alias clears all pending edges of the pins in that register
+
+The RP2350 pull, interrupt-alias and STATUS behavior follows the measurements in `tests/hardware/gpio_questions` (Q7-Q10). RP2040 is not measured on the rig and follows the datasheet and SDK; `ReleasePin` is a Renode monitor API, not a chip register.
 
 ## Tests
 
