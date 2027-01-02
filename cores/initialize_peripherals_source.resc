@@ -100,7 +100,10 @@ include $ORIGIN/../emulation/peripherals/cpu/rp2350_coprocessors.cs
 
 include $ORIGIN/../emulation/peripherals/adc/rp2040_adc.cs
 
+include $ORIGIN/../emulation/peripherals/uart/rp_uart_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.UART.RpUartBase"
 include $ORIGIN/../emulation/peripherals/uart/rp2040_uart.cs
+include $ORIGIN/../emulation/peripherals/uart/rp2350_uart.cs
 
 include $ORIGIN/../emulation/peripherals/dma/rp_dma.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.RpDma"

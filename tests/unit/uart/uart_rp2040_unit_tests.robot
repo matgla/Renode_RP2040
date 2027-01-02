@@ -83,7 +83,7 @@ Received Characters Are Kept While The Uart Is Disabled
 Empty Data Register Reads Zero
     Empty Data Register Reads Zero
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure ---
+# --- Expected behaviour, each was a bug once ---
 
 Baud Rate Comes From The Peripheral Clock
     [Tags]    U1
@@ -184,3 +184,101 @@ Transmit DMA Needs Enabled Transmitter
 Receive DMA Needs Enabled Uart
     [Tags]    U22
     Receive DMA Needs Enabled Uart
+
+# --- Errors, pins and details found in the review of the model ---
+
+Receive Timeout Interrupts The Core Without Polling
+    [Tags]    U5
+    Receive Timeout Interrupts The Core Without Polling
+
+Framing Error Comes With Its Character
+    [Tags]    U11
+    Framing Error Comes With Its Character
+
+Parity Error Comes With Its Character
+    [Tags]    U11
+    Parity Error Comes With Its Character
+
+Break Comes As One Character
+    [Tags]    U11
+    Break Comes As One Character
+
+Write Of The Level Sets The Transmit Interrupt
+    [Tags]    U6
+    Write Of The Level Sets The Transmit Interrupt
+
+Write Of The Level Sets The Receive Interrupt
+    [Tags]    U3
+    Write Of The Level Sets The Receive Interrupt
+
+Transmit Interrupt Without The FIFO After One Character
+    [Tags]    U6
+    Transmit Interrupt Without The FIFO After One Character
+
+Transmit Interrupt Without The FIFO After Two Characters
+    [Tags]    U6
+    Transmit Interrupt Without The FIFO After Two Characters
+
+Disabling The FIFO Empties The Transmit FIFO
+    [Tags]    U21
+    Disabling The FIFO Empties The Transmit FIFO
+
+CTS Released Starts The Waiting Character
+    [Tags]    U17
+    CTS Released Starts The Waiting Character
+
+CTS Pin Is In FR
+    [Tags]    U17
+    CTS Pin Is In FR
+
+Transmit DMA Keeps The Time With A Long Quantum
+    [Tags]    U8
+    Transmit DMA Keeps The Time With A Long Quantum
+
+Transmit DMA Keeps The Time With A Short Quantum
+    [Tags]    U8
+    Transmit DMA Keeps The Time With A Short Quantum
+
+Pasted Line Overruns Without Reader
+    [Tags]    U4
+    Pasted Line Overruns Without Reader
+
+DMAONERR Continues After ICR
+    [Tags]    U22
+    DMAONERR Continues After ICR
+
+Receive DMA Starts With UARTEN
+    [Tags]    U22
+    Receive DMA Starts With UARTEN
+
+ICR Before The Timeout Does Not Restart It
+    [Tags]    U5
+    ICR Before The Timeout Does Not Restart It
+
+Loopback Connects RTS To CTS
+    [Tags]    U9
+    Loopback Connects RTS To CTS
+
+Busy Lasts As Long As BRK
+    [Tags]    U17
+    Busy Lasts As Long As BRK
+
+BRK Pulls The Pin Low
+    [Tags]    U17
+    BRK Pulls The Pin Low
+
+Loopback DMA 256 Characters
+    [Tags]    U9
+    Loopback DMA 256 Characters
+
+Receive Works After Reset In A Character
+    [Tags]    U2
+    Receive Works After Reset In A Character
+
+BRK Waits For The End Of The Character
+    [Tags]    U17
+    BRK Waits For The End Of The Character
+
+Write Of RSR Keeps The Interrupt
+    [Tags]    U4
+    Write Of RSR Keeps The Interrupt

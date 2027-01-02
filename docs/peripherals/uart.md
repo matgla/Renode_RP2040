@@ -41,16 +41,24 @@ sysbus.uart0 SendBreakToReceiver
 - RX FIFO of 32 places (1 without `FEN`), `RXFF`, overrun: the new
   character is lost, `OE` is set at once in `RIS` and `RSR` and in `DR`
   of the next stored character
-- Receive, transmit and receive-timeout interrupts follow transitions of
-  the level at the trigger, `ICR` clears them only. `TXRIS`/`RXRIS`
-  follow `IFLS` changes as level changes
+- Receive and transmit interrupts follow transitions of the level at the
+  trigger, also when a write of `IFLS` moves it. Without the FIFO `TXRIS`
+  is set when the waiting place gets empty. `ICR` clears them only
+- The receive timeout comes 32 bits after the last character, only with
+  `RTIM` in `IMSC`. `ICR` before it does not restart it
+- `FEN` 1 -> 0 empties both FIFOs
 - Transfers by the DMA: RX requests are the stored characters, TX
-  requests are the free places, without the enable bit or `UARTEN`,
-  TX also without `TXE`. `DMAONERR` stops RX requests while an error
-  is set in `RIS`
-- Loopback, word lengths 5-8 bits, framing, parity, break and overrun
-  errors in `DR` and `RSR`
-- Pins: TX is driven high on an idle line, RTS follows `CR.RTS`
+  requests are the free places. There are none without the enable bit or
+  with `UARTEN` = 0, for TX also with `TXE` = 0. `DMAONERR` stops RX
+  requests while an error is set in `RIS`, `ICR` starts them again
+- Word lengths 5-8 bits. Framing, parity, break and overrun errors in
+  `DR`, `RSR` and `RIS`. A write of `RSR` does not clear `RIS`
+- Loopback, with RTS, DTR, OUT1 and OUT2 connected to CTS, DSR, DCD and RI
+- Pins: TX is high on an idle line and low in a break (`BRK`), RTS follows
+  `CR.RTS`
+- CTS: the level of the pin is in `FR`, a change sets `CTSRIS`, and with
+  `CTSEN` a high level stops the next character. Without a CTS pin the
+  line is low
 
 ## Limitations
 
@@ -58,8 +66,8 @@ sysbus.uart0 SendBreakToReceiver
 
 - RX is not decoded from the pins, and TX does not emit bit edges, so
   two UARTs wired by pins do not talk to each other, and `pio/uart_rx`
-  and `pio/uart_tx` do not work yet. `CTS`/`RTS` flow control and break
-  on the line are not modelled: without a CTS pin the line is high
+  and `pio/uart_tx` do not work yet
+- `RTSEN`: the RTS pin does not follow the level of the RX FIFO
 - IrDA and modem lines other than CTS and RTS
 
 **Differ from the hardware**
@@ -70,14 +78,19 @@ sysbus.uart0 SendBreakToReceiver
   `tests/hardware/uart_questions`. This is left out on purpose:
   `WriteChar` and the terminals of Renode work without configured pins,
   and the break would put an extra character in front of their input
+- A change of CTS starts a waiting character at the end of the quantum
+- A character received in loopback or from Renode is in the FIFO at the end
+  of its stop bit, on RP2350 0.25 bit earlier
+- Characters sent in loopback do not reach the terminals of Renode
+- `DMAONERR`: a channel that already waits does not get the character with
+  the error, on RP2350 it does
 - Reset by RESETS. `uart_init` resets the block, the model keeps its
   state (`docs/todo.md`)
 
 ## Tests
 
 - `tests/unit/uart`: receiving, DMA requests, reset, UART1, on both
-  chips. Tests with the tag `robot:skip-on-failure` show the
-  differences from the hardware
+  chips, times, trigger levels, errors, loopback, CTS and break
 - `tests/hardware/uart_questions`: the behaviour measured on RP2350
 - `tests/testcases/hello_world/serial`, `tests/testcases/rp2350/hello_world/serial`
 - Most of the other tests read the output of the UART

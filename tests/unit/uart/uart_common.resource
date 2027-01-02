@@ -391,7 +391,7 @@ Empty Data Register Reads Zero
     UART Should Be    ${UARTDR}    0x5a
     UART Should Be    ${UARTDR}    0
 
-# --- Reproductions: expected behaviour, tagged robot:skip-on-failure until fixed ---
+# --- Expected behaviour, each was a bug once ---
 # Un is the number of the bug in plans/generalization/PLAN_uart.txt
 
 Baud Rate Comes From The Peripheral Clock
@@ -640,3 +640,242 @@ Receive DMA Needs Enabled Uart
     Start Receive Channel    4
     Wait
     Transfers Left Should Be    1    4
+
+# --- Errors, pins and details found in the review of the model ---
+
+Receive Timeout Interrupts The Core Without Polling
+    [Documentation]    U5 [HW Q6] No register is read before the interrupt.
+    Write UART    ${UARTIMSC}    ${RTI}
+    Receive    0x41
+    Run For    0.002
+    Nvic Pending Bit Should Be    0    ${IRQ0}    1
+
+Framing Error Comes With Its Character
+    [Documentation]    U11 [HW Q12, Q13] FERIS at once, RSR with the read of DR.
+    Execute Command    sysbus.uart0 WriteFrame 0x41 true false
+    Run For    0.0002
+    UART Should Be    ${UARTRSR}    0
+    Bits Should Be    ${UARTRIS}    0x780    0x80
+    UART Should Be    ${UARTDR}    0x141
+    UART Should Be    ${UARTRSR}    0x1
+
+Parity Error Comes With Its Character
+    [Documentation]    U11 [HW Q12, Q13]
+    Execute Command    sysbus.uart0 WriteFrame 0x41 false true
+    Run For    0.0002
+    Bits Should Be    ${UARTRIS}    0x780    0x100
+    UART Should Be    ${UARTDR}    0x241
+    UART Should Be    ${UARTRSR}    0x2
+
+Break Comes As One Character
+    [Documentation]    U11 [HW Q12]
+    Execute Command    sysbus.uart0 SendBreakToReceiver
+    Run For    0.0002
+    Bits Should Be    ${UARTRIS}    0x780    0x280
+    UART Should Be    ${UARTDR}    0x500
+    UART Should Be    ${UARTRSR}    0x5
+    # Odd parity, PE too
+    Write UART    ${UARTLCR_H}    0x72
+    Execute Command    sysbus.uart0 SendBreakToReceiver
+    Run For    0.0002
+    UART Should Be    ${UARTDR}    0x700
+
+Write Of The Level Sets The Transmit Interrupt
+    [Documentation]    U6 [HW Q4] 10 characters in the FIFO, the trigger goes from 8 to 16.
+    Write UART    ${UARTIFLS}    0x11
+    Send    11
+    Bits Should Be    ${UARTRIS}    ${TXI}    0
+    Write UART    ${UARTIFLS}    0x12
+    Bits Should Be    ${UARTRIS}    ${TXI}    ${TXI}
+
+Write Of The Level Sets The Receive Interrupt
+    [Documentation]    U3 [HW Q5] 5 characters, the trigger goes from 16 to 4 and back.
+    Receive Slowly    5
+    Write UART    ${UARTIFLS}    0x02
+    Bits Should Be    ${UARTRIS}    ${RXI}    ${RXI}
+    Write UART    ${UARTIFLS}    0x12
+    Bits Should Be    ${UARTRIS}    ${RXI}    0
+
+Transmit Interrupt Without The FIFO After One Character
+    [Documentation]    U6 [HW Q4]
+    Configure UART    ${UART0}    ${NO_FIFO}
+    Write UART    ${UARTICR}    0x7ff
+    Send    1
+    Run For    0.0002
+    Bits Should Be    ${UARTRIS}    ${TXI}    ${TXI}
+
+Transmit Interrupt Without The FIFO After Two Characters
+    [Documentation]    U6 [HW Q4]
+    Configure UART    ${UART0}    ${NO_FIFO}
+    Write UART    ${UARTICR}    0x7ff
+    Send    2
+    Run For    0.0003
+    Bits Should Be    ${UARTRIS}    ${TXI}    ${TXI}
+
+Disabling The FIFO Empties The Transmit FIFO
+    [Documentation]    U21 [HW Q10]
+    Write UART    ${UARTCR}    0x201
+    Send    5
+    Write UART    ${UARTLCR_H}    ${NO_FIFO}
+    Bits Should Be    ${UARTFR}    ${TXFE}    ${TXFE}
+
+CTS Released Starts The Waiting Character
+    [Documentation]    U17 [HW Q16]
+    Select UART Pins
+    Execute Command    sysbus.gpio OnGPIO 2 true
+    Write UART    ${UARTCR}    0x8301
+    Send    1
+    Run For    0.001
+    Bits Should Be    ${UARTFR}    0x88    0x08    CTS high
+    Execute Command    sysbus.gpio OnGPIO 2 false
+    Run For    0.001
+    Bits Should Be    ${UARTFR}    0x88    0x80    CTS low
+
+CTS Pin Is In FR
+    [Documentation]    U17 [HW Q16] A high pin reads 0. Every change sets CTSRIS.
+    Select UART Pins
+    Bits Should Be    ${UARTFR}    0x1    1
+    FOR    ${level}    ${flag}    IN    true    0    false    1
+        Write UART    ${UARTICR}    0x7ff
+        Execute Command    sysbus.gpio OnGPIO 2 ${level}
+        Bits Should Be    ${UARTFR}    0x1    ${flag}
+        UART Should Be    ${UARTRIS}    0x2
+    END
+
+Transmit DMA Keeps The Time With A Long Quantum
+    [Documentation]    U8 100 us, longer than a character.
+    Execute Command    emulation SetGlobalQuantum "0.0001"
+    Transmit DMA Keeps The Time Of The Line
+
+Transmit DMA Keeps The Time With A Short Quantum
+    [Documentation]    U8 1 us.
+    Execute Command    emulation SetGlobalQuantum "0.000001"
+    Transmit DMA Keeps The Time Of The Line
+
+Pasted Line Overruns Without Reader
+    [Documentation]    U4 WriteChar of 100 characters at once, nobody reads.
+    FOR    ${i}    IN RANGE    100
+        Receive    ${i}
+    END
+    Run For    0.01
+    Bits Should Be    ${UARTRIS}    ${OEI}    ${OEI}
+    ${v}=    Drain
+    ${e}=    Evaluate    list(range(32))
+    Should Be Equal    ${v}    ${e}
+
+DMAONERR Continues After ICR
+    [Documentation]    U22 [HW Q17]
+    Write UART    ${UARTDMACR}    5
+    Execute Command    sysbus.uart0 WriteFrame 0x31 true false
+    Receive    0x32    0x33
+    Run For    0.001
+    Start Receive Channel    3
+    Wait
+    Transfers Left Should Be    1    3
+    Write UART    ${UARTICR}    0x7ff
+    Wait
+    Transfers Left Should Be    1    0
+
+Receive DMA Starts With UARTEN
+    [Documentation]    U22 [HW Q17]
+    Receive    0x31    0x32    0x33    0x34
+    Run For    0.001
+    Write UART    ${UARTCR}    0x300
+    Write UART    ${UARTDMACR}    1
+    Start Receive Channel    4
+    Wait
+    Write UART    ${UARTCR}    ${ENABLED}
+    Wait
+    Transfers Left Should Be    1    0
+
+ICR Before The Timeout Does Not Restart It
+    [Documentation]    U5 [HW Q6]
+    Write UART    ${UARTIMSC}    ${RTI}
+    Receive    0x41
+    Run For    0.0002
+    Write UART    ${UARTICR}    ${RTI}
+    Run For    0.00012
+    Bits Should Be    ${UARTRIS}    ${RTI}    ${RTI}
+
+Loopback Connects RTS To CTS
+    [Documentation]    U9 [HW Q14] Also DTR to DSR, OUT1 to DCD and OUT2 to RI.
+    # DTR, RTS, OUT1, OUT2 in CR and the modem bits of FR
+    FOR    ${cr}    ${flags}    IN    0    0    0x400    0x2    0x800    0x1    0x1000    0x4    0x2000    0x100
+        ${value}=    Evaluate    hex(${LOOPBACK} | ${cr})
+        Write UART    ${UARTCR}    ${value}
+        Bits Should Be    ${UARTFR}    0x107    ${flags}    CR ${value}
+    END
+
+Busy Lasts As Long As BRK
+    [Documentation]    U17 [HW Q15]
+    Write UART    ${UARTLCR_H}    0x71
+    Run For    0.001
+    Bits Should Be    ${UARTFR}    0x8    0x8
+    Write UART    ${UARTLCR_H}    ${FIFO}
+    Bits Should Be    ${UARTFR}    0x8    0
+
+BRK Pulls The Pin Low
+    [Documentation]    U17 [HW Q15] No effect with UARTEN = 0.
+    Select UART Pins
+    Write UART    ${UARTLCR_H}    0x71
+    Pin Should Be    0    False
+    Write UART    ${UARTLCR_H}    ${FIFO}
+    Pin Should Be    0    True
+    Write UART    ${UARTCR}    0x300
+    Write UART    ${UARTLCR_H}    0x71
+    Pin Should Be    0    True
+
+Loopback DMA 256 Characters
+    [Documentation]    U9 The DMA in both directions.
+    Write UART    ${UARTCR}    ${LOOPBACK}
+    Write UART    ${UARTDMACR}    3
+    FOR    ${i}    IN RANGE    64
+        ${w}=    Evaluate    hex(sum(((4*${i}+k)&0xff)<<(8*k) for k in range(4)))
+        Execute Command    sysbus WriteDoubleWord ${${BUFFER}+4*${i}} ${w}
+    END
+    Start Channel    1    ${UART0}    ${DESTINATION}    256    ${${DREQ0_TX} + 1}
+    Start Channel    0    ${BUFFER}    ${UART0}    256    ${DREQ0_TX}
+    Run For    0.03
+    Transfers Left Should Be    1    0
+    FOR    ${i}    IN RANGE    64
+        ${w}=    Evaluate    sum(((4*${i}+k)&0xff)<<(8*k) for k in range(4))
+        ${v}=    Execute Command    sysbus ReadDoubleWord ${${DESTINATION}+4*${i}}
+        Should Be Equal As Integers    ${v.strip()}    ${w}
+    END
+
+Receive Works After Reset In A Character
+    Send    3
+    Run For    0.00004
+    Execute Command    machine Reset
+    Prepare Clock
+    Configure UART    ${UART0}
+    Bits Should Be    ${UARTFR}    0x98    0x90
+    Receive    0x42
+    Run For    0.0002
+    UART Should Be    ${UARTDR}    0x42
+
+BRK Waits For The End Of The Character
+    [Documentation]    U17 [HW Q15] Then the second character waits until one bit after the break.
+    Select UART Pins
+    Send    2    0x55
+    Write UART    ${UARTLCR_H}    0x71
+    Pin Should Be    0    True
+    Run For    0.0001
+    Pin Should Be    0    False
+    Bits Should Be    ${UARTFR}    0x88    0x8    in the break
+    Write UART    ${UARTLCR_H}    ${FIFO}
+    Pin Should Be    0    True
+    Run For    0.00009
+    Bits Should Be    ${UARTFR}    0x88    0x88    a character takes 86.9 us and the gap 8.7 us
+    Run For    0.00002
+    Bits Should Be    ${UARTFR}    0x88    0x80    sent
+
+Write Of RSR Keeps The Interrupt
+    [Documentation]    U4 [HW Q7] RSR is cleared, OERIS stays until ICR.
+    Receive Slowly    33
+    UART Should Be    ${UARTRSR}    0x8
+    Write UART    ${UARTRSR}    0
+    UART Should Be    ${UARTRSR}    0
+    Bits Should Be    ${UARTRIS}    ${OEI}    ${OEI}
+    Write UART    ${UARTICR}    ${OEI}
+    Bits Should Be    ${UARTRIS}    ${OEI}    0
