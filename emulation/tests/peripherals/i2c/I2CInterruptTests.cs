@@ -139,7 +139,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
 
         #region TX_OVER Interrupt Tests
 
-        [Fact(Skip = "The model sends every byte immediately, so the TX FIFO cannot overflow")]
+        [Fact]
         public void TX_OVER_OverflowCondition_TriggersInterrupt()
         {
             // Arrange
@@ -150,7 +150,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             // Act - fill TX FIFO beyond capacity
             for (int i = 0; i < 20; i++)
             {
-                WriteDataCommand((byte)i);
+                WriteDataCommand((byte)i, wait: false);
             }
 
             // Assert

@@ -13,6 +13,7 @@ using Antmicro.Renode.Peripherals.Bus;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Clocks;
 using Antmicro.Renode.Peripherals.I2C;
+using Antmicro.Renode.Time;
 using Xunit;
 
 namespace Antmicro.Renode.Tests.Peripherals.I2C
@@ -40,7 +41,7 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             Machine = new Machine();
             Gpio = new RP2040GPIO(Machine, 30, 2, GpioAddress);
             Clocks = new MockClocks();
-            I2C = new RP2040I2C(Machine, Gpio, i2cId, Clocks);
+            I2C = new RP2040I2C(Machine, Gpio, i2cId, Clocks, i2cId == 0 ? I2C0Address : I2C1Address);
             // Devices can be attached only to a controller that is registered in the machine
             Machine.SystemBus.Register(I2C, new BusRangeRegistration(i2cId == 0 ? I2C0Address : I2C1Address, 0x1000));
         }
@@ -79,14 +80,17 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         /// </summary>
         protected void SetTargetAddress(byte address)
         {
-            // IC_TAR: Set target address
+            // IC_TAR: Set target address. It can be written only while the controller is disabled
+            var enable = I2C.ReadDoubleWord(0x6C);
+            I2C.WriteDoubleWord(0x6C, 0);
             I2C.WriteDoubleWord(0x04, (uint)address);
+            I2C.WriteDoubleWord(0x6C, enable);
         }
 
         /// <summary>
-        /// Writes data to the I2C data/command register.
+        /// Writes data to the I2C data/command register and, if not told otherwise, waits until it is transferred.
         /// </summary>
-        protected void WriteDataCommand(byte data, bool stop = false, bool read = false, bool restart = false)
+        protected void WriteDataCommand(byte data, bool stop = false, bool read = false, bool restart = false, bool wait = true)
         {
             uint value = data;
             if (stop) value |= 0x200;      // STOP bit
@@ -94,6 +98,15 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             if (restart) value |= 0x400;   // RESTART bit
 
             I2C.WriteDoubleWord(0x10, value);
+            if (wait) WaitForTransfer();
+        }
+
+        /// <summary>
+        /// Lets enough virtual time pass for all commands in a full TX FIFO.
+        /// </summary>
+        protected void WaitForTransfer()
+        {
+            ((BaseClockSource)Machine.ClockSource).Advance(TimeInterval.FromMilliseconds(2));
         }
 
         /// <summary>

@@ -105,7 +105,9 @@
     <Compile Include="peripherals/watchdog/rp2350_watchdog.cs" />
     
     <!-- I2C -->
+    <Compile Include="peripherals/i2c/rp_i2c_base.cs" />
     <Compile Include="peripherals/i2c/rp2040_i2c.cs" />
+    <Compile Include="peripherals/i2c/rp2350_i2c.cs" />
     
     <!-- USB -->
     <Compile Include="peripherals/usb/rp2040_usb.cs" />

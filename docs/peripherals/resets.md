@@ -6,7 +6,7 @@ The common implementation is `RpResetsBase` (`emulation/peripherals/resets/rp_re
 | :--- | :--- | :--- |
 | Address | `0x4000c000` | `0x40020000` |
 | Blocks | 25 | 29 |
-| Blocks with a model | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER, UART0/1 | ADC, DMA, IO_BANK0, PADS_BANK0, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER0/1, UART0/1 |
+| Blocks with a model | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER, UART0/1 | ADC, DMA, I2C0/1, IO_BANK0, PADS_BANK0, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER0/1, UART0/1 |
 
 ## Peripherals without firmware
 
@@ -47,6 +47,6 @@ Measured on RP2350B with [`tests/hardware/resets_questions`](../../tests/hardwar
 
 ## Tests
 
-- `tests/unit/resets` on both chips. I2C only on RP2040, RP2350 has no model of it. The reset of the PIO in the middle of work is tested on RP2040 only
+- `tests/unit/resets` on both chips. I2C only on RP2040. The reset of the PIO in the middle of work is tested on RP2040 only
 - `tests/unit/boot`, and every firmware of the integration tests, which releases its blocks itself
 - `tests/hardware/resets_questions`

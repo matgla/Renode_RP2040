@@ -214,20 +214,26 @@ dma:
 i2c0: I2C.RP2040I2C @ sysbus 0x40044000 {
     gpio: gpio;
     id: 0;
-    clocks: clocks
+    clocks: clocks;
+    address: 0x40044000
 }
 
 i2c0:
-    IRQ -> nvic0@23
+    IRQ -> nvic0@23 | nvic1@23
+    DMATransmitRequest -> dma@32
+    DMAReceiveRequest -> dma@33
 
 i2c1: I2C.RP2040I2C @ sysbus 0x40048000 {
     gpio: gpio;
     id: 1;
-    clocks: clocks
+    clocks: clocks;
+    address: 0x40048000
 }
 
 i2c1:
-    IRQ -> nvic0@24
+    IRQ -> nvic0@24 | nvic1@24
+    DMATransmitRequest -> dma@34
+    DMAReceiveRequest -> dma@35
 
 pwm: Miscellaneous.RP2040PWM @ sysbus 0x40050000 {
     address: 0x40050000;

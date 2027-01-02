@@ -1,3 +1,5 @@
 using "../../../../boards/raspberry_pico.repl"
 
-slave_mem: I2C.I2CEEPROM @ i2c1 0x17
+// GPIO4 (SDA) is wired to GPIO6, GPIO5 (SCL) to GPIO7: the example uses i2c0 as the slave and i2c1 as the master
+i2c1:
+    WiredTo: i2c0

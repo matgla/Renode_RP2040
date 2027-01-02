@@ -1,10 +1,10 @@
 # I2C Peripheral Unit Testing Guide
 
-This document describes the unit testing architecture for the RP2040 I2C peripheral implementation.
+This document describes the unit testing architecture for the I2C controllers of RP2040 and RP2350.
 
 ## Overview
 
-The I2C peripheral (`rp2040_i2c.cs`) is tested using a **hybrid approach** that combines:
+The I2C peripheral (`rp_i2c_base.cs`) is tested using a **hybrid approach** that combines:
 
 1. **C# Unit Tests** - Fast, isolated tests for register operations and internal logic
 2. **Renode Python Tests** - Integration tests running inside the Renode environment
@@ -50,10 +50,12 @@ The C# unit test infrastructure is in place with:
 The I2C tests in `I2CFifoTests`, `I2CInterruptTests` and `I2CProtocolTests` run the real `RP2040I2C` and
 `RP2040GPIO` on a Renode machine without CPUs; only the clocks and the devices on the bus are mocked.
 
-**72 tests passing, 1 skipped** (`TX_OVER`: the model sends every byte immediately, so the TX FIFO cannot overflow):
+Transfers take virtual time. `WriteDataCommand` lets it pass until the command is transferred, except with `wait: false`.
+
+- `I2CTwoControllersTests` (60) - RP2350, one controller as the master and one as the slave. The expected values are read on a Pico 2
 
 - `I2CFifoTests` (15) - FIFO levels, status flags and thresholds
-- `I2CInterruptTests` (19, 1 skipped) - raising, masking and clearing interrupts
+- `I2CInterruptTests` (19) - raising, masking and clearing interrupts
 - `I2CProtocolTests` (18) - transfers, addressing and aborts
 
 **I2C Mock Tests (10):**

@@ -32,6 +32,7 @@
     <Compile Include="tests\peripherals\i2c\I2CFifoTests.cs" />
     <Compile Include="tests\peripherals\i2c\I2CInterruptTests.cs" />
     <Compile Include="tests\peripherals\i2c\I2CProtocolTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CTwoControllersTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
     <Compile Include="tests\peripherals\i2c\ExternalsTests.cs" />
     <!-- PIO Test files -->

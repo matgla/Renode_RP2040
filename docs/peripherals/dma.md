@@ -22,7 +22,8 @@ Transfer requests (DREQ):
 | Permanent (`0x3f`) | ✅ | ✅ |
 | PWM wrap | ✅ 24-31 | ✅ 32-43 |
 | SPI | ✅ 16-19 | ✅ 24-27 |
-| I2C, XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
+| I2C | ✅ 32-35 | ✅ 44-47 |
+| XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
 
 ## What works
 
