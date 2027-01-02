@@ -13,16 +13,20 @@
 using System;
 
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // What the pin side needs from a PIO model
-    public interface IPioBlock
+    public interface IPioBlock : IPinClock
     {
         // Before input levels may change. The block has to finish the past cycles with the old ones, it can't do it in OnPinsChanged
         // because the pins are locked then
         void OnPinsChanging();
+
+        // The same for a change that belongs to the given moment
+        void OnPinsChanging(TimeInterval time) => OnPinsChanging();
 
         // Has to be called for every change of input levels, mask selects the changed pins.
         // cycle is known when another PIO made the change

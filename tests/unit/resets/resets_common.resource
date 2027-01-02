@@ -227,10 +227,14 @@ Uart Is Reset While It Sends
     Write    ${UART0_BASE}    0x48    3
     Write    ${UART0_BASE}    0x30    0x301
     Write    ${UART0_BASE}    0x38    0x70
+    # RXRIS from 4 characters on
+    Write    ${UART0_BASE}    0x34    0
     FOR    ${_}    IN RANGE    8
         Execute Command    sysbus.uart0 WriteChar 0x55
         Write    ${UART0_BASE}    0x0    0x55
     END
+    # A half of the characters, each takes 0.9 ms
+    Run For    0.004
     Line Should Be    uart0 IRQ    True
     Pulse    ${UART0_BIT}
     Line Should Be    uart0 IRQ    False

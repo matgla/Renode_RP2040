@@ -61,7 +61,7 @@ sysbus.gpio GetGpioState 2
 **Do not work**
 
 - Waking from dormant itself is not modelled; only its interrupt registers work
-- `UART` and `I2C` do not drive their pins. Only SIO, PIO, SPI, PWM and the clock outputs do
+- `I2C` does not drive its pins
 
 **Differ from the hardware**
 

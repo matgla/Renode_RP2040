@@ -7,14 +7,16 @@
  */
 
 using Antmicro.Renode.Core;
+using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Peripherals.Miscellaneous;
 
 namespace Antmicro.Renode.Peripherals.UART
 {
     // The UART is the same on both chips; only its name differs.
     public class RP2040Uart : RpUartBase
     {
-        public RP2040Uart(IMachine machine, ulong address, uint fifoSize = 1, uint frequency = 24000000)
-            : base(machine, address, fifoSize, frequency)
+        public RP2040Uart(IMachine machine, ulong address, RpGpioBase gpio, int id, IRPClocks clocks)
+            : base(machine, address, gpio, id, clocks)
         {
         }
     }

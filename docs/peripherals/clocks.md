@@ -55,7 +55,6 @@ sysbus.clocks Gpin0Frequency 10000000
 - Oscillators and PLLs are stable at once, FC0 measures at once
 - Duty cycle, phase and `NUDGE` have no effect
 - The ROSC follows its registers, but the frequency itself is only a model. On a real chip it is different in every piece
-- The baud rate of the [UART](uart.md) does not depend on `clk_peri`
 
 ## Tests
 

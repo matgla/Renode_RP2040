@@ -38,6 +38,8 @@ Capture Samples On Channel
     Write Char On Uart      S
     Wait For Line On Uart   Starting capture                    timeout=1
     Wait For Line On Uart   Done                                timeout=10
+    # The ADC has finished. Printing 1000 samples at 115200 baud takes 0.43 s, too slow with the short quantum
+    Execute Command         emulation SetGlobalQuantum "0.0001"
     FOR    ${sample}    IN   @{samples}
         FOR    ${repeat}    IN RANGE   ${repeats}
             ${l}    Wait For Next Line On Uart                  timeout=1
