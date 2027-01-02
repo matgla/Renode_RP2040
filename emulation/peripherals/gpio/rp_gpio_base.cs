@@ -109,9 +109,23 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 }
                 RebuildFunctionBitmasks();
             }
-            foreach (var callback in resetCallbacks)
+            resetting = true;
+            try
             {
-                callback();
+                foreach (var callback in resetCallbacks)
+                {
+                    callback();
+                }
+            }
+            finally
+            {
+                lock (State)
+                {
+                    edgeLowState = 0;
+                    edgeHighState = 0;
+                    UpdateInterrupts();
+                }
+                resetting = false;
             }
         }
 
@@ -131,8 +145,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             if (IsControlRegister(offset))
             {
-                // WriteControl releases State before function-change callbacks.
-                registers.Write(offset, registers.Read(offset) ^ value);
+                WriteControlAlias(offset, value, ControlAlias.Xor);
                 return;
             }
             lock (State)
@@ -151,7 +164,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             if (IsControlRegister(offset))
             {
-                registers.Write(offset, registers.Read(offset) | value);
+                WriteControlAlias(offset, value, ControlAlias.Set);
                 return;
             }
             lock (State)
@@ -174,7 +187,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             if (IsControlRegister(offset))
             {
-                registers.Write(offset, registers.Read(offset) & ~value);
+                WriteControlAlias(offset, value, ControlAlias.Clear);
                 return;
             }
             lock (State)
@@ -244,19 +257,35 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         }
                     }
                 }
-                return (outputOverrideInverse & bit) != 0 || (outputOverrideLow & bit) != 0 || (outputOverrideHigh & bit) != 0
+                return (forcedOutputDisable & bit) != 0
+                    || (outputOverrideInverse & bit) != 0 || (outputOverrideLow & bit) != 0 || (outputOverrideHigh & bit) != 0
                     || (outputEnableOverrideInverse & bit) != 0 || (outputEnableOverrideDisable & bit) != 0 || (outputEnableOverrideEnable & bit) != 0
                     || HasListeners(pins[pin]);
             }
         }
 
-        // Edges of a pin that is not watched may be left out, this keeps their trace in INTR
+        // Unwatched pins use the PIO/PWM fast path and keep their raw trace in
+        // INTR. Watched pins are driven through Update, which latches only edges
+        // that actually reach the interrupt level (not raw edges stopped by OD).
         public void LatchEdges(ulong rose, ulong fell)
         {
             lock (State)
             {
-                edgeHighState |= rose & validMask;
-                edgeLowState |= fell & validMask;
+                if (!resetting)
+                {
+                    ulong watched = 0;
+                    ulong events = (rose | fell) & validMask;
+                    for (ulong remaining = events; remaining != 0; remaining &= remaining - 1)
+                    {
+                        int pin = TrailingZeroCount(remaining);
+                        if (IsPinWatched(pin))
+                        {
+                            watched |= Bit(pin);
+                        }
+                    }
+                    edgeHighState |= rose & validMask & ~watched;
+                    edgeLowState |= fell & validMask & ~watched;
+                }
                 UpdateInterrupts();
             }
         }
@@ -340,6 +369,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         protected virtual int InterruptRegistersOffset => NumberOfPins * 8;
         // 8 pins per register
         protected virtual int NumberOfInterruptRegisters => (NumberOfPins + 7) / 8;
+
+        private enum ControlAlias
+        {
+            Xor,
+            Set,
+            Clear
+        }
 
         private enum OutputOverride
         {
@@ -537,12 +573,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             var select = (int)(value & 0x1f);
             var newOutputOverride = (OutputOverride)((value >> OutputOverrideBit) & 0x3);
             var newOutputEnableOverride = (OutputEnableOverride)((value >> OutputEnableOverrideBit) & 0x3);
-            var previousFunction = GetFunction(pin);
-            var functionChanged = functionSelect[pin] != select;
+            // An alias calls this method with State already held. Its caller
+            // finishes the callbacks and Update after releasing the lock.
+            bool deferCallbacks = Monitor.IsEntered(State);
             PrepareLevelChange();
             RpGpioFunction function;
+            bool functionChanged;
             lock (State)
             {
+                var previousFunction = GetFunction(pin);
+                functionChanged = functionSelect[pin] != select;
                 SetOutputOverride(pin, newOutputOverride);
                 SetOutputEnableOverride(pin, newOutputEnableOverride);
                 if (functionChanged)
@@ -577,6 +617,42 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             this.NoisyLog("GPIO{0}: has function: {1}", pin, function);
             // Without the lock: SIO takes its own lock first, then the lock of State
+            if (functionChanged && !deferCallbacks)
+            {
+                foreach (var action in functionSelectCallbacks)
+                {
+                    action(pin, function);
+                }
+            }
+            if (!deferCallbacks)
+            {
+                Update(Bit(pin));
+            }
+        }
+
+        private void WriteControlAlias(long offset, uint value, ControlAlias alias)
+        {
+            int pin = (int)((offset - 4) / 8);
+            PrepareLevelChange();
+            bool functionChanged;
+            RpGpioFunction function;
+            lock (State)
+            {
+                uint current = registers.Read(offset);
+                uint result;
+                switch (alias)
+                {
+                    case ControlAlias.Xor: result = current ^ value; break;
+                    case ControlAlias.Set: result = current | value; break;
+                    default: result = current & ~value; break;
+                }
+                int previousSelect = functionSelect[pin];
+                // WriteControl sees that State is held and defers its callbacks
+                // and Update to this method.
+                registers.Write(offset, result);
+                functionChanged = previousSelect != functionSelect[pin];
+                function = GetFunction(pin);
+            }
             if (functionChanged)
             {
                 foreach (var action in functionSelectCallbacks)
@@ -778,10 +854,21 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             PrepareLevelChange();
             lock (State)
             {
+                var bit = Bit(pin);
+                bool pullsChanged = ((pullDown & bit) != 0) != down || ((pullUp & bit) != 0) != up;
+                bool outputDisableChanged = ((forcedOutputDisable & bit) != 0) != outputDisabled;
                 SetMaskBit(ref pullDown, pin, down);
                 SetMaskBit(ref pullUp, pin, up);
                 SetMaskBit(ref forcedOutputDisable, pin, outputDisabled);
-                SetPullUpdate(pin);
+                if (pullsChanged || outputDisabled && outputDisableChanged)
+                {
+                    SetPullUpdate(pin);
+                }
+                else
+                {
+                    pullUpdate &= ~bit;
+                    pullUpdateLevel &= ~bit;
+                }
             }
             Update(Bit(pin));
         }
@@ -791,8 +878,18 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             PrepareLevelChange();
             lock (State)
             {
+                var bit = Bit(pin);
+                bool changed = ((pullDown & bit) != 0) != state;
                 SetMaskBit(ref pullDown, pin, state);
-                SetPullUpdate(pin);
+                if (changed)
+                {
+                    SetPullUpdate(pin);
+                }
+                else
+                {
+                    pullUpdate &= ~bit;
+                    pullUpdateLevel &= ~bit;
+                }
             }
             Update(Bit(pin));
         }
@@ -802,8 +899,18 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             PrepareLevelChange();
             lock (State)
             {
+                var bit = Bit(pin);
+                bool changed = ((pullUp & bit) != 0) != state;
                 SetMaskBit(ref pullUp, pin, state);
-                SetPullUpdate(pin);
+                if (changed)
+                {
+                    SetPullUpdate(pin);
+                }
+                else
+                {
+                    pullUpdate &= ~bit;
+                    pullUpdateLevel &= ~bit;
+                }
             }
             Update(Bit(pin));
         }
@@ -1152,8 +1259,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     int pin = TrailingZeroCount(remaining);
                     State[pin] = (newPadLevel & Bit(pin)) != 0;
                 }
-                edgeHighState |= inputChanged & inputLevel;
-                edgeLowState |= inputChanged & ~inputLevel;
+                if (!resetting)
+                {
+                    edgeHighState |= inputChanged & inputLevel;
+                    edgeLowState |= inputChanged & ~inputLevel;
+                }
                 directDrive &= ~mask;
                 directOutput &= ~mask;
                 pullUpdate &= ~mask;
@@ -1394,6 +1504,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // A pull write is the one update that may replace an unknown output level.
         private ulong pullUpdate;
         private ulong pullUpdateLevel;
+        // Reset pad callbacks establish levels without creating interrupt edges.
+        private bool resetting;
         // Level at the pad, and the levels seen by input and interrupt logic.
         private ulong padLevel;
         private ulong inputLevel;

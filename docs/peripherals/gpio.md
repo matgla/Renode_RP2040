@@ -43,7 +43,8 @@ sysbus.gpio GetGpioState 2
 - Function select with the tables of both chips
 - Level and edge interrupts of every pin for both cores, also forced ones
 - Plain, XOR and CLEAR writes to `INTR` clear only the named edge events; SET clears nothing. Interrupt register updates are serialized with pin updates
-- Pull-ups and pull-downs, including bus keeper mode when both are enabled. A pad write applies both pulls and OD atomically
+- Pull-ups and pull-downs, including bus keeper mode when both are enabled. A pad write applies both pulls and OD atomically; IE/ISO-only writes retain the level
+- Reset pad values do not create `INTR` edges. OD pins are watched by PIO, and raw edges stopped by OD are not latched
 - Pad reset values, including SWCLK/SWD and the RP2040 QSPI pads, also after `machine Reset`
 - Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; only the last two affect the pin in later steps
 - `OUTOVER` and `OEOVER`, and `STATUS` fields for the peripheral and pad sides of the output and input paths

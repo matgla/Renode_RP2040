@@ -194,6 +194,22 @@ G9 Interrupt Register Aliases Are Atomic
     [Tags]    G9
     Repro G9 Interrupt Register Aliases Are Atomic
 
+Step 3 Control Aliases Are Atomic
+    Repro Step 3 Control Aliases Are Atomic
+
+Step 3 Pad Metadata Does Not Apply Pulls
+    Repro Step 3 Pad Metadata Does Not Apply Pulls
+
+Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+    Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+
+Step 3 Reset Does Not Latch Qspi Pull Up Edge
+    Write Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}    0xFFFFFFFF
+    Execute Command    machine Reset
+    ${value}=    Read Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}
+    ${bits}=    Evaluate    int("${value}", 0) & 0x80
+    Should Be Equal As Integers    ${bits}    0
+
 G10 Input Enable Has Effect
     [Tags]    G10    robot:skip-on-failure
     Repro G10 Input Enable Has Effect

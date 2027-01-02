@@ -155,6 +155,18 @@ G9 Interrupt Register Aliases Are Atomic
     Prepare GPIO For Tests
     Repro G9 Interrupt Register Aliases Are Atomic
 
+Step 3 Control Aliases Are Atomic
+    Prepare GPIO For Tests
+    Repro Step 3 Control Aliases Are Atomic
+
+Step 3 Pad Metadata Does Not Apply Pulls
+    Prepare GPIO For Tests
+    Repro Step 3 Pad Metadata Does Not Apply Pulls
+
+Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+    Prepare GPIO For Tests
+    Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+
 G10 Input Enable Has Effect
     [Tags]    G10    robot:skip-on-failure
     Prepare GPIO For Tests

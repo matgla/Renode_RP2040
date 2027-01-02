@@ -323,6 +323,32 @@ Repro G9 Interrupt Register Aliases Are Atomic
     ${result}=    Execute Command    gpio_irq_race ${PROC0_INTE0}
     Should Be Equal    ${result.strip()}    lost 0
 
+Repro Step 3 Control Aliases Are Atomic
+    Execute Command    include @${CURDIR}/gpio_irq_race.py
+    ${result}=    Execute Command    gpio_ctrl_race 0x2C
+    Should Be Equal    ${result.strip()}    lost 0
+
+Repro Step 3 Pad Metadata Does Not Apply Pulls
+    Execute Command    sysbus.gpio ReleasePin 5
+    Write Pad Value    5    0x5A
+    Write Register    ${GPIO_BASE}    0x2C    6
+    Execute Command    python "gpio = monitor.Machine['sysbus.gpio']; gpio.SetPinOutput(5, True); gpio.WritePin(5, False)"
+    Write Register    ${GPIO_BASE}    0x2C    2
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Pin Should Be    5    False
+    # Only IE changes. PDE, PUE and OD stay unchanged.
+    Write Pad Value    5    0x1A
+    Pin Should Be    5    False
+    GPIO Register Bits Should Be    ${INTR0}    0xC00000    0
+
+Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+    Write Register    ${GPIO_BASE}    0x2C    6
+    Write Register    ${PADS_BASE}    0x18    0xD6
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Execute Command    include @${CURDIR}/gpio_od_edges.py
+    ${result}=    Execute Command    gpio_od_edges ${INTR0}
+    Should Be Equal    ${result.strip()}    watched 1 edges 0
+
 Repro G10 Input Enable Has Effect
     Drive Pin With SIO    7    1
     Write Pad Value    7    0
