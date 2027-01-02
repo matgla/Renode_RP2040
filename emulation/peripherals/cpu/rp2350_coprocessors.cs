@@ -28,8 +28,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // and hooks them for the next execution.
     //
     // p0 - GPIO coprocessor: fast access to SIO GPIO registers of the executing core.
-    // p4 - DCP (double coprocessor): only the engaged flag read done by SDK runtime init,
-    //      arithmetic is not emulated yet and is reported as unhandled.
+    // p4 - DCP (double coprocessor), see RP2350DoubleCoprocessor. Each core has two instances,
+    // p5   p4 is the one of the current security state and p5 the Non-secure one. Code runs as
+    //      Secure.
     // p7 - RCP (redundancy coprocessor): used by bootrom for glitch hardening. Canary and
     //      boolean checks always pass, canary reads return 0, salt is reported as
     //      initialised as it is after bootrom boot (core 1 waits for it before it
@@ -41,11 +42,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.machine = machine;
             this.sio = sio;
             cpus = new[] { cpu0, cpu1 };
+            dcps = new[] { new RP2350DoubleCoprocessor(), new RP2350DoubleCoprocessor(), new RP2350DoubleCoprocessor(), new RP2350DoubleCoprocessor() };
             SubscribeStateChanged();
         }
 
         public void Reset()
         {
+            foreach (var dcp in dcps)
+            {
+                dcp.Reset();
+            }
         }
 
         // Code that the startup of a program copies from flash (source) to RAM (target). Its instructions are hooked at the target
@@ -154,7 +160,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 return false;
             }
             var coprocessor = (secondHalfword >> 8) & 0xf;
-            return coprocessor == GpioCoprocessor || coprocessor == DcpCoprocessor || coprocessor == RcpCoprocessor;
+            return coprocessor == GpioCoprocessor || coprocessor == DcpCoprocessor || coprocessor == NonSecureDcpCoprocessor || coprocessor == RcpCoprocessor;
         }
 
         private bool Hook(ulong address)
@@ -202,6 +208,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         EmulateGpio(cpu, next, firstHalfword, secondHalfword);
                         break;
                     case DcpCoprocessor:
+                    case NonSecureDcpCoprocessor:
                         EmulateDcp(cpu, next, firstHalfword, secondHalfword);
                         break;
                     default:
@@ -305,11 +312,45 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void EmulateDcp(CortexM cpu, ulong pc, uint firstHalfword, uint secondHalfword)
         {
+            var nonSecure = ((secondHalfword >> 8) & 0xf) == NonSecureDcpCoprocessor;
+            var dcp = dcps[(cpu == cpus[0] ? 0 : 2) + (nonSecure ? 1 : 0)];
+            var rt = (int)((secondHalfword >> 12) & 0xf);
+            var rt2 = (int)(firstHalfword & 0xf);
+            var operation = (secondHalfword >> 4) & 0xf;
+            var crm = secondHalfword & 0xf;
+            // MRC2 and MRRC2 read without a change of the engaged flag
+            var second = (firstHalfword & 0x1000) != 0;
             if (IsMrc(firstHalfword, secondHalfword))
             {
-                // e.g. MRC p4, #0, r0, c0, c0, #1 clearing engaged flag in runtime init
-                cpu.SetRegister((int)((secondHalfword >> 12) & 0xf), 0);
-                return;
+                if ((firstHalfword & 0xEF) == 0 && dcp.TryRead(crm, operation >> 1, second, out var value))
+                {
+                    SetRegisterOrFlags(cpu, rt, value);
+                    return;
+                }
+            }
+            else if (IsMrrc(firstHalfword))
+            {
+                if (dcp.TryRead(operation, crm, second, out var low, out var high))
+                {
+                    cpu.SetRegister(rt, low);
+                    cpu.SetRegister(rt2, high);
+                    return;
+                }
+            }
+            else if (!second && IsMcrr(firstHalfword))
+            {
+                if (dcp.TryWrite(operation, crm, Register(cpu, rt), Register(cpu, rt2)))
+                {
+                    return;
+                }
+            }
+            else if (!second && IsMcrOrMrc(firstHalfword) && (secondHalfword & 0x10) == 0)
+            {
+                // CDP
+                if (dcp.TryExecute((firstHalfword >> 4) & 0xf, crm, operation >> 1))
+                {
+                    return;
+                }
             }
             ReportUnhandled(cpu, pc, firstHalfword, secondHalfword);
         }
@@ -373,18 +414,25 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // MRC p7, #1, Rt, c0, c0, #0: salt status of the executing core as a boolean
             // pattern, otherwise a canary value which can be anything as checks always pass
             var value = opc1 == 1 ? RcpTrue : 0u;
-            if (rt == 15)
+            SetRegisterOrFlags(cpu, rt, value);
+        }
+
+        // Result of MRC
+        private static void SetRegisterOrFlags(CortexM cpu, int register, uint value)
+        {
+            if (register == 15)
             {
                 // APSR_nzcv destination, bits 31:28 of the value land in NZCV flags
                 cpu.CPSR = (cpu.CPSR & ~ApsrFlagsMask) | (value & ApsrFlagsMask);
                 return;
             }
-            cpu.SetRegister(rt, value);
+            cpu.SetRegister(register, value);
         }
 
         private readonly IMachine machine;
         private readonly RP2350SIO sio;
         private readonly CortexM[] cpus;
+        private readonly RP2350DoubleCoprocessor[] dcps;
         [UnsafeAccessor(UnsafeAccessorKind.Field, Name = "preOpcodeExecutionHooks")]
         private static extern ref List<Action<ulong, ulong>> PreOpcodeExecutionHooks(TranslationCPU cpu);
 
@@ -406,6 +454,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const ulong CoprocessorSpace = 0xEC00;
         private const uint GpioCoprocessor = 0;
         private const uint DcpCoprocessor = 4;
+        private const uint NonSecureDcpCoprocessor = 5;
         private const uint RcpCoprocessor = 7;
         private const uint ApsrFlagsMask = 0xF0000000;
         // RCP boolean true, salt of both cores is initialised after bootrom boot

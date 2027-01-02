@@ -9,6 +9,7 @@
 - testcases/rp2350/clocks/hello_48MHz/hello_48MHz.robot
 - testcases/rp2350/clocks/hello_gpout/hello_gpout.robot
 - testcases/rp2350/clocks/hello_resus/hello_resus.robot
+- testcases/rp2350/dcp/hello_dcp/hello_dcp.robot
 - testcases/rp2350/divider/hello_divider/hello_divider.robot
 - testcases/rp2350/dma/control_blocks/control_blocks.robot
 - testcases/rp2350/dma/hello_dma/hello_dma.robot

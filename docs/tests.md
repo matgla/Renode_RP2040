@@ -22,6 +22,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [clocks/hello_48MHz](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_48MHz) | ✅ | ✅ |  |
 | [clocks/hello_gpout](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_gpout) | ✅ | ✅ |  |
 | [clocks/hello_resus](https://github.com/raspberrypi/pico-examples/tree/master/clocks/hello_resus) | ✅ | ✅ |  |
+| [dcp/hello_dcp](https://github.com/raspberrypi/pico-examples/tree/master/dcp/hello_dcp) | — | ✅ |  |
 | [divider/hello_divider](https://github.com/raspberrypi/pico-examples/tree/master/divider) | ✅ | ✅ |  |
 | [dma/channel_irq](https://github.com/raspberrypi/pico-examples/tree/master/dma/channel_irq) | ✅ | — |  |
 | [dma/control_blocks](https://github.com/raspberrypi/pico-examples/tree/master/dma/control_blocks) | ✅ | ✅ |  |
@@ -72,7 +73,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | ✅ | ✅ |  |
 | [watchdog/hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | ✅ | ✅ |  |
 
-The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, to avoid floating-point formatting through the unmodelled DCP.
+The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, which prints integers instead of floating-point values.
 
 `pio/manchester_encoding`, `pio/spi` and `pio/i2c` are tested together in `tests/testcases/pio/examples`, all of the RP2350 ones in `tests/testcases/rp2350/pio/examples`.
 
