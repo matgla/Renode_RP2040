@@ -226,7 +226,7 @@ G14 Isolation Keeps The Input Enable
     Repro G14 Isolation Keeps The Input Enable
 
 G16 QSPI Registers Exist
-    [Tags]    G16    robot:skip-on-failure
+    [Tags]    G16
     Repro G16 Qspi Registers Exist
 
 Bootsel Changes Hi Input

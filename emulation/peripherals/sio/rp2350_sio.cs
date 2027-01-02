@@ -17,11 +17,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // Not modelled: interpolators, TMDS encoder, RISC-V MTIME/soft IRQ, GPIO32-47 (RP2350B).
     public class RP2350SIO : RpSioBase
     {
-        public RP2350SIO(Machine machine, RP2350GPIO gpio, ulong address) : base(machine, address, gpio, 4, anyWriteClearsFifoErrors: true)
+        public RP2350SIO(Machine machine, RP2350GPIO gpio, RP2350QspiGPIO gpioQspi, ulong address) : base(machine, address, gpio, 4, anyWriteClearsFifoErrors: true)
         {
             doorbells = new uint[NumberOfCores];
             periNonsec = new uint[NumberOfCores];
             DoorbellIRQ = new[] { new GPIO(), new GPIO() };
+            this.gpioQspi = gpioQspi;
+            gpioQspi.SubscribeOnFunctionChange(OnQspiFunctionChange);
             DefineCommonRegisters();
             DefineGpioRegisterBlock((long)Registers.GPIO_OUT, 8, GpioRegister.OutLo, "OUT", 0xffffffff);
             DefineGpioRegisterBlock((long)Registers.GPIO_HI_OUT, 8, GpioRegister.OutHi, "OUT", 0xff00ffff);
@@ -51,6 +53,40 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
             base.Reset();
+            gpioQspi.ClearOutputEnableBitset(gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
+            gpioQspi.ClearGpioBitset(gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO), RpGpioFunction.SIO);
+        }
+
+        // A QSPI pin that gets the SIO function takes the stored HI OE and the
+        // stored HI OUT level, like the low bank in RpSioBase. HI bits 24-31
+        // are the QSPI pins 0-7.
+        private void OnQspiFunctionChange(int pin, RpGpioFunction function)
+        {
+            if (function != RpGpioFunction.SIO || pin >= 8)
+            {
+                return;
+            }
+            lock (sync)
+            {
+                var bit = 1u << (24 + pin);
+                if ((gpioOe[1] & bit) != 0)
+                {
+                    gpioQspi.SetOutputEnableBitset(1u << pin, RpGpioFunction.SIO);
+                }
+                else
+                {
+                    gpioQspi.ClearOutputEnableBitset(1u << pin, RpGpioFunction.SIO);
+                }
+                // Also with OE = 0, OEOVER or OE may turn the output on later
+                if ((gpioOut[1] & bit) != 0)
+                {
+                    gpioQspi.SetGpioBitset(1u << pin, RpGpioFunction.SIO);
+                }
+                else
+                {
+                    gpioQspi.ClearGpioBitset(1u << pin, RpGpioFunction.SIO);
+                }
+            }
         }
 
         public override void WriteDoubleWord(long offset, uint value)
@@ -75,19 +111,38 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override uint ReadGpioHiIn()
         {
-            // No pins are modelled behind GPIO_HI_IN (GPIO32-47, USB and QSPI). It reads the
-            // value measured on hardware after reset: QSPI CSn (bit 27), SD2 and SD3 are high.
-            // The bootrom takes a low CSn for a pressed BOOTSEL button.
-            return BootselPressed ? 0xc0000000 : 0xc8000000;
+            // HI bits 24-31 are the QSPI pins 0-7; the GPIO32-47 part stays 0.
+            // A pressed BOOTSEL pulls SS (pin 3, bit 27) low.
+            var value = gpioQspi.GetGpioStateBitmap() << 24;
+            if (BootselPressed)
+            {
+                value &= ~(1u << 27);
+            }
+            return value;
         }
 
-        // GPIO32-47, USB and QSPI pins: values are kept in the base but drive no pin
         protected override void DriveGpioHiOut(uint setMask, uint clearMask)
         {
+            // Only pins with the SIO function are driven, like the low bank;
+            // XIP pins keep their own level.
+            var sioPins = (uint)gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO);
+            // SetGpioBitset signals OperationDone, so it has to be the last one
+            gpioQspi.ClearGpioBitset((clearMask >> 24) & sioPins, RpGpioFunction.SIO);
+            gpioQspi.SetGpioBitset((setMask >> 24) & sioPins, RpGpioFunction.SIO);
         }
 
         protected override void DriveGpioHiOe(uint setMask, uint clearMask, uint enabledMask)
         {
+            gpioQspi.SetOutputEnableBitset(setMask >> 24, RpGpioFunction.SIO);
+            gpioQspi.ClearOutputEnableBitset(clearMask >> 24, RpGpioFunction.SIO);
+            // A pin whose OE goes to 1 takes its stored HI OUT level
+            var sioPins = (uint)gpioQspi.GetFunctionBitmask(RpGpioFunction.SIO);
+            var enabled = (enabledMask >> 24) & sioPins;
+            if (enabled != 0)
+            {
+                gpioQspi.ClearGpioBitset(~(gpioOut[1] >> 24) & enabled, RpGpioFunction.SIO);
+                gpioQspi.SetGpioBitset((gpioOut[1] >> 24) & enabled, RpGpioFunction.SIO);
+            }
         }
 
         private void DefineDoorbellRegisters()
@@ -129,6 +184,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] doorbells;
         private readonly uint[] periNonsec;
         private readonly GPIO[] DoorbellIRQ;
+        private readonly RP2350QspiGPIO gpioQspi;
 
         private enum Registers
         {

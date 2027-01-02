@@ -9,10 +9,10 @@
 | `sysbus.gpio` | `0x40014000`, 30 pins | `0x40028000`, 30 pins (RP2350A) |
 | `sysbus.pads` | `0x4001c000` | `0x40038000` |
 | Interrupt | 13 | 21 |
-| QSPI pins | `sysbus.gpio_qspi`, `sysbus.qspi_pads` | ❌ |
+| QSPI pins | `sysbus.gpio_qspi`, `sysbus.qspi_pads` | `sysbus.gpio_qspi`, `sysbus.qspi_pads` (8 pins, DP/DM have no pad) |
 | GPIO30-47 of RP2350B | not in the chip | ❌ |
-| Isolation of pads (`ISO`) | not in the chip | stored, no effect |
-| `IRQSUMMARY` | not in the chip | ❌ |
+| Isolation of pads (`ISO`) | not in the chip | holds output, pulls and `IE` |
+| `IRQSUMMARY` | not in the chip | secure halves only, non-secure read 0 |
 
 ## Connecting a device
 

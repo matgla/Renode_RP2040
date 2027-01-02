@@ -74,8 +74,23 @@ gpio:
     IRQ0 -> nvic0@21
     IRQ1 -> nvic1@21
 
+gpio_qspi: GPIOPort.RP2350QspiGPIO @ sysbus 0x40030000 {
+    numberOfCores: 2;
+    address: 0x40030000
+}
+
+gpio_qspi:
+    IRQ0 -> nvic0@23
+    IRQ1 -> nvic1@23
+
+qspi_pads: GPIOPort.RP2350QspiPads @ sysbus 0x40040000 {
+    gpio: gpio_qspi;
+    address: 0x40040000
+}
+
 sio: Miscellaneous.RP2350SIO @ sysbus 0xd0000000 {
     gpio: gpio;
+    gpioQspi: gpio_qspi;
     address: 0xd0000000
 }
 
@@ -335,9 +350,7 @@ sysbus:
         SilenceRange <0x18000000 0x4000000>
         # Blocks that are not modelled. The bootrom only needs them to read 0: an OTP full of
         # zeros is a blank chip without secure boot. The XOR, SET and CLEAR aliases are included.
-        # IO_QSPI, PADS_QSPI, ACCESSCTRL
-        SilenceRange <0x40030000 0x4000>
-        SilenceRange <0x40040000 0x4000>
+        # ACCESSCTRL
         SilenceRange <0x40060000 0x4000>
         # TRNG, SHA256
         SilenceRange <0x400f0000 0x4000>

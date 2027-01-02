@@ -1003,27 +1003,33 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 }
             }
 
-            if (HasInterruptSummary)
-            {
-                // RP2350: IRQSUMMARY at 0x200, one bit per pin, secure halves only;
-                // the non-secure halves read 0 (ACCESSCTRL is not modelled, M3)
-                for (int dest = 0; dest <= numberOfCores; ++dest)
-                {
-                    int c = dest;
-                    for (int half = 0; half < 4; ++half)
-                    {
-                        int pinBase = (half & 1) != 0 ? 32 : 0;
-                        bool secure = (half & 2) == 0;
-                        int offset = SummaryRegistersOffset + c * 16 + (half & 1) * 8 + (half >> 1) * 4;
-                        registersMap[offset] = new DoubleWordRegister(this)
-                            .WithValueField(0, 32, FieldMode.Read,
-                                valueProviderCallback: _ => secure ? BuildSummary(c, pinBase) : 0,
-                                name: "IRQSUMMARY_" + c + "_" + half);
-                    }
-                }
-            }
+            CreateSummaryRegisters(registersMap);
 
             return new DoubleWordRegisterCollection(this, registersMap);
+        }
+
+        // RP2350 IO_BANK0: IRQSUMMARY at 0x200, one bit per pin, secure halves
+        // only; the non-secure halves read 0 (ACCESSCTRL is not modelled, M3).
+        protected virtual void CreateSummaryRegisters(Dictionary<long, DoubleWordRegister> registersMap)
+        {
+            if (!HasInterruptSummary)
+            {
+                return;
+            }
+            for (int dest = 0; dest <= numberOfCores; ++dest)
+            {
+                int c = dest;
+                for (int half = 0; half < 4; ++half)
+                {
+                    int pinBase = (half & 1) != 0 ? 32 : 0;
+                    bool secure = (half & 2) == 0;
+                    int offset = SummaryRegistersOffset + c * 16 + (half & 1) * 8 + (half >> 1) * 4;
+                    registersMap[offset] = new DoubleWordRegister(this)
+                        .WithValueField(0, 32, FieldMode.Read,
+                            valueProviderCallback: _ => secure ? BuildSummary(c, pinBase) : 0,
+                            name: "IRQSUMMARY_" + c + "_" + half);
+                }
+            }
         }
 
         // The pad register reads what was written, also while ISO holds it
@@ -1648,7 +1654,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return ret;
         }
 
-        private uint BuildSummary(int dest, int pinBase)
+        protected uint BuildSummary(int dest, int pinBase)
         {
             uint ret = 0;
             for (int i = 0; i < 32; ++i)
@@ -1734,7 +1740,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         }
 
         private readonly GPIO[] pins;
-        private readonly int numberOfCores;
+        protected readonly int numberOfCores;
         private readonly DoubleWordRegisterCollection registers;
         private readonly ulong validMask;
 
