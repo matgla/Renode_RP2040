@@ -45,16 +45,16 @@ cpu1: CPU.RP2350CortexM @ sysbus
     init:
         IsHalted false
 
-nvic0: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
-        address: 0xe000e000;
-        cpu: cpu0
+nvic0: IRQControllers.RP2350NVIC @ {
+        sysbus new Bus.BusPointRegistration { address: 0xe000e000; cpu: cpu0 };
+        sysbus new Bus.BusMultiRegistration { address: 0xe002e000; size: 0x1000; region: "NonSecureAlias"; cpu: cpu0 }
     }
     systickFrequency: 150000000
     -> cpu0@0
 
-nvic1: IRQControllers.RP2350NVIC @ sysbus new Bus.BusPointRegistration {
-        address: 0xe000e000;
-        cpu: cpu1
+nvic1: IRQControllers.RP2350NVIC @ {
+        sysbus new Bus.BusPointRegistration { address: 0xe000e000; cpu: cpu1 };
+        sysbus new Bus.BusMultiRegistration { address: 0xe002e000; size: 0x1000; region: "NonSecureAlias"; cpu: cpu1 }
     }
     systickFrequency: 150000000
     -> cpu1@0

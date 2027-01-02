@@ -29,6 +29,7 @@ int main()
     {
         printf("dcp_questions\n");
         dcp_measure(print);
+        dcp_measure_access(print);
         printf("end\n\n");
         sleep_ms(3000);
     }

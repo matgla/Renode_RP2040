@@ -21,6 +21,12 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
     // them correctly only when MPU_RNR is 0, otherwise the write changes no region of the
     // chip. The bootrom makes flash writable for the MPU through an alias when MPU_RNR is 3,
     // so its cache maintenance ended with a MemManage fault.
+    //
+    // Secure code reaches the registers of the Non-secure state from 0xe002e000. Two of them
+    // differ from Renode:
+    // - CP5 of CPACR_NS is always 0
+    // - the MPU of the Non-secure state is not enabled. Renode also checks it for calls to the
+    //   Secure gateways, where the chip runs the USB code of the bootrom without a fault
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public class RP2350NVIC : NVIC, IDoubleWordPeripheral
     {
@@ -69,6 +75,29 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
             return base.ReadDoubleWord(offset);
         }
 
+        // The methods of the base class for the region "NonSecure" cannot be replaced, so this one
+        // has its own name
+        [ConnectionRegion("NonSecureAlias")]
+        public void WriteDoubleWordToAlias(long offset, uint value)
+        {
+            switch(offset)
+            {
+            case CoprocessorAccessControl:
+                value &= ~NonSecureDcpAccess;
+                break;
+            case MpuControl:
+                value &= ~MpuEnable;
+                break;
+            }
+            base.WriteDoubleWordNonSecureAlias(offset, value);
+        }
+
+        [ConnectionRegion("NonSecureAlias")]
+        public uint ReadDoubleWordFromAlias(long offset)
+        {
+            return base.ReadDoubleWordNonSecureAlias(offset);
+        }
+
         private bool TryGetAliasedRegion(long offset, out uint region, out long register)
         {
             region = 0;
@@ -83,6 +112,8 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
             return true;
         }
 
+        private const long CoprocessorAccessControl = 0xD88;
+        private const long MpuControl = 0xD94;
         private const long MpuRegionNumber = 0xD98;
         private const long MpuRegionBaseAddress = 0xD9C;
         private const long MpuRegionLimitAddress = 0xDA0;
@@ -90,6 +121,9 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
         private const long MpuFirstAlias = 0xDA4;
         private const long MpuLastAlias = 0xDB8;
         private const long SauRegionBaseAddress = 0xDDC;
+        // CP5 of CPACR
+        private const uint NonSecureDcpAccess = 3u << 10;
+        private const uint MpuEnable = 1;
         // 8 regions
         private const uint MpuRegionNumberMask = 0x7;
         // PXN, only in Armv8.1-M
