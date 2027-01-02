@@ -4,7 +4,9 @@ Measures what the datasheets leave open about the I2C controllers: flags, FIFOs 
 and the time of SCL. I2C0 is the master on GPIO4 and 5, I2C1 the slave on GPIO6 and 7. No wires are needed: the processor connects both pairs
 by forcing the input of a pin low (`INOVER`) while the pad of its partner is low. Nothing should be connected to GPIO4-7.
 
-Measured on a Pico 2 H by OyasanBa2, from SRAM, `clk_sys` and `clk_peri` 12 MHz. RP2040 is not measured.
+Measured on a Pico H and a Pico 2 H by OyasanBa2, from SRAM, `clk_sys` and `clk_peri` 12 MHz. 262 of the 278 rows are equal on both chips. The
+others are `IC_COMP_VERSION` (RP2040 `0x3230312a`, RP2350 `0x3230332a`), 14 times that differ by less than 2 % and `START_DET`
+right after the first command (`write_at_once_flags`), probably because the slower processor of RP2040 reads it later.
 
 | Question | Measured |
 |---|---|

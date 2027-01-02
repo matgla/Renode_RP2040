@@ -62,12 +62,12 @@ Each of them can be the master or the slave, and both reach the devices of the o
 
 ## Measured behaviour
 
-Flags, FIFOs and errors follow [measurements on RP2350](../../tests/hardware/i2c_questions/README.md). RP2040 is not measured, the model assumes the same. Some of it is not what the datasheet tells:
+Flags, FIFOs and errors follow [measurements on RP2040 and RP2350](../../tests/hardware/i2c_questions/README.md), both chips behave the same. Some of it is not what the datasheet tells:
 
 - `IC_DMA_TDLR` and `IC_DMA_RDLR` have no effect: the DMA is requested while there is room in the TX FIFO or data in the RX FIFO. Writes of values above 15 are ignored
 - The requests go on after an abort, although `TX_ABRT` holds the TX FIFO empty. The words are lost
 - A slave that writes data before the master has asked for it gets `TX_ABRT` with `ABRT_MASTER_DIS`, the data is lost
-- `IC_COMP_VERSION` of RP2350 is `0x3230332a`
+- `IC_COMP_VERSION` is `0x3230312a` on RP2040, as in the datasheet, and `0x3230332a` on RP2350
 
 ## Limitations
 
