@@ -22,7 +22,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Voltages are set by commands. No conversion errors or noise. RP2350B's nine inputs are not modelled; RESD files are not verified |
-| **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |
+| **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Identification, erase and program. No cache or streaming |
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
 | **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no pins of slices 8-11 |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |

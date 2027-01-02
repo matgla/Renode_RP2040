@@ -1,0 +1,14 @@
+# Flash Unit Test Setup for Renode (RP2040)
+# Sends commands to the flash through the controller of the chip, with the cores halted.
+
+$machine_name="flash_rp2040_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+include $ORIGIN/flash_commands.py

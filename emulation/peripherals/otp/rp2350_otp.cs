@@ -106,6 +106,33 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             return rows[row];
         }
 
+        // CHIPID0-3. The bootrom copies it to boot RAM when it boots, so a new value is seen by firmware after the next boot
+        public ulong ChipId
+        {
+            get
+            {
+                lock (sync)
+                {
+                    ulong chipId = 0;
+                    for (var i = 0; i < 4; ++i)
+                    {
+                        OtpEcc.TryDecode(rows[ChipIdRow + i], out var data);
+                        chipId |= (ulong)data << 16 * i;
+                    }
+                    return chipId;
+                }
+            }
+            set
+            {
+                lock (sync)
+                {
+                    WriteChipId(value);
+                    WriteInfoCrc();
+                    SavePersistentFile();
+                }
+            }
+        }
+
         public GPIO IRQ { get; }
 
         public override void WriteDoubleWord(long offset, uint value)
@@ -636,18 +663,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         private void WriteFactoryRows(ulong chipId, ulong randIdLow, ulong randIdHigh, ushort roscCalib, ushort lposcCalib, ushort numGpios)
         {
+            WriteChipId(chipId);
             for (var i = 0; i < 4; ++i)
             {
-                rows[ChipIdRow + i] = OtpEcc.Encode((ushort)(chipId >> 16 * i));
                 rows[RandIdRow + i] = OtpEcc.Encode((ushort)(randIdLow >> 16 * i));
                 rows[RandIdRow + 4 + i] = OtpEcc.Encode((ushort)(randIdHigh >> 16 * i));
             }
             rows[RoscCalibRow] = OtpEcc.Encode(roscCalib);
             rows[LposcCalibRow] = OtpEcc.Encode(lposcCalib);
             rows[NumGpiosRow] = OtpEcc.Encode(numGpios);
-            var crc = CalculateInfoCrc();
-            rows[InfoCrcRow] = OtpEcc.Encode((ushort)crc);
-            rows[InfoCrcRow + 1] = OtpEcc.Encode((ushort)(crc >> 16));
+            WriteInfoCrc();
 
             // Locks of a new chip (measured). Page 0 is read only, 1 and 2 are read only for Non-secure code. Key 7 does not exist
             rows[FirstLockRow] = 0x3f3f3f;
@@ -656,6 +681,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             rows[FirstLockRow + 2 * 2 + 1] = 0x040404;
             rows[FirstLockRow + 2 * 62 + 1] = 0x040404;
             rows[FirstLockRow + 2 * 63 + 1] = 0x141414;
+        }
+
+        private void WriteChipId(ulong chipId)
+        {
+            for (var i = 0; i < 4; ++i)
+            {
+                rows[ChipIdRow + i] = OtpEcc.Encode((ushort)(chipId >> 16 * i));
+            }
+        }
+
+        private void WriteInfoCrc()
+        {
+            var crc = CalculateInfoCrc();
+            rows[InfoCrcRow] = OtpEcc.Encode((ushort)crc);
+            rows[InfoCrcRow + 1] = OtpEcc.Encode((ushort)(crc >> 16));
         }
 
         // Measured: polynomial 0x04c11db7, seed and final XOR all ones, but not reflected, although the datasheet says so

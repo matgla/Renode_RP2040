@@ -20,7 +20,6 @@ using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.Memory;
 using Antmicro.Renode.Utilities;
 using Antmicro.Renode.Peripherals.SPI.NORFlash;
-using Antmicro.Renode.Core.Structure.Registers;
 using System;
 
 using Range = Antmicro.Renode.Core.Range;
@@ -31,7 +30,9 @@ namespace Antmicro.Renode.Peripherals.SPI
 
     public class W25QXX : ISPIPeripheral, IGPIOReceiver
     {
-        public W25QXX(MappedMemory underlyingMemory)
+        // uniqueId is sent with the highest byte first. 0 selects the default, which has the capacity
+        // byte of the JEDEC ID as the last one.
+        public W25QXX(MappedMemory underlyingMemory, ulong uniqueId = 0)
         {
             if (!Misc.IsPowerOfTwo((ulong)underlyingMemory.Size))
             {
@@ -47,9 +48,8 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
             capacityByte = (byte)capacityExponent;
 
-            statusRegister = new ByteRegister(this)
-                .WithFlag(0, name: "WIP")
-                .WithFlag(1, out writeEnable, name: "WE");
+            UniqueId = uniqueId != 0 ? uniqueId : DefaultUniqueId | capacityByte;
+            sfdp = CreateSfdp(underlyingMemory.Size);
 
             Reset();
         }
@@ -66,7 +66,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         private void EraseChip()
         {
-            if (!writeEnable.Value)
+            if (!writeEnable)
             {
                 this.Log(LogLevel.Error, "Write disabled, can't erase chip");
                 return;
@@ -102,7 +102,7 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 case DecodedOperation.OperationType.Erase:
                 {
-                    if (!writeEnable.Value)
+                    if (!writeEnable)
                     {
                         this.Log(LogLevel.Error, "Cannot erase, writing is locked!");
                         return;
@@ -143,6 +143,7 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         public virtual byte Transmit(byte data)
         {
+            commandStarted = true;
             this.Log(LogLevel.Noisy, "Transmitting data 0x{0:X}, current state: {1}", data, currentOperation.State);
             switch (currentOperation.State)
             {
@@ -170,6 +171,12 @@ namespace Antmicro.Renode.Peripherals.SPI
 
         public virtual void FinishTransmission()
         {
+            // The chip select can be released twice, by its pin and by the controller
+            if (!commandStarted)
+            {
+                return;
+            }
+            commandStarted = false;
             switch (currentOperation.State)
             {
                 case DecodedOperation.OperationState.AccumulateCommandAddressBytes:
@@ -182,10 +189,16 @@ namespace Antmicro.Renode.Peripherals.SPI
             {
                 case DecodedOperation.OperationType.Program:
                 case DecodedOperation.OperationType.Erase:
+                    writeEnable = false;
+                    break;
                 case DecodedOperation.OperationType.WriteRegister:
-                    writeEnable.Value = false;
+                    WriteStatusRegisters();
+                    writeEnable = false;
                     break;
             }
+            // 0x50 is valid only for the command that follows it
+            volatileWriteEnable = currentOperation.Operation == DecodedOperation.OperationType.None && volatileWriteRequested;
+            volatileWriteRequested = false;
             currentOperation.State = DecodedOperation.OperationState.RecognizeOperation;
             currentOperation =  default(DecodedOperation);
         }
@@ -195,7 +208,6 @@ namespace Antmicro.Renode.Peripherals.SPI
             switch (command)
             {
                 case Command.ReleasePowerDown: return 3;
-                case Command.ManufacturerId: return 2;
                 case Command.ReadUniqueId: return 4;
                 case Command.FastRead: return 1;
                 case Command.ReadSFDPRegister: return 1;
@@ -231,7 +243,22 @@ namespace Antmicro.Renode.Peripherals.SPI
             switch ((Command)operation)
             {
                 case Command.JEDECId:
+                    identification = Identification.Jedec;
                     currentOperation.Operation = DecodedOperation.OperationType.ReadID;
+                    break;
+                case Command.ReadUniqueId:
+                    identification = Identification.UniqueId;
+                    currentOperation.Operation = DecodedOperation.OperationType.ReadID;
+                    break;
+                case Command.ReleasePowerDown:
+                    identification = Identification.Device;
+                    currentOperation.Operation = DecodedOperation.OperationType.ReadID;
+                    break;
+                case Command.ManufacturerId:
+                    identification = Identification.ManufacturerAndDevice;
+                    currentOperation.Operation = DecodedOperation.OperationType.ReadID;
+                    currentOperation.State = DecodedOperation.OperationState.AccumulateCommandAddressBytes;
+                    currentOperation.AddressLength = 3;
                     break;
                 case Command.ReadSFDPRegister:
                     currentOperation.Operation = DecodedOperation.OperationType.ReadSerialFlashDiscoveryParameter;
@@ -259,10 +286,13 @@ namespace Antmicro.Renode.Peripherals.SPI
                     currentOperation.State = DecodedOperation.OperationState.AccumulateCommandAddressBytes;
                     break;
                 case Command.WriteEnable:
-                    writeEnable.Value = true;
+                    writeEnable = true;
+                    return;
+                case Command.VolatileSRWriteEnable:
+                    volatileWriteRequested = true;
                     return;
                 case Command.WriteDisable:
-                    writeEnable.Value = false;
+                    writeEnable = false;
                     return;
                 case Command.SectorErase4K:
                     currentOperation.Operation = DecodedOperation.OperationType.Erase;
@@ -322,7 +352,7 @@ namespace Antmicro.Renode.Peripherals.SPI
                     this.Log(LogLevel.Warning, "Unhandled operation: 0x{0:X}", operation);
                     return;
             }
-            this.Log(LogLevel.Noisy, "Decoded operation: {0}, write enabled: {1}", currentOperation.Operation, writeEnable.Value);
+            this.Log(LogLevel.Noisy, "Decoded operation: {0}, write enabled: {1}", currentOperation.Operation, writeEnable);
         }
 
         protected virtual byte ReadFromMemory()
@@ -353,7 +383,7 @@ namespace Antmicro.Renode.Peripherals.SPI
         }
         protected virtual byte WriteMemory(byte data)
         {
-            if (!writeEnable.Value)
+            if (!writeEnable)
             {
                 this.Log(LogLevel.Error, "Can't write, writing is disabled");
                 return 0;
@@ -398,19 +428,21 @@ namespace Antmicro.Renode.Peripherals.SPI
                     result = ReadFromMemory();
                     break;
                 case DecodedOperation.OperationType.ReadID:
-                    switch (currentOperation.CommandBytesHandled)
-                    {
-                        case 0: result = manufacturerId; break;
-                        case 1: result = memoryType; break;
-                        case 2: result = capacityByte; break;
-                        default: result = 0; break;
-                    }
+                    result = ReadIdentification(currentOperation.CommandBytesHandled);
                     break;
                 case DecodedOperation.OperationType.ReadRegister:
-                    result = statusRegister.Value;
+                    result = ReadStatusRegister((Register)currentOperation.Register);
                     break;
                 case DecodedOperation.OperationType.ReadSerialFlashDiscoveryParameter:
-                    this.Log(LogLevel.Info, "TODO: implement READ SFDP");
+                    var sfdpAddress = currentOperation.ExecutionAddress + currentOperation.CommandBytesHandled;
+                    result = sfdpAddress < sfdp.Length ? sfdp[sfdpAddress] : EmptyByte;
+                    break;
+                case DecodedOperation.OperationType.WriteRegister:
+                    // Registers change at the end of the command
+                    if (currentOperation.CommandBytesHandled < statusWrite.Length)
+                    {
+                        statusWrite[currentOperation.CommandBytesHandled] = data;
+                    }
                     break;
                 case DecodedOperation.OperationType.Program:
                     WriteMemory(data);
@@ -425,6 +457,107 @@ namespace Antmicro.Renode.Peripherals.SPI
             return result;
         }
 
+        private byte ReadIdentification(int index)
+        {
+            var deviceId = (byte)(capacityByte - 1);
+            switch (identification)
+            {
+                case Identification.UniqueId:
+                    // The ID starts again after its last byte
+                    return (byte)(UniqueId >> (56 - 8 * (index % 8)));
+                case Identification.Device:
+                    return deviceId;
+                case Identification.ManufacturerAndDevice:
+                    // The bytes alternate, the address selects the first one
+                    return ((currentOperation.ExecutionAddress + index) & 1) == 0 ? manufacturerId : deviceId;
+                default:
+                    switch (index)
+                    {
+                        case 0: return manufacturerId;
+                        case 1: return memoryType;
+                        case 2: return capacityByte;
+                        default: return 0;
+                    }
+            }
+        }
+
+        private byte ReadStatusRegister(Register register)
+        {
+            switch (register)
+            {
+                case Register.Status1:
+                    // BUSY is always 0, erase and program take no time
+                    return (byte)(status1 | (writeEnable ? WriteEnableLatch : 0));
+                case Register.Status2:
+                    return status2;
+                default:
+                    return status3;
+            }
+        }
+
+        private void WriteStatusRegisters()
+        {
+            var count = currentOperation.CommandBytesHandled;
+            if (count == 0)
+            {
+                return;
+            }
+            if (!writeEnable && !volatileWriteEnable)
+            {
+                this.Log(LogLevel.Warning, "Write of a status register without write enable is ignored");
+                return;
+            }
+            switch ((Register)currentOperation.Register)
+            {
+                case Register.Status1:
+                    status1 = (byte)(statusWrite[0] & Status1Writable);
+                    // The second byte belongs to register 2, boot2 of RP2040 sets QE so
+                    if (count > 1)
+                    {
+                        status2 = (byte)(statusWrite[1] & Status2Writable);
+                    }
+                    break;
+                case Register.Status2:
+                    status2 = (byte)(statusWrite[0] & Status2Writable);
+                    break;
+                case Register.Status3:
+                    status3 = (byte)(statusWrite[0] & Status3Writable);
+                    break;
+            }
+        }
+
+        // The table of a W25Q128JV, read with tests/hardware/id_questions. Only the density is changed
+        // for other capacities, the chips of other sizes have more differences.
+        private static byte[] CreateSfdp(long size)
+        {
+            var table = new byte[256];
+            for (var i = 0; i < table.Length; ++i)
+            {
+                table[i] = EmptyByte;
+            }
+            // "SFDP", revision 1.5, one parameter header: 16 words at 0x80
+            new byte[]
+            {
+                0x53, 0x46, 0x44, 0x50, 0x05, 0x01, 0x00, 0xff,
+                0x00, 0x05, 0x01, 0x10, 0x80, 0x00, 0x00, 0xff
+            }.CopyTo(table, 0);
+            var parameters = new uint[]
+            {
+                0xfff920e5, (uint)(size * 8 - 1), 0x6b08eb44, 0xbb423b08,
+                0xfffffffe, 0x0000ffff, 0xeb40ffff, 0x520f200c,
+                0x0000d810, 0x00a60236, 0xc914ea82, 0x337663e9,
+                0x757a757a, 0x5cd5a2f7, 0xff4df719, 0x80f830e9
+            };
+            for (var i = 0; i < parameters.Length; ++i)
+            {
+                for (var n = 0; n < 4; ++n)
+                {
+                    table[0x80 + 4 * i + n] = (byte)(parameters[i] >> (8 * n));
+                }
+            }
+            return table;
+        }
+
         public void OnGPIO(int number, bool value)
         {
             if (number == 0 && value)
@@ -434,14 +567,20 @@ namespace Antmicro.Renode.Peripherals.SPI
             }
         }
 
+        // The status registers stay: a reset of the microcontroller does not reach the flash
         public void Reset()
         {
             currentOperation = default(DecodedOperation);
-            writeEnable.Value = false;
+            writeEnable = false;
+            volatileWriteEnable = false;
+            volatileWriteRequested = false;
+            commandStarted = false;
             continuousReadMode = null;
             originalCommandDummyBytes = 0;
         }
         public MappedMemory UnderlyingMemory => underlyingMemory;
+
+        public ulong UniqueId { get; set; }
 
         protected DecodedOperation currentOperation;
         protected readonly MappedMemory underlyingMemory;
@@ -500,8 +639,25 @@ namespace Antmicro.Renode.Peripherals.SPI
             Status3
         }
 
-        private readonly ByteRegister statusRegister;
-        private readonly IFlagRegisterField writeEnable;
+        private enum Identification
+        {
+            Jedec,
+            UniqueId,
+            Device,
+            ManufacturerAndDevice
+        }
+
+        private bool commandStarted;
+        private bool writeEnable;
+        private bool volatileWriteRequested;
+        private bool volatileWriteEnable;
+        // Values after the factory, measured on a W25Q128JV: QE is set
+        private byte status1;
+        private byte status2 = 0x02;
+        private byte status3 = 0x60;
+        private readonly byte[] statusWrite = new byte[2];
+        private readonly byte[] sfdp;
+        private Identification identification;
         private bool? continuousReadMode;
         private int originalCommandDummyBytes;
         protected Range? lockedRange;
@@ -509,6 +665,14 @@ namespace Antmicro.Renode.Peripherals.SPI
         private const byte manufacturerId = 0xEF;
         private const byte memoryType = 0x40;
         private const byte EmptyByte = 0xff;
+        private const ulong DefaultUniqueId = 0xe661a4c123456700;
+        private const byte WriteEnableLatch = 0x02;
+        // SRP, SEC, TB, BP2-0
+        private const byte Status1Writable = 0xfc;
+        // CMP, LB3-1, QE, SRL
+        private const byte Status2Writable = 0x7b;
+        // DRV1-0, WPS
+        private const byte Status3Writable = 0x64;
         private readonly byte capacityByte;
     }
 
