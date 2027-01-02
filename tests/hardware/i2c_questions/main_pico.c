@@ -23,7 +23,7 @@ int main()
     while (true)
     {
         printf("i2c_questions\n");
-        i2c_measure(print);
+        i2c_measure(print, 1); // a board with nothing on GPIO4-7
         printf("end\n\n");
         sleep_ms(3000);
     }
