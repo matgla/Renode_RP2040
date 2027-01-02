@@ -18,7 +18,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Resets](resets.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Blocks without a model have only their bits |
 | **[PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Resets cores, other stages are only stored |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers, always-on timer with its alarm. No power states |
-| **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RX is not read from the pins and TX shows only the idle level and breaks. No `RTSEN` |
+| **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Characters from the RX pin may come one quantum late. No IrDA |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Voltages are set by commands. No conversion errors or noise. RP2350B's nine inputs are not modelled; RESD files are not verified |

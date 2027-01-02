@@ -1,0 +1,3 @@
+$platform_file=$ORIGIN/board.repl
+$global.TEST_FILE=$ORIGIN/../../../../pico-examples/build_pico2/pio/uart_tx/pio_uart_tx.elf
+include $ORIGIN/../../../../prepare_rp2350.resc

@@ -15,6 +15,7 @@ using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals;
 using Antmicro.Renode.Peripherals.Bus;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.GPIOPort;
 using Antmicro.Renode.Peripherals.Miscellaneous;
 using Antmicro.Renode.Peripherals.Timers;
@@ -39,10 +40,16 @@ namespace Antmicro.Renode.Peripherals.UART
     // free places, none without the enable bit or UARTEN, TX also none
     // without TXE.
     //
-    // Pins: TX is high on an idle line and low in a break, RTS follows
-    // CR.RTS and CTS stops the transmitter with CTSEN. RX is not decoded
-    // from the pins yet, and TX does not emit bit edges, so two UARTs wired
-    // by pins do not talk to each other.
+    // Pins: TX carries every bit of a character and is low in a break. Its
+    // edges are planned when the character starts and driven later with their
+    // own times (IPinEdgeSource): before somebody looks at the pins and at the
+    // end of a quantum. RX collects edges with their times and samples every
+    // bit once, in the middle, when the line is known up to there. This
+    // happens on register accesses and at the end of a quantum, so an
+    // interrupt of a character from the pins may come one quantum late.
+    // Characters from WriteChar are accepted whatever the pin does. RTS
+    // follows CR.RTS, or the level of the RX FIFO with RTSEN. CTS stops the
+    // transmitter with CTSEN.
     //
     // Locks: the clock source calls OnEventTimer with its own lock held, GPIO
     // calls OnLevelChanged with the lock of the pins and the DMA reads the
@@ -51,7 +58,7 @@ namespace Antmicro.Renode.Peripherals.UART
     // or CharReceived. Methods named *Locked only change the state,
     // Notify applies it afterwards.
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord | AllowedTranslation.DoubleWordToByte)]
-    public abstract class RpUartBase : UARTBase, IRP2040Peripheral, IBytePeripheral, IWordPeripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>, IDataRequestSource
+    public abstract class RpUartBase : UARTBase, IRP2040Peripheral, IBytePeripheral, IWordPeripheral, IProvidesRegisterCollection<DoubleWordRegisterCollection>, IDataRequestSource, IPinEdgeSource
     {
         protected RpUartBase(IMachine machine, ulong address, RpGpioBase gpio, int id, IRPClocks clocks)
             : base(machine)
@@ -69,6 +76,8 @@ namespace Antmicro.Renode.Peripherals.UART
             rxFifo = new Queue<uint>();
             rxPending = new Queue<RxPending>();
             transmitted = new Queue<byte>();
+            txEdges = new Queue<PinEdge>();
+            rxEdges = new Queue<PinEdge>();
             peripheralID = new uint[4] { 0x11, 0x10, 0x34, 0x0 };
             primeCellID = new uint[4] { 0x0D, 0xF0, 0x05, 0xB1 };
             RegistersCollection = new DoubleWordRegisterCollection(this);
@@ -82,7 +91,11 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 gpio.SubscribeOnFunctionChange(OnFunctionChange);
                 gpio.SubscribeOnReset(UpdateCts);
+                gpio.SubscribeOnReset(TakeRxPins);
+                gpio.LevelsChanging += OnLevelsChanging;
                 gpio.LevelChanged += OnLevelChanged;
+                gpio.AddEdgeSource(this);
+                machine.LocalTimeSource.SyncHook += OnQuantumEnd;
             }
             if (clocks != null)
             {
@@ -176,6 +189,7 @@ namespace Antmicro.Renode.Peripherals.UART
             if (shiftActive && txEndNs == ulong.MaxValue && LineValid())
             {
                 txEndNs = now + CharacterDurationNs();
+                PlanCharacterLocked(now);
             }
             while (shiftActive && txEndNs <= now)
             {
@@ -207,6 +221,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 return;
             }
+            start = Math.Max(start, gpio?.ObservedTime ?? 0);
             var wasBreak = breakActive;
             breakActive = breakFlag.Value && uartEnable.Value && transmitEnable.Value;
             if (breakActive)
@@ -215,6 +230,7 @@ namespace Antmicro.Renode.Peripherals.UART
                 {
                     breakStartNs = start;
                     breakLooped = false;
+                    PlanEdgeLocked(start, false);
                 }
                 return;
             }
@@ -222,6 +238,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 // The line is high for one bit before the next character
                 lineHighNs = start + (LineValid() ? BitDurationNs() : 0);
+                PlanEdgeLocked(start, true);
             }
             if (txFifo.Count == 0 || !uartEnable.Value || !transmitEnable.Value || CtsBlocks())
             {
@@ -229,8 +246,184 @@ namespace Antmicro.Renode.Peripherals.UART
             }
             shiftChar = txFifo.Dequeue();
             shiftActive = true;
-            txEndNs = LineValid() ? Math.Max(start, lineHighNs) + CharacterDurationNs() : ulong.MaxValue;
+            txEndNs = ulong.MaxValue;
+            if (LineValid())
+            {
+                start = Math.Max(start, lineHighNs);
+                txEndNs = start + CharacterDurationNs();
+                PlanCharacterLocked(start);
+            }
             UpdateLocked();
+        }
+
+        // Edges of the TX pin for the character in the shift register
+        private void PlanCharacterLocked(ulong start)
+        {
+            var bit = BitNs();
+            var bits = 5 + (int)wordLength.Value;
+            PlanEdgeLocked(start, false);
+            var ones = 0;
+            for (var i = 0; i < bits; ++i)
+            {
+                var level = (shiftChar >> i & 1) != 0;
+                ones += level ? 1 : 0;
+                PlanEdgeLocked(start + (ulong)Math.Round((i + 1) * bit), level);
+            }
+            if (parityEnable.Value)
+            {
+                PlanEdgeLocked(start + (ulong)Math.Round((bits + 1) * bit), ParityLevel(ones));
+                ++bits;
+            }
+            PlanEdgeLocked(start + (ulong)Math.Round((bits + 1) * bit), true);
+        }
+
+        private bool ParityLevel(int ones)
+        {
+            return stickParitySelect.Value ? !evenParitySelect.Value : (ones & 1) != 0 == evenParitySelect.Value;
+        }
+
+        private void PlanEdgeLocked(ulong time, bool level)
+        {
+            if (level != plannedTx)
+            {
+                plannedTx = level;
+                txEdges.Enqueue(new PinEdge(time, level));
+                hasTxEdges = true;
+            }
+        }
+
+        // IPinEdgeSource. The state is brought to the limit first, a waiting character may start before it. What else
+        // happened until then, interrupts and characters, is told by the event that is armed for it
+        public bool HasEdges => hasTxEdges || shiftActive;
+
+        public bool FindEdge(ulong limit, out ulong time)
+        {
+            lock (innerLock)
+            {
+                AdvanceLocked(limit);
+                time = txEdges.Count > 0 ? txEdges.Peek().Time : ulong.MaxValue;
+                edgeLimit = limit;
+                return time <= limit;
+            }
+        }
+
+        public void DriveEdge()
+        {
+            var pins = gpio.GetFunctionBitmask(Func(RpGpioFunction.UART0_TX));
+            var observed = false;
+            for (var mask = pins; mask != 0 && !observed; mask &= mask - 1)
+            {
+                var pin = System.Numerics.BitOperations.TrailingZeroCount(mask);
+                observed = gpio.IsPinWatched(pin) || gpio.IsPinRead(pin);
+            }
+            PinEdge edge;
+            bool rose = false, fell = false, changed;
+            lock (innerLock)
+            {
+                if (txEdges.Count == 0)
+                {
+                    return; // a reset was faster
+                }
+                var before = drivenTx;
+                do
+                {
+                    // Nobody reacts to the single edges, the last level is enough
+                    edge = txEdges.Dequeue();
+                    rose |= edge.Level;
+                    fell |= !edge.Level;
+                }
+                while (!observed && txEdges.Count > 0 && txEdges.Peek().Time <= edgeLimit);
+                drivenTx = edge.Level;
+                changed = drivenTx != before;
+                hasTxEdges = txEdges.Count > 0;
+            }
+            if (!observed && pins != 0)
+            {
+                gpio.LatchEdges(rose ? pins : 0, fell ? pins : 0);
+            }
+            if (changed)
+            {
+                for (var mask = pins; mask != 0; mask &= mask - 1)
+                {
+                    gpio.DrivePinAt(edge.Time, System.Numerics.BitOperations.TrailingZeroCount(mask), edge.Level, true, Func(RpGpioFunction.UART0_TX));
+                }
+            }
+        }
+
+        // Samples the line of the RX pin up to a time up to which all its edges are known
+        private void DecodeLocked(ulong known)
+        {
+            while (true)
+            {
+                var sample = rxActive ? rxStartNs + (ulong)Math.Round((rxBit + 0.5) * rxBitNs) : ulong.MaxValue;
+                if (rxEdges.Count > 0 && rxEdges.Peek().Time <= Math.Min(sample, known))
+                {
+                    var edge = rxEdges.Dequeue();
+                    var falling = rxLevel && !edge.Level;
+                    rxLevel = edge.Level;
+                    // A character that starts while the receiver is off is lost, loopback disconnects the pin
+                    if (falling && !rxActive && uartEnable.Value && receiveEnable.Value && !loopbackEnable.Value && LineValid())
+                    {
+                        rxActive = true;
+                        rxStartNs = edge.Time;
+                        rxBitNs = BitNs();
+                        rxBit = 0;
+                        rxShift = 0;
+                    }
+                    continue;
+                }
+                if (!rxActive || sample > known)
+                {
+                    break;
+                }
+                SampleLocked(sample);
+            }
+            rxPinActive = rxActive || rxEdges.Count > 0;
+        }
+
+        private void SampleLocked(ulong time)
+        {
+            var bits = 5 + (int)wordLength.Value;
+            var stop = bits + 1 + (parityEnable.Value ? 1 : 0);
+            if (rxBit == 0 && rxLevel || loopbackEnable.Value)
+            {
+                rxActive = false; // too short for a start bit
+                return;
+            }
+            if (rxBit < stop)
+            {
+                rxShift |= rxLevel && rxBit > 0 ? 1u << rxBit - 1 : 0;
+                ++rxBit;
+                return;
+            }
+            // The character comes in the middle of the last stop bit, [HW Q3]. The level of a second one does not matter, [HW Q12]
+            if (rxBit == stop)
+            {
+                rxStopHigh = rxLevel;
+                if (twoStopBitsSelect.Value)
+                {
+                    ++rxBit;
+                    return;
+                }
+            }
+            rxActive = false;
+            var character = (byte)(rxShift & (1u << bits) - 1);
+            uint flags = rxStopHigh ? 0 : FramingErrorFlag;
+            if (parityEnable.Value && (rxShift >> bits & 1) != 0 != ParityLevel(System.Numerics.BitOperations.PopCount(character)))
+            {
+                flags |= ParityErrorFlag;
+            }
+            if (!rxStopHigh && rxShift == 0)
+            {
+                flags |= BreakErrorFlag;
+            }
+            if (rxPending.Count > 0 && !mixedReceiveReported)
+            {
+                mixedReceiveReported = true;
+                mixedReceive = true;
+            }
+            // One that has started is received also when the receiver is off now
+            DeliverRxLocked(character, flags, time, started: true);
         }
 
         // CTS high blocks the next character while CTSEN is set. Without a CTS
@@ -265,9 +458,9 @@ namespace Antmicro.Renode.Peripherals.UART
             }
         }
 
-        private void DeliverRxLocked(byte character, uint errorFlags, ulong time)
+        private void DeliverRxLocked(byte character, uint errorFlags, ulong time, bool started = false)
         {
-            if (!uartEnable.Value || !receiveEnable.Value)
+            if (!started && (!uartEnable.Value || !receiveEnable.Value))
             {
                 return;
             }
@@ -360,23 +553,39 @@ namespace Antmicro.Renode.Peripherals.UART
             return txdmae.Value && uartEnable.Value && transmitEnable.Value ? FifoCapacity() - txFifo.Count : 0;
         }
 
+        private double BitNs()
+        {
+            return (double)Divisor() * 1e9 / (4.0 * clkPeri);
+        }
+
         private ulong BitDurationNs()
         {
             return LineValid() ? (ulong)Math.Round((double)Divisor() * 1e9 / (4.0 * clkPeri)) : ulong.MaxValue;
         }
 
         // Runs an operation under the lock, advancing the line first
-        private T WithAdvance<T>(Func<T> operation)
+        // synchronizePins: the operation changes what the receiver does with the line, so it has to be known up to now
+        private T WithAdvance<T>(Func<T> operation, bool synchronizePins = false)
         {
             T result;
             var time = ReadTime();
+            var known = (rxPinActive || synchronizePins) && gpio != null && gpio.SimulatePins(time);
             lock (innerLock)
             {
                 AdvanceLocked(time);
+                if (known)
+                {
+                    DecodeLocked(time);
+                }
                 result = operation();
                 StartTxLocked(now);
                 // A character of the operation may be due at once
                 AdvanceLocked(now);
+                time = now;
+            }
+            if (hasTxEdges)
+            {
+                gpio?.DriveEdges(time);
             }
             UpdatePins();
             Notify();
@@ -386,6 +595,14 @@ namespace Antmicro.Renode.Peripherals.UART
         private void Advance()
         {
             WithAdvance(() => 0);
+        }
+
+        private void OnQuantumEnd(TimeInterval _)
+        {
+            if (hasTxEdges || rxPinActive)
+            {
+                Advance();
+            }
         }
 
         // Called with the lock of the clock source
@@ -398,11 +615,11 @@ namespace Antmicro.Renode.Peripherals.UART
                 armedNs = ulong.MaxValue;
                 AdvanceLocked(time);
                 StartTxLocked(now);
-                pinsChanged = TxLevel() != drivenTx;
+                pinsChanged = RtsLevel() != drivenRts;
             }
             if (pinsChanged)
             {
-                // A break after a character. Other threads use the clock source with the lock of the pins held
+                // Other threads use the clock source with the lock of the pins held
                 machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => UpdatePins());
             }
             Notify();
@@ -428,6 +645,11 @@ namespace Antmicro.Renode.Peripherals.UART
         private void Notify()
         {
             UpdateIrq();
+            if (mixedReceive)
+            {
+                mixedReceive = false;
+                this.Log(LogLevel.Warning, "Characters come from the RX pin and from WriteChar at the same time, both are received");
+            }
             lock (innerLock)
             {
                 if (notifying)
@@ -545,6 +767,11 @@ namespace Antmicro.Renode.Peripherals.UART
             });
         }
 
+        private static bool ChangesReceiver(long offset)
+        {
+            return offset >= (long)Registers.IntegerBaudRate && offset <= (long)Registers.Control;
+        }
+
         [ConnectionRegion("XOR")]
         public virtual void WriteDoubleWordXor(long offset, uint value)
         {
@@ -552,7 +779,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 RegistersCollection.Write(offset, RegistersCollection.Read(offset) ^ value);
                 return 0;
-            });
+            }, ChangesReceiver(offset));
         }
 
         [ConnectionRegion("SET")]
@@ -562,7 +789,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 RegistersCollection.Write(offset, RegistersCollection.Read(offset) | value);
                 return 0;
-            });
+            }, ChangesReceiver(offset));
         }
 
         [ConnectionRegion("CLEAR")]
@@ -572,7 +799,7 @@ namespace Antmicro.Renode.Peripherals.UART
             {
                 RegistersCollection.Write(offset, RegistersCollection.Read(offset) & ~value);
                 return 0;
-            });
+            }, ChangesReceiver(offset));
         }
 
         [ConnectionRegion("XOR")]
@@ -657,17 +884,22 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public void WriteDoubleWord(long offset, uint value)
         {
+            if (offset == (long)Registers.Data)
+            {
+                value = (byte)value; // the DMA copies a byte to all lanes
+            }
             WithAdvance(() =>
             {
                 RegistersCollection.Write(offset, value);
                 return 0;
-            });
+            }, ChangesReceiver(offset));
         }
 
         public override void Reset()
         {
             base.Reset();
             var time = ReadTime();
+            var rxHigh = ReadRxPins();
             lock (innerLock)
             {
                 RegistersCollection.Reset();
@@ -693,6 +925,17 @@ namespace Antmicro.Renode.Peripherals.UART
                 breakStartNs = 0;
                 lineHighNs = 0;
                 transmitted.Clear();
+                txEdges.Clear();
+                hasTxEdges = false;
+                plannedTx = drivenTx;
+                PlanEdgeLocked(time, true);
+                rxEdges.Clear();
+                rxLevel = rxHigh;
+                lastRxEdgeNs = 0;
+                rxActive = false;
+                rxPinActive = false;
+                mixedReceive = false;
+                mixedReceiveReported = false;
                 wasAtRxTrigger = false;
                 wasAtTxTrigger = true;
                 lastRxRequests = 0;
@@ -710,6 +953,7 @@ namespace Antmicro.Renode.Peripherals.UART
             DMAReceiveRequest.Unset();
             DMATransmitRequest.Unset();
             UpdateCts();
+            gpio?.DriveEdges(time);
             UpdatePins();
             Notify();
         }
@@ -823,16 +1067,74 @@ namespace Antmicro.Renode.Peripherals.UART
                 bool level;
                 lock (innerLock)
                 {
-                    level = function == Func(RpGpioFunction.UART0_TX) ? TxLevel() : RtsLevel();
+                    level = function == Func(RpGpioFunction.UART0_TX) ? drivenTx : drivenRts;
                 }
                 gpio.DrivePin(pin, level, true, function);
             }
             UpdateCts();
+            TakeRxPins();
+        }
+
+        // A new RX pin is no edge: without a driver it is low, which must not look like a break
+        private void TakeRxPins()
+        {
+            var mask = gpio.GetFunctionBitmask(Func(RpGpioFunction.UART0_RX));
+            if (mask == rxPins)
+            {
+                return;
+            }
+            var high = ReadRxPins();
+            lock (innerLock)
+            {
+                rxPins = mask;
+                rxEdges.Clear();
+                rxLevel = high;
+                rxActive = false;
+                rxPinActive = false;
+            }
+        }
+
+        // The line is high without a pin
+        private bool ReadRxPins()
+        {
+            var mask = gpio?.GetFunctionBitmask(Func(RpGpioFunction.UART0_RX)) ?? 0;
+            return mask == 0 || (gpio.GetGpioStateBitmap() & mask) != 0;
+        }
+
+        // Without the lock of the pins, so the time of the core can be asked here
+        private void OnLevelsChanging()
+        {
+            if (rxPins != 0)
+            {
+                levelChangeNs = RpGpioBase.ChangeTime ?? CoreTime();
+            }
+        }
+
+        private ulong CoreTime()
+        {
+            if (machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu is BaseCPU core)
+            {
+                core.SyncTime();
+                return core.TimeHandle.TotalElapsedTime.TotalNanoseconds;
+            }
+            return machine.LocalTimeSource.ElapsedVirtualTime.TotalNanoseconds;
         }
 
         // Called with the lock of the pins held, so the transmitter waits for the end of the quantum
         private void OnLevelChanged(int pin, bool value)
         {
+            if ((rxPins >> pin & 1UL) != 0)
+            {
+                var high = ReadRxPins();
+                var time = RpGpioBase.ChangeTime ?? levelChangeNs;
+                lock (innerLock)
+                {
+                    // Not before the last one: a register of the pins may have changed it without OnLevelsChanging
+                    lastRxEdgeNs = Math.Max(lastRxEdgeNs, time);
+                    rxEdges.Enqueue(new PinEdge(lastRxEdgeNs, high));
+                    rxPinActive = true;
+                }
+            }
             if ((gpio.GetFunctionBitmask(Func(RpGpioFunction.UART0_CTS)) >> pin & 1UL) != 0)
             {
                 UpdateCts();
@@ -851,14 +1153,10 @@ namespace Antmicro.Renode.Peripherals.UART
             machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => Advance());
         }
 
-        private bool TxLevel()
-        {
-            return !breakActive;
-        }
-
+        // With RTSEN the pin is high from the trigger of the RX FIFO on, CR.RTS has no effect, [HW Q16]
         private bool RtsLevel()
         {
-            return !rtsFlag.Value;
+            return rtsEnable.Value ? rxFifo.Count >= RxTrigger() : !rtsFlag.Value;
         }
 
         // Like UpdateIrq, the last thread checks the levels again
@@ -866,28 +1164,17 @@ namespace Antmicro.Renode.Peripherals.UART
         {
             while (true)
             {
-                bool tx, rts, txChanged, rtsChanged;
+                bool rts;
                 lock (innerLock)
                 {
-                    tx = TxLevel();
                     rts = RtsLevel();
-                    txChanged = tx != drivenTx;
-                    rtsChanged = rts != drivenRts;
-                    drivenTx = tx;
+                    if (rts == drivenRts)
+                    {
+                        return;
+                    }
                     drivenRts = rts;
                 }
-                if (!txChanged && !rtsChanged)
-                {
-                    return;
-                }
-                if (txChanged)
-                {
-                    DrivePins(RpGpioFunction.UART0_TX, tx);
-                }
-                if (rtsChanged)
-                {
-                    DrivePins(RpGpioFunction.UART0_RTS, rts);
-                }
+                DrivePins(RpGpioFunction.UART0_RTS, rts);
             }
         }
 
@@ -1124,6 +1411,8 @@ namespace Antmicro.Renode.Peripherals.UART
         private readonly Queue<uint> rxFifo;
         private readonly Queue<RxPending> rxPending;
         private readonly Queue<byte> transmitted;
+        private readonly Queue<PinEdge> txEdges;
+        private readonly Queue<PinEdge> rxEdges;
         private readonly LimitTimer eventTimer;
         private readonly IMachine machine;
         private readonly RpGpioBase gpio;
@@ -1147,7 +1436,22 @@ namespace Antmicro.Renode.Peripherals.UART
         private bool breakLooped;
         private ulong breakStartNs;
         private ulong lineHighNs;
+        private bool plannedTx = true;
         private bool drivenTx = true;
+        private volatile bool hasTxEdges;
+        private ulong edgeLimit;
+        private ulong rxPins;
+        private bool rxLevel = true;
+        private volatile bool rxPinActive; // edges wait or a character has started
+        private bool rxActive;
+        private ulong rxStartNs;
+        private double rxBitNs;
+        private int rxBit;
+        private uint rxShift;
+        private bool rxStopHigh;
+        private ulong lastRxEdgeNs;
+        private bool mixedReceive;
+        private bool mixedReceiveReported;
         private bool drivenRts = true;
         private volatile bool ctsHigh;
         private int ctsEdge;
@@ -1168,6 +1472,21 @@ namespace Antmicro.Renode.Peripherals.UART
         private const uint InterruptsCount = 11;
         private const int TransmitRequestLine = 0;
         private const int ReceiveRequestLine = 1;
+
+        // Time of the change that this thread is making
+        [ThreadStatic]
+        private static ulong levelChangeNs;
+
+        private struct PinEdge
+        {
+            public PinEdge(ulong time, bool level)
+            {
+                Time = time;
+                Level = level;
+            }
+            public ulong Time;
+            public bool Level;
+        }
 
         private struct RxPending
         {

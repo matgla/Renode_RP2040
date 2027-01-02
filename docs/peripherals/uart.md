@@ -54,8 +54,15 @@ sysbus.uart0 SendBreakToReceiver
 - Word lengths 5-8 bits. Framing, parity, break and overrun errors in
   `DR`, `RSR` and `RIS`. A write of `RSR` does not clear `RIS`
 - Loopback, with RTS, DTR, OUT1 and OUT2 connected to CTS, DSR, DCD and RI
-- Pins: TX is high on an idle line and low in a break (`BRK`), RTS follows
-  `CR.RTS`
+- TX pin: every bit of a character with its own time, high on an idle line
+  and low in a break (`BRK`)
+- RX pin: every bit is sampled once in its middle, the character is in the
+  FIFO in the middle of the last stop bit. Framing and parity errors and
+  breaks come from the line
+- Two UARTs wired by pins talk to each other, and a UART and a PIO in both
+  directions, see [Connecting pins](#connecting-pins)
+- RTS: follows `CR.RTS`. With `RTSEN` it is high from the level of `RXIFLSEL`
+  on and `CR.RTS` has no effect
 - CTS: the level of the pin is in `FR`, a change sets `CTSRIS`, and with
   `CTSEN` a high level stops the next character. Without a CTS pin the
   line is low
@@ -64,14 +71,19 @@ sysbus.uart0 SendBreakToReceiver
 
 **Do not work**
 
-- RX is not decoded from the pins, and TX does not emit bit edges, so
-  two UARTs wired by pins do not talk to each other, and `pio/uart_rx`
-  and `pio/uart_tx` do not work yet
-- `RTSEN`: the RTS pin does not follow the level of the RX FIFO
 - IrDA and modem lines other than CTS and RTS
 
 **Differ from the hardware**
 
+- A character from the RX pin and its interrupt may come up to one quantum
+  late, the same as the change of RTS that it makes. With flow control a
+  quantum has to be shorter than the time of the free places in the FIFO
+- A core that polls pins or a PIO may be ahead of the other one within a
+  quantum. A character that the other core sends then starts a little later
+- An edge made by a PWM belongs to the moment in which the PWM is simulated,
+  not to its own cycle
+- Software that reads the level of the TX pin sees it as it was at the last
+  access to the UART or at the end of the last quantum
 - No break is received when the UART is enabled before a pin has the
   RX function. On RP2350 the RX input is low then, so the firmware gets
   one character `0x500` (break and framing error), measured with
@@ -85,10 +97,30 @@ sysbus.uart0 SendBreakToReceiver
 - `DMAONERR`: a channel that already waits does not get the character with
   the error, on RP2350 it does
 
+## Connecting pins
+
+A wire is a connection of GPIO pins in the board file. TX of UART0 on GPIO0 to
+RX of UART1 on GPIO5 and back, with the flow control of one direction:
+
+```
+gpio:
+    0 -> gpio@5
+    4 -> gpio@1
+    7 -> gpio@2
+```
+
+The firmware has to select the UART function for these pins. Characters from
+`WriteChar` are accepted also then, whatever the pin does. When both come at
+the same time, both are received and the log has a warning.
+
 ## Tests
 
 - `tests/unit/uart`: receiving, DMA requests, reset, UART1, on both
-  chips, times, trigger levels, errors, loopback, CTS and break
+  chips, times, trigger levels, errors, loopback, CTS and break.
+  `*_pins_unit_tests.robot`: every format between two UARTs, 256 characters in
+  both directions, flow control with a slow reader, formats and changes in a transfer
+- `tests/testcases/uart`, `tests/testcases/rp2350/uart`: `hello_uart`, `uart_advanced`
+- `tests/testcases/pio/uart_rx`, `uart_tx` and the same of RP2350: a UART and a PIO
 - `tests/hardware/uart_questions`: the behaviour measured on RP2350
 - `tests/testcases/hello_world/serial`, `tests/testcases/rp2350/hello_world/serial`
 - Most of the other tests read the output of the UART
