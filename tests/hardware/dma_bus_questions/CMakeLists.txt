@@ -9,3 +9,5 @@ target_link_libraries(dma_bus_questions pico_stdlib)
 pico_enable_stdio_usb(dma_bus_questions 1)
 pico_enable_stdio_uart(dma_bus_questions 1)
 pico_add_extra_outputs(dma_bus_questions)
+# Runs from SRAM, the program in the flash of the board is kept
+pico_set_binary_type(dma_bus_questions no_flash)
