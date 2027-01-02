@@ -844,7 +844,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             public void Restart()
             {
-                isr = 0; isrCount = 0; osrCount = 32; pending = -1; ForcedAt = ulong.MaxValue;
+                isr = 0; isrCount = 0; osrCount = 32; pending = -1; pendingIsWritten = false; ForcedAt = ulong.MaxValue;
                 HoldDelay(); heldDelay = 0;
                 // The wait ends, but until the old flag is cleared an irq wait only sets its flag and goes on (checked on a Pico H)
                 if(irqWaiting) { irqReleased = irqMoved = true; irqWaitForced = false; }
@@ -875,7 +875,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Parked = Stall.None;
                 var t = at << 8;
                 if(Due < t) Due += (t - Due + div - 1) / div * div;
-                if(pending >= 0 && ForcedIgnoresDivider) TryPending();
+                if(pendingIsWritten && ForcedIgnoresDivider) TryPending();
             }
 
             public uint ReadRegister(long r)
@@ -883,7 +883,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 switch(r)
                 {
                 case 0x00: return clkdiv;
-                case 0x04: return exec & 0x7fffffff | (pending >= 0 || ForcedAt != ulong.MaxValue ? 1u << 31 : 0);
+                case 0x04: return exec & 0x7fffffff | (pendingIsWritten || ForcedAt != ulong.MaxValue ? 1u << 31 : 0);
                 case 0x08: return shift;
                 case 0x0c: return (uint)(p.version1 && irqWaiting && !irqWaitForced && !irqMoved ? NextPc : pc);
                 case 0x10: return pending >= 0 ? (uint)pending : p.instructions[pc];
@@ -948,7 +948,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 ForcedAt = ulong.MaxValue;
                 // A forced instruction does not end the wait of an irq wait, and the awaited flag stays the same (checked on a Pico H)
-                pending = forcedOp; irqWaitForced = false; Parked = Stall.None;
+                pending = forcedOp; pendingIsWritten = true; irqWaitForced = false; Parked = Stall.None;
                 if(irqWaiting && irqReleased && (p.Flags(irqWaitBlock) & irqWaitFlag) == 0) irqWaiting = false; // back to normal once the flag is cleared after SM_RESTART
                 TryPending();
             }
@@ -1058,7 +1058,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(stall == Stall.Any) { Due += div; return; } // wait for one cycle
                 if(stall != Stall.None) { Due += div; Parked = stall; BackgroundPull(); return; }
 
-                pending = newPending;
+                pending = newPending; pendingIsWritten = false;
                 if(newPending >= 0) delay = 0;
                 if(!jumped && !forced) pc = NextPc;
                 // A delay after an OUT is a cycle without OUT, too. On RP2040 the OUT itself has pulled already
@@ -1326,6 +1326,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             private ulong div = 256, heldDelay;
             public ulong ForcedAt = ulong.MaxValue;
             private ushort forcedOp;
+            // pending is an instruction from SMx_INSTR or from OUT EXEC and MOV EXEC. The second kind waits for the divider and has a delay
+            // like an instruction of the program, and EXEC_STALLED does not show it (tests/hardware/pio_exec_questions)
+            private bool pendingIsWritten;
             private int pc, osrCount = 32, isrCount, pending = -1, newPending, wrapTop, wrapBottom, jmpPin;
             private int pullThreshold, pushThreshold, sideCount, setCount, outCount, inBase, sideBase, setBase, outBase;
             private bool outRight, inRight, autopull, autopush, irqWaiting, irqMoved, irqReleased, irqPassing, irqWaitForced, jumped;

@@ -50,6 +50,7 @@ each of them up to the cycle in which the other may change something, so such pr
 
 - RP2350: a word that arrives during the delay of an instruction while the OSR is empty is taken at once, not in the next cycle of the clock divider
 - RP2040: when autopull refills the OSR after an `OUT` of more bits than the threshold, and if an instruction written to `SMx_INSTR` that stalls waits for the clock divider, was measured on RP2350 only. RP2040 keeps the behaviour of the datasheet
+- A stalled state machine that gets its word right after `CLKDIV_RESTART` goes on one cycle of the clock divider earlier than RP2350 (`tests/hardware/pio_exec_questions`)
 - A core that reads pins driven by a PIO through `SIO` sees them as they were after the last execution of the block
 - A device that measures the virtual time instead of using `IPioPins.Driven` sees many changes at the same time
 
@@ -57,7 +58,7 @@ each of them up to the cycle in which the other may change something, so such pr
 
 - `tests/unit/pio`
 - `tests/testcases/pio` and `tests/testcases/rp2350/pio`
-- `tests/hardware/pio_questions`, a program that measures the real chip, and `tests/hardware/pio_rp2350_questions` for the new functions of RP2350
+- `tests/hardware/pio_questions`, a program that measures the real chip, and `tests/hardware/pio_rp2350_questions` for the new functions of RP2350, `tests/hardware/pio_exec_questions` for stalled `EXEC` instructions
 
 ## Benchmark
 
