@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/rtc/hello_rtc/hello_rtc.elf
+
+include $ORIGIN/../../../prepare.resc
+showAnalyzer sysbus.uart0

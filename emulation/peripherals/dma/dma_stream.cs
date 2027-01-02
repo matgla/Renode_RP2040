@@ -37,4 +37,12 @@ namespace Antmicro.Renode.Peripherals.DMA
     // Moves the channel by the number of words really moved. For a stream from the FIFO they are written to the memory
     void Finish(ReadOnlySpan<uint> words, int version);
   }
+
+  // Sees the transfers of the DMA after they were done, for the performance counters of the bus
+  public interface IDmaTransferObserver
+  {
+    // count transfers, each of them reads one unit from source and writes it to destination. The steps are the distances of the
+    // addresses of the next one in bytes
+    void OnTransfers(uint source, uint sourceStep, uint destination, uint destinationStep, uint count);
+  }
 }

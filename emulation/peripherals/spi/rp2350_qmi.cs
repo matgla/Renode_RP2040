@@ -30,20 +30,13 @@ namespace Antmicro.Renode.Peripherals.SPI
     {
         public long Size { get { return 0x1000; } }
 
-        public const ulong aliasSize = 0x1000;
-        public const ulong xorAliasOffset = 0x1000;
-        public const ulong setAliasOffset = 0x2000;
-        public const ulong clearAliasOffset = 0x3000;
-
         // The datasheet gives no depth. The levels have 3 bits, so it can't be 8.
         private const int FifoDepth = 4;
 
         public RP2350QMI(IMachine machine, ulong address, IGPIOReceiver chipSelect) : base(machine)
         {
             registers = new DoubleWordRegisterCollection(this);
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + xorAliasOffset, aliasSize, "XOR"));
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + setAliasOffset, aliasSize, "SET"));
-            machine.GetSystemBus(this).Register(this, new BusMultiRegistration(address + clearAliasOffset, aliasSize, "CLEAR"));
+            machine.GetSystemBus(this).RegisterAliases(this, address);
             this.chipSelect = chipSelect;
             DefineRegisters();
             Reset();

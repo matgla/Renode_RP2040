@@ -7,9 +7,12 @@
  */
 
 using System;
+using System.Linq;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
+using Antmicro.Renode.Peripherals.CPU;
 using Antmicro.Renode.Peripherals.GPIOPort;
+using Antmicro.Renode.Logging;
 using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Timers
@@ -22,11 +25,15 @@ namespace Antmicro.Renode.Peripherals.Timers
     {
         private const uint AlarmMask = 0xf;
         private const ulong DefaultFrequency = 1000000;
+        private const uint DebugPauseMask = 0x7;
+        private const ulong DebugPollFrequency = 10000;
 
         private enum Registers
         {
             TIMEHW = 0x00,
             TIMELW = 0x04,
+            TIMEHR = 0x08,
+            TIMELR = 0x0c,
             ALARM0 = 0x10,
             ALARM1 = 0x14,
             ALARM2 = 0x18,
@@ -34,6 +41,8 @@ namespace Antmicro.Renode.Peripherals.Timers
             ARMED = 0x20,
             TIMERAWH = 0x24,
             TIMERAWL = 0x28,
+            DBGPAUSE = 0x2c,
+            PAUSE = 0x30,
         }
 
         private enum InterruptRegisters
@@ -97,6 +106,10 @@ namespace Antmicro.Renode.Peripherals.Timers
             clock = new LimitTimer(machine.ClockSource, DefaultFrequency, this, "SystemClock",
                 limit: ulong.MaxValue, direction: Direction.Ascending, eventEnabled: false,
                 enabled: true, workMode: WorkMode.Periodic);
+            debugTimer = new LimitTimer(machine.ClockSource, DebugPollFrequency, this, "TimerDebug",
+                direction: Direction.Descending, enabled: false, workMode: WorkMode.OneShot,
+                eventEnabled: true, autoUpdate: true);
+            debugTimer.LimitReached += DebugPoll;
             DefineRegisters();
             Reset();
             this.subscribeToTickChanges(UpdateTickFrequency);
@@ -108,6 +121,11 @@ namespace Antmicro.Renode.Peripherals.Timers
             Locked(() =>
             {
                 timeLowLatch = 0;
+                timeHighLatch = 0;
+                paused = false;
+                debugPause = DebugPauseMask;
+                debugPaused = false;
+                debugTimer.Enabled = false;
                 clock.Value = 0;
                 foreach (var alarm in alarms)
                 {
@@ -119,6 +137,7 @@ namespace Antmicro.Renode.Peripherals.Timers
             {
                 IRQs[i].Unset();
             }
+            HookCpus();
             // The tick generator belongs to another block and may still run.
             UpdateTickFrequency(tickSource());
         }
@@ -228,6 +247,39 @@ namespace Antmicro.Renode.Peripherals.Timers
                 .WithValueField(0, 32, FieldMode.Write,
                     writeCallback: (_, value) => SetCounter((uint)value), name: "TIMEHW");
 
+            // Reading TIMELR latches the high half, TIMEHR returns the latch and never
+            // the live value. One latch is shared by both cores [DS]. Measured on RP2350
+            // (tests/hardware/id_questions Q6), RP2040 is assumed the same.
+            Registers.TIMEHR.Define(this)
+                .WithValueField(0, 32, FieldMode.Read,
+                    valueProviderCallback: _ => timeHighLatch, name: "TIMEHR");
+            Registers.TIMELR.Define(this)
+                .WithValueField(0, 32, FieldMode.Read,
+                    valueProviderCallback: _ =>
+                    {
+                        var time = clock.Value;
+                        timeHighLatch = (uint)(time >> 32);
+                        return (uint)time;
+                    }, name: "TIMELR");
+
+            // Bit 1 is DBG0, bit 2 DBG1. Bit 0 has no function, but it is stored (Q7)
+            Registers.DBGPAUSE.Define(this)
+                .WithValueField(0, 3, valueProviderCallback: _ => debugPause,
+                    writeCallback: (_, value) =>
+                    {
+                        debugPause = (uint)value;
+                        UpdateDebugPause();
+                    }, name: "DBGPAUSE")
+                .WithReservedBits(3, 29);
+            Registers.PAUSE.Define(this)
+                .WithFlag(0, valueProviderCallback: _ => paused,
+                    writeCallback: (_, value) =>
+                    {
+                        paused = value;
+                        UpdateCounters();
+                    }, name: "PAUSE")
+                .WithReservedBits(1, 31);
+
             Registers.TIMERAWH.Define(this)
                 .WithValueField(0, 32, FieldMode.Read,
                     valueProviderCallback: _ => (uint)(clock.Value >> 32), name: "TIMERAWH");
@@ -296,9 +348,9 @@ namespace Antmicro.Renode.Peripherals.Timers
                     // the exact border remains a hardware question.
                     FireAlarm(id);
                 }
-                else if (tickFrequency != 0)
+                else if (counterFrequency != 0)
                 {
-                    alarm.Clock.Frequency = tickFrequency;
+                    alarm.Clock.Frequency = counterFrequency;
                     alarm.Clock.Enabled = true;
                 }
                 else
@@ -312,6 +364,11 @@ namespace Antmicro.Renode.Peripherals.Timers
         {
             lock (state)
             {
+                if (TimeIsLocked)
+                {
+                    this.Log(LogLevel.Warning, "TIMEHW is ignored, LOCKED is set");
+                    return;
+                }
                 clock.Value = ((ulong)high << 32) | timeLowLatch;
                 // Keep armed alarms meaningful if software changes the counter
                 // directly, as the wrap tests do.
@@ -329,9 +386,9 @@ namespace Antmicro.Renode.Peripherals.Timers
                     {
                         FireAlarm(i);
                     }
-                    else if (tickFrequency != 0)
+                    else if (counterFrequency != 0)
                     {
-                        alarm.Clock.Frequency = tickFrequency;
+                        alarm.Clock.Frequency = counterFrequency;
                         alarm.Clock.Enabled = true;
                     }
                     else
@@ -420,7 +477,27 @@ namespace Antmicro.Renode.Peripherals.Timers
             Locked(() =>
             {
                 tickFrequency = frequency;
-                if (frequency == 0)
+                UpdateCounters();
+            });
+        }
+
+        // The frequency that the counter counts while it is not paused
+        protected virtual ulong SelectFrequency(ulong tick)
+        {
+            return tick;
+        }
+
+        // LOCKED of RP2350
+        protected virtual bool TimeIsLocked => false;
+
+        // Counter and alarms stop and run together, so an armed alarm keeps the
+        // rest of its time over a pause and over a stopped tick.
+        protected void UpdateCounters()
+        {
+            Locked(() =>
+            {
+                counterFrequency = paused || debugPaused ? 0 : SelectFrequency(tickFrequency);
+                if (counterFrequency == 0)
                 {
                     clock.Enabled = false;
                     foreach (var alarm in alarms)
@@ -429,13 +506,13 @@ namespace Antmicro.Renode.Peripherals.Timers
                     }
                     return;
                 }
-                clock.Frequency = frequency;
+                clock.Frequency = counterFrequency;
                 clock.Enabled = true;
                 foreach (var alarm in alarms)
                 {
                     if (alarm.Armed)
                     {
-                        alarm.Clock.Frequency = frequency;
+                        alarm.Clock.Frequency = counterFrequency;
                         alarm.Clock.Enabled = true;
                     }
                     else
@@ -444,6 +521,44 @@ namespace Antmicro.Renode.Peripherals.Timers
                     }
                 }
             });
+        }
+
+        // CPUs are created before or after the timer, so they are looked for at every reset
+        private void HookCpus()
+        {
+            if (cpusHooked)
+            {
+                return;
+            }
+            foreach (var cpu in machine.SystemBus.GetCPUs().OfType<ICpuSupportingGdb>())
+            {
+                cpu.Halted += OnCpuHalted;
+                cpusHooked = true;
+            }
+        }
+
+        // Called from the thread of the CPU or of the debugger
+        private void OnCpuHalted(HaltArguments _)
+        {
+            machine.LocalTimeSource.ExecuteInNearestSyncedState(__ => UpdateDebugPause());
+        }
+
+        private void UpdateDebugPause()
+        {
+            var active = RpWatchdogBase.IsCoreStoppedByDebugger(machine, (debugPause & 2) != 0, (debugPause & 4) != 0);
+            Locked(() =>
+            {
+                debugPaused = active;
+                UpdateCounters();
+                // There is no event when a core runs on, so it is checked as in the watchdog
+                debugTimer.Value = 1;
+                debugTimer.Enabled = active;
+            });
+        }
+
+        private void DebugPoll()
+        {
+            UpdateDebugPause();
         }
 
         private uint ArmedMask()
@@ -550,6 +665,13 @@ namespace Antmicro.Renode.Peripherals.Timers
         private readonly IClockSource clockSource;
         private LimitTimer clock;
         private ulong tickFrequency = DefaultFrequency;
+        private ulong counterFrequency = DefaultFrequency;
         private uint timeLowLatch;
+        private uint timeHighLatch;
+        private bool paused;
+        private uint debugPause;
+        private bool debugPaused;
+        private bool cpusHooked;
+        private readonly LimitTimer debugTimer;
     }
 }

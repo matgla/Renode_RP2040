@@ -1,0 +1,26 @@
+From e2dc07bc32dd39d8507a0677949ee34813d7cd39 Mon Sep 17 00:00:00 2001
+From: Mateusz Stadnik <matgla@live.com>
+Date: Sat, 2 Jan 2027 14:36:46 +0100
+Subject: [PATCH] timer_lowlevel: print the latched time
+
+get_time() of the example was never called, so nothing read TIMELR and
+TIMEHR. The test checks that the time grows with the alarms.
+---
+ timer/timer_lowlevel/timer_lowlevel.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/timer/timer_lowlevel/timer_lowlevel.c b/timer/timer_lowlevel/timer_lowlevel.c
+index ddbddbe..7a31fad 100644
+--- a/timer/timer_lowlevel/timer_lowlevel.c
++++ b/timer/timer_lowlevel/timer_lowlevel.c
+@@ -69,6 +69,7 @@ int main() {
+         alarm_in_us(200000);
+         // Wait for alarm to fire
+         while (!alarm_fired);
++        printf("Time: %llu us\n", get_time());
+     }
+ }
+ 
+-- 
+2.98.0
+

@@ -21,7 +21,7 @@ The common implementation is `RpWatchdogBase`
 - `REASON` and the scratch registers are kept over the reboot, so `watchdog_caused_reboot` and `watchdog_reboot` work
 - A reboot goes through the bootrom, so a vector in the scratch registers is started, see [Boot](boot.md)
 - The SRAM is kept by a reboot and by `machine Reset`. `machine Reset` is the RUN pin, it clears `REASON` and the scratch registers
-- RP2350: the reason of a reset is in [POWMAN](powman.md)
+- RP2350: the reason of a reset is in [POWMAN](powman.md). RP2040: in `CHIP_RESET`, see [System blocks](system.md). There `machine Reset` is a power-on, and `sysbus.vreg PressRun` is the RUN pin
 - The PSM (common part in `emulation/peripherals/psm/rp_psm_base.cs`): `FRCE_OFF` of a processor stops the core, clearing it resets the core into the bootrom. `multicore_reset_core1` works
 - `PAUSE_DBG0` and `PAUSE_DBG1`: the shared counter stops while the corresponding core is stopped by GDB, and counts the rest when the core runs on. By default Renode stops the time of the whole machine then. With `emulation SingleStepBlocking false` the other core runs, and the watchdog checks every 100 us if the stopped core runs again
 - `TRIGGER` reboots at once, also while the counter is stopped by a debugger (Q5b)

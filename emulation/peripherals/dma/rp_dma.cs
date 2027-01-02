@@ -67,9 +67,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             interruptForce = new uint[layout.Interrupts];
             Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, layout.Interrupts).ToDictionary(i => i, _ => (IGPIO)new GPIO()));
 
-            bus.Register(this, new BusMultiRegistration(address + 0x1000, 0x1000, "XOR"));
-            bus.Register(this, new BusMultiRegistration(address + 0x2000, 0x1000, "SET"));
-            bus.Register(this, new BusMultiRegistration(address + 0x3000, 0x1000, "CLEAR"));
+            bus.RegisterAliases(this, address);
 
             wakeTimer = new LimitTimer(machine.ClockSource, (ulong)frequency, this, "wake", direction: Direction.Ascending, enabled: false,
                 workMode: WorkMode.OneShot, eventEnabled: true);
@@ -222,6 +220,16 @@ namespace Antmicro.Renode.Peripherals.DMA
         }
 
         public long Size => 0x1000;
+
+        // Null when nobody is interested
+        public IDmaTransferObserver TransferObserver { get; set; }
+
+        // Does everything that is due until now. Without it transfers can be late, up to the end of the quantum
+        public void Update()
+        {
+            Synchronize();
+            CatchUp();
+        }
 
         // Called without locks before an access to the registers and before the end of a channel starts another one. Devices that
         // simulate many clocks in one call have to finish the past ones now
@@ -677,6 +685,11 @@ namespace Antmicro.Renode.Peripherals.DMA
                 var fromSource = request < FirstTimerRequest && sources[request] != null;
                 var level = fromSource ? GetLevel(request) : 0;
                 var result = Execute(ref job);
+                if(result == Result.Done)
+                {
+                    // Only blocks have more than one transfer, and both of their addresses go up
+                    TransferObserver?.OnTransfers(job.Source, job.Size, job.Destination, job.Size, job.Count);
+                }
                 lock(sync)
                 {
                     var channel = job.Channel;

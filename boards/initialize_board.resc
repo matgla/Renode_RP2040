@@ -1,10 +1,14 @@
 # Common part of all boards. Expects $platform_file (.repl of the board) and
 # $bootrom_file (.elf or .bin of the bootrom that fits the chip).
+# $count_core_accesses=true lets the performance counters of BUSCTRL count accesses of the cores,
+# which makes the cores much slower, see docs/peripherals/system.md.
 # Afterwards loadFirmware and bootFromFlash are available, see cores/load_firmware.py.
 $machine_name?="raspberry_pico"
+$count_core_accesses?=false
 
 include $ORIGIN/../cores/initialize_peripherals.resc
 machine LoadPlatformDescription $platform_file
+sysbus.busctrl CountCoreAccesses $count_core_accesses
 
 include $ORIGIN/../cores/load_firmware.py
 loadBootrom $bootrom_file

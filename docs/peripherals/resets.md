@@ -6,7 +6,7 @@ The common implementation is `RpResetsBase` (`emulation/peripherals/resets/rp_re
 | :--- | :--- | :--- |
 | Address | `0x4000c000` | `0x40020000` |
 | Blocks | 25 | 29 |
-| Blocks with a model | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER, UART0/1 | ADC, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, TIMER0/1, UART0/1 |
+| Blocks with a model | ADC, BUSCTRL, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0/1, PLL_SYS, PLL_USB, PWM, RTC, SPI0/1, SYSCFG, TIMER, UART0/1 | ADC, BUSCTRL, DMA, I2C0/1, IO_BANK0, IO_QSPI, PADS_BANK0, PADS_QSPI, PIO0-2, PLL_SYS, PLL_USB, PWM, SPI0/1, SYSCFG, TIMER0/1, UART0/1 |
 
 ## Peripherals without firmware
 
@@ -20,7 +20,7 @@ sysbus.resets ReleaseAll
 
 - `RESET`, `WDSEL` and `RESET_DONE` with the XOR, SET and CLEAR aliases. Narrow writes are replicated
 - A block is reset when its bit goes from 0 to 1, also in the middle of work: interrupts and DMA requests go low, transfers stop
-- A block in reset can not be reached: reads give 0 and writes are lost. The pads are an exception: they read their reset values, and on RP2350 `ISO` can be written. The bootrom does that
+- A block in reset can not be reached: reads give 0 and writes are lost. The pads are an exception: they read their reset values, and on RP2350 `ISO` can be written. The bootrom does that. [BUSCTRL and SYSCFG](system.md) read their reset values, SYSINFO and TBMAN can always be read
 - `RESET_DONE` of UART and SPI waits for `clk_peri`, and the one of the ADC for `clk_adc`
 - A DMA channel paced by a block in reset gets no requests and stays busy
 - A PIO in reset ignores its neighbours: `NEXT_PIO_MASK`, `PREV_PIO_MASK` and IRQ flags
@@ -33,7 +33,7 @@ sysbus.resets ReleaseAll
 
 **Do not work**
 
-- Blocks without a model: their bits only work in `RESET` and `RESET_DONE`
+- Blocks without a model: their bits only work in `RESET` and `RESET_DONE`. SYSINFO and TBMAN have only constants, nothing is reset in them
 - The stage RESETS in `FRCE_OFF` of the [PSM](watchdog.md)
 
 **Differ from the hardware**

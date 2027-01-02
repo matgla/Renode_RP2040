@@ -145,7 +145,8 @@ ticks: Timers.RP2350Ticks @ sysbus 0x40108000 {
 timer0: Timers.RP2350Timer @ sysbus 0x400b0000 {
     address: 0x400b0000;
     ticks: ticks;
-    tickGenerator: 2
+    tickGenerator: 2;
+    clocks: clocks
 }
 
 timer0:
@@ -157,7 +158,8 @@ timer0:
 timer1: Timers.RP2350Timer @ sysbus 0x400b8000 {
     address: 0x400b8000;
     ticks: ticks;
-    tickGenerator: 3
+    tickGenerator: 3;
+    clocks: clocks
 }
 
 timer1:
@@ -313,11 +315,38 @@ pioPins: Miscellaneous.RpPioPins @ none
     gpio: gpio
     clocks: clocks
 
+// Stepping A4, as the bootrom. QFN-60 (RP2350A). gitRef was measured on stepping A2
+sysinfo: Miscellaneous.RP2350SysInfo @ sysbus 0x40000000 {
+    address: 0x40000000;
+    chipId: 0x30004927;
+    packageSel: 1;
+    gitRef: 0x5a09d5a2
+}
+
+syscfg: Miscellaneous.RP2350SysCfg @ sysbus 0x40008000 {
+    address: 0x40008000;
+    cpu0: cpu0;
+    cpu1: cpu1;
+    psm: psm
+}
+
+busctrl: Miscellaneous.RP2350BusCtrl @ sysbus 0x40068000 {
+    address: 0x40068000;
+    cpu0: cpu0;
+    cpu1: cpu1;
+    dma: dma
+}
+
+tbman: Miscellaneous.RP2350TbMan @ sysbus 0x40160000 {
+    address: 0x40160000
+}
+
 resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     address: 0x40020000;
     clocks: clocks;
     watchdog: watchdog;
     adc: adc;
+    busctrl: busctrl;
     dma: dma;
     i2c0: i2c0;
     i2c1: i2c1;
@@ -333,6 +362,7 @@ resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     pwm: pwm;
     spi0: spi0;
     spi1: spi1;
+    syscfg: syscfg;
     timer0: timer0;
     timer1: timer1;
     uart0: uart0;

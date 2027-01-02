@@ -18,6 +18,7 @@ Every core has its own `NVIC` of Renode, `sysbus.nvic0` and `sysbus.nvic1`.
 | UART | 20, 21 | 33, 34 | both |
 | ADC | 22 | 35 | both |
 | I2C | 23, 24 | 36, 37 | both |
+| RTC | 25 | — | both |
 | POWMAN, always-on timer | — | 45 | both |
 | PLL lost lock | — | 42, 43 | both |
 | PWM wrap | 4 | 8 (`IRQ0`), 9 (`IRQ1`) | both |
@@ -31,7 +32,8 @@ For GPIO `INTR`, plain, XOR and CLEAR writes clear only the named edge events; S
 **Do not work**
 
 - XIP and SSI on RP2040
-- Everything that has no model: USB, RTC, power states of POWMAN (44)
+- Everything that has no model: USB, power states of POWMAN (44)
+- NMI: the masks in [SYSCFG](system.md) of RP2040 are only stored
 
 **Differ from the hardware**
 

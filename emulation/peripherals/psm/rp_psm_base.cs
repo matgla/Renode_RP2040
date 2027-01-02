@@ -56,6 +56,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithReservedBits(numberOfStages, 32 - numberOfStages);
         }
 
+        // Held in reset by FRCE_OFF, or released and not started yet
+        public bool IsCoreOff(int core)
+        {
+            return coreOff[core];
+        }
+
+        public override void Reset()
+        {
+            base.Reset();
+            System.Array.Clear(coreOff, 0, coreOff.Length);
+        }
+
         private void OnFrceOffChanged(ulong previous, ulong current)
         {
             for (var i = 0; i < cpus.Length; ++i)
@@ -63,19 +75,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var bit = 1ul << procBits[i];
                 if ((previous & bit) == 0 && (current & bit) != 0)
                 {
+                    coreOff[i] = true;
                     cpus[i].IsHalted = true;
                 }
                 else if ((previous & bit) != 0 && (current & bit) == 0)
                 {
-                    ResetCore(cpus[i], bit);
+                    ResetCore(i, bit);
                 }
             }
         }
 
         // Reset() waits until the thread of the core has stopped, so it can not be called from an
         // access of a core to the bus. All cores wait in the nearest synced state.
-        private void ResetCore(CortexM cpu, ulong bit)
+        private void ResetCore(int core, ulong bit)
         {
+            var cpu = cpus[core];
             machine.LocalTimeSource.ExecuteInNearestSyncedState(_ =>
             {
                 this.Log(LogLevel.Debug, "Resetting {0}", cpu.GetName());
@@ -83,7 +97,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 cpu.NVIC.Reset();
                 cpu.Reset();
                 // It can be forced off again before this point
-                cpu.IsHalted = (frceOff.Value & bit) != 0;
+                coreOff[core] = (frceOff.Value & bit) != 0;
+                cpu.IsHalted = coreOff[core];
                 // Reset() pauses the core, only a reset of the machine starts it again. Without
                 // it the time of the whole machine stops.
                 cpu.Resume();
@@ -96,6 +111,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         public bool HasResetSelection => wdsel.Value != 0;
 
         private readonly CortexM[] cpus;
+        private readonly bool[] coreOff = new bool[2];
         private readonly int[] procBits;
         private readonly int numberOfStages;
         private readonly ulong allStages;

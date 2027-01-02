@@ -10,8 +10,7 @@ not aliases; an old `.repl` that uses them does not load.
 
 | Missing on | Peripherals |
 | :--- | :--- |
-| Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
-| RP2040 | RTC |
+| Both chips | USB, interpolators of the SIO |
 | RP2350 | nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 
 ## Known bugs
@@ -31,7 +30,6 @@ The list follows the `master` branch of pico-examples from September 2026. The t
 | Missing | Examples |
 | :--- | :--- |
 | USB | [hello_world/usb](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/usb), [usb/device](https://github.com/raspberrypi/pico-examples/tree/master/usb/device), [usb/dual](https://github.com/raspberrypi/pico-examples/tree/master/usb/dual), [usb/host](https://github.com/raspberrypi/pico-examples/tree/master/usb/host) |
-| RTC | [rtc/hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc), [rtc/rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm), [rtc/rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) |
 | Interpolators | [interp/hello_interp](https://github.com/raspberrypi/pico-examples/tree/master/interp/hello_interp) |
 | XIP cache and streaming | [flash/cache_perfctr](https://github.com/raspberrypi/pico-examples/tree/master/flash/cache_perfctr), [flash/xip_stream](https://github.com/raspberrypi/pico-examples/tree/master/flash/xip_stream) |
 | Sleep, dormant and low-power states | [low_power/low_power_sleep](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_sleep) \*, [low_power/low_power_dormant](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_dormant) \*, [low_power/low_power_pstate](https://github.com/raspberrypi/pico-examples/tree/master/low_power/low_power_pstate) \* |

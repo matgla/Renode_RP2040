@@ -157,6 +157,17 @@ namespace Antmicro.Renode.Peripherals.DMA
                             done += block;
                         }
                     }
+                    var observer = dma.TransferObserver;
+                    if(observer != null)
+                    {
+                        var (source, destination) = (channel.ReadAddress, channel.WriteAddress);
+                        for(var i = 0; i < words.Length; i++)
+                        {
+                            observer.OnTransfers(source, 0, destination, 0, 1);
+                            source = Advance(source, readStep, readRing);
+                            destination = Advance(destination, writeStep, writeRing);
+                        }
+                    }
                     dma.Skip(channel, (uint)words.Length, readStep, writeStep, readRing, writeRing);
                     dma.Handshake(channel); // The requests of these words are used
                 }

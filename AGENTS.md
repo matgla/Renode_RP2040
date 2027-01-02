@@ -21,17 +21,19 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **XOSC** | 🟢 Full | 🟢 Full | Shared `RpXoscBase` with `RP2040XOSC`/`RP2350XOSC`: crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
 | **ROSC** | 🟢 Full | 🟢 Full | Shared `RpRoscBase`; range/divider/drive-strength (popcount) follow the datasheets, absolute frequency is a model (RP2040 0x5fbe9b, RP2350 11 MHz at reset) |
 | **PLL** | 🟢 Full | 🟢 Full | Shared `RpPllBase` with `RP2040PLL`/`RP2350PLL`: system and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
-| **SysConfig** | 🔴 None | 🔴 None |  |
-| **SysInfo** | 🔴 None | 🔴 None |  |
+| **SYSCFG** | 🟡 Partial | 🟡 Partial | `RpSysCfgBase`: `PROC_CONFIG` halted flags (debugger halt = `IsHalted`, not PSM), the rest is only stored, also the NMI masks of RP2040 |
+| **SYSINFO, TBMAN** | 🟢 Full | 🟢 Full | Constants from the `.repl`: RP2040 B2, RP2350 A4 (`chipId`) RP2350A (`packageSel`). The rig has A2 |
+| **BUSCTRL** | 🟡 Partial | 🟡 Partial | `RpBusCtrlBase`: counters of core and DMA accesses (`tests/hardware/sysblocks_questions`), APB stalls. Core accesses are off by default because of the slow CPU memory hook, `$count_core_accesses=true` before the board script or `CountCoreAccesses true` turns them on. No contention or instruction fetches |
+| **VREG_AND_CHIP_RESET** | 🟡 Partial | — | Reset reasons in `CHIP_RESET` (`PressRun`, `RescueReset`), `VREG`/`BOD` only stored. RP2350 has POWMAN |
 | **PIO** | 🟡 Partial | 🟡 Partial | Shared `RpManagedPioBase`: IRQ, DMA and `OUT_STICKY` supported. RP2350: three blocks with flags of the neighbours, no GPIO30-47. Measured with `tests/hardware/pio_rp2350_questions`, `pio_exec_questions` and `pio_sticky_questions` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟡 Partial | 🟡 Partial | Shared `RpUartBase` with `RP2040Uart`/`RP2350Uart`: PL011 with character time from `clk_peri`, 32-place FIFOs, all interrupts, errors, loopback and DMA by the FIFO level; TX edges, RX decoding, CTS, RTS (`RTSEN`) and break on the pins, also with a PIO: TX edges are driven later with their own times (`IPinEdgeSource`, `RpGpioBase.DriveEdges`), RX characters come at register accesses and at the end of a quantum. `innerLock` is a leaf lock: clock source, pins, IRQ, DMA and `CharReceived` are used only after it is released (`Notify`) |
 | **SPI** | 🟡 Partial | 🟡 Partial | Shared `RpSpiBase` with `RP2040SPI`/`RP2350SPI`: master and slave in 4 modes with the times measured on RP2350 (`tests/hardware/spi_questions`), DMA, `ISPIPeripheral` devices (several through `SPIMultiplexer`). TI/Microwire frames are included; FRF = 3 keeps the Motorola-with-warning default. `fifoLock` is a leaf lock: the slave runs in `LevelChanged` with the lock of the pins held |
 | **I2C** | 🟡 Partial | 🟡 Partial | Shared `RpI2cBase` with `RP2040I2C`/`RP2350I2C`: master and slave, whole bytes with the time of SCL, DMA, `II2CPeripheral` devices. `WiredTo` connects two controllers, they share one lock. The pins are not driven. Measured with `tests/hardware/i2c_questions`, see `docs/peripherals/i2c.md` |
 | **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, DREQ. `INOVER` of a B pin reaches the slice. RP2350: slices 8-11 have no pins (GPIO32-47) |
-| **Timers** | 🟡 Partial | 🟡 Partial | Shared `RpTimerBase` with `RP2040Timer`/`RP2350Timer`: alarms, `ARMED` and `INTR`/`INTE`/`INTF`/`INTS` with their aliases as measured on RP2350 (`tests/hardware/timer_questions`), low-32-bit matching, `TIMEHW`/`TIMELW`; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0. No `PAUSE`/`DBGPAUSE`, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
+| **Timers** | 🟡 Partial | 🟡 Partial | Shared `RpTimerBase` with `RP2040Timer`/`RP2350Timer`: alarms, `ARMED` and `INTR`/`INTE`/`INTF`/`INTS` with their aliases as measured on RP2350 (`tests/hardware/timer_questions`), low-32-bit matching, `TIMEHW`/`TIMELW`; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0. Latched `TIMEHR`/`TIMELR`, `PAUSE`, `DBGPAUSE` and RP2350 `LOCKED` (only the time)/`SOURCE` as measured with `tests/hardware/id_questions` |
 | **Watchdog** | 🟢 Full | 🟢 Full | Shared `RpWatchdogBase` with `RP2040Watchdog`/`RP2350Watchdog`: RP2040 LimitTimer tick generator (RP2040-E1 doubling in the counter only), RP2350 TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
-| **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
+| **RTC** | 🟢 Full | — | `RP2040Rtc`: calendar, alarm (IRQ 25), 2 periods of `clk_rtc` of write delay. From the datasheet and the SDK, not measured; assumptions are in `docs/peripherals/rtc.md`. PCF8523 I2C RTC is available as an external device |
 | **ADC** | 🟡 Partial | 🟡 Partial | Shared `RpAdcBase` with `RP2040ADC`/`RP2350ADC`: polling, FIFO interrupts and DMA. Voltages are set by commands, RESD files are not verified, conversion errors and noise are not modelled. RP2350B's nine inputs are not modelled. Q1-Q10 were measured on RP2350B; RP2040 is assumed to follow the same rules |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
@@ -83,6 +85,8 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   │   ├── pio/              # PIO integration
 │   │   ├── spi/              # SPI controllers
 │   │   ├── resets/           # RESETS
+│   │   ├── rtc/              # RTC of RP2040
+│   │   ├── system/           # SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040
 │   │   ├── timer/            # Timers and watchdog
 │   │   ├── uart/             # UART
 │   │   └── ...

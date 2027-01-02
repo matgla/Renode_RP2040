@@ -73,9 +73,6 @@ uart1:
 sysbus:
     init:
         ApplySVD @https://dl.antmicro.com/projects/renode/svd/RP2040.svd.gz
-        Tag <0x40024004 4> "XOSC_STATUS" 0xFFFFFFFF
-        Tag <0x40028000 4> "PLL_SYS_CS" 0xFFFFFFFF
-        Tag <0x4002C000 4> "PLL_USB_CS" 0xFFFFFFFF
 // cortex-m overlay
 
 dwt: Miscellaneous.DWT @ sysbus 0xE0001000
@@ -255,11 +252,51 @@ pwm:
     IRQ -> nvic0@4 | nvic1@4
     [0-7] -> dma@[24-31]
 
+// Stepping B2. PLATFORM and GITREF are the values that rp2040js read from a chip
+sysinfo: Miscellaneous.RP2040SysInfo @ sysbus 0x40000000 {
+    address: 0x40000000;
+    chipId: 0x20002927;
+    platform: 2;
+    gitRef: 0xe0c912e8
+}
+
+syscfg: Miscellaneous.RP2040SysCfg @ sysbus 0x40004000 {
+    address: 0x40004000;
+    cpu0: cpu0;
+    cpu1: cpu1;
+    psm: psm
+}
+
+busctrl: Miscellaneous.RP2040BusCtrl @ sysbus 0x40030000 {
+    address: 0x40030000;
+    cpu0: cpu0;
+    cpu1: cpu1;
+    dma: dma
+}
+
+vreg: Miscellaneous.RP2040VregAndChipReset @ sysbus 0x40064000 {
+    address: 0x40064000;
+    watchdog: watchdog
+}
+
+tbman: Miscellaneous.RP2040TbMan @ sysbus 0x4006c000 {
+    address: 0x4006c000
+}
+
+rtc: Timers.RP2040Rtc @ sysbus 0x4005c000 {
+    address: 0x4005c000;
+    clocks: clocks
+}
+
+rtc:
+    IRQ -> nvic0@25 | nvic1@25
+
 resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
     address: 0x4000c000;
     clocks: clocks;
     watchdog: watchdog;
     adc: adc;
+    busctrl: busctrl;
     dma: dma;
     i2c0: i2c0;
     i2c1: i2c1;
@@ -272,8 +309,10 @@ resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
     pllSys: pll;
     pllUsb: pll_usb;
     pwm: pwm;
+    rtc: rtc;
     spi0: spi0;
     spi1: spi1;
+    syscfg: syscfg;
     timer: timer;
     uart0: uart0;
     uart1: uart1
