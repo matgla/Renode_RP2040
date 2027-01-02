@@ -65,6 +65,9 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | ✅ | ✅ | |
 | [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | ✅ | ✅ | GPIO2 connected to GPIO5 |
 | [reset/hello_reset](https://github.com/raspberrypi/pico-examples/tree/master/reset/hello_reset) | — | ✅ |  |
+| [rtc/hello_rtc](https://github.com/raspberrypi/pico-examples/tree/master/rtc/hello_rtc) | ✅ | — |  |
+| [rtc/rtc_alarm](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm) | ✅ | — |  |
+| [rtc/rtc_alarm_repeat](https://github.com/raspberrypi/pico-examples/tree/master/rtc/rtc_alarm_repeat) | ✅ | — |  |
 | [spi/spi_dma](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_dma) | ✅ | ✅ | in loopback |
 | [spi/spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash) | ✅ | ✅ | with the model `W25QXX` |
 | [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) | ✅ | ✅ | two boards |
@@ -93,6 +96,6 @@ The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-
 | [dma/sniff_sum](../tests/testcases/dma/sniff_sum) | ✅ | — |
 | [gpio/gpio_level_first](../tests/testcases/gpio/gpio_level_first) | ✅ | ✅ |
 | [multicore/sio_regression](../tests/testcases/multicore/sio_regression) | ✅ | — |
-| [timer/hello_aon_timer](../tests/testcases/rp2350/timer/hello_aon_timer) | — | ✅ |
+| [timer/hello_aon_timer](../tests/testcases/timer/hello_aon_timer) | ✅ | ✅ |
 
 Examples without a test are in [todo.md](todo.md).

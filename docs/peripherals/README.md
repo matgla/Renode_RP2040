@@ -27,7 +27,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no pins of slices 8-11 |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **SysInfo, SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
+| **[RTC](rtc.md)** | $${\color{green}✓}$$ | — | Follows the datasheet, not measured. RP2350 has the always-on timer of [POWMAN](powman.md) |
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only the Cortex-M33 cores are simulated |
 | **[OTP](otp.md)** | — | $${\color{yellow}✓}$$ | Factory rows, ECC, programming through the bootrom, locks and keys. No effects of the debug and security flags, no switch to RISC-V |
 | **HSTX, TRNG, SHA-256** | — | $${\color{red}✗}$$ |  |
