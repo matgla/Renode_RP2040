@@ -14,8 +14,6 @@
 // Time, DMA, interrupts and the other PIO block are handled by PioBlock, which is common for all PIO models. The engine goes from event
 // to event: state machines that wait for a FIFO, a pin or an IRQ cost nothing until what they wait for changes.
 //
-// Not supported: OUT_STICKY.
-//
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -233,7 +231,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             Array.Clear(instructions, 0, instructions.Length);
             foreach(var s in sm) s.Reset();
             fdebug = 0; syncBypass = 0; inputs = gpioInputs = previousInputs = 0; inputsPending = false; nextInputs = ulong.MaxValue;
-            padOut = 0; padOe = 0; rose = 0; fell = 0; pinsSkipped = false; stopOnPins = false; fifoMoved = 0; irqChanged = false;
+            padOut = 0; padOe = 0; restoreAt = ulong.MaxValue; rose = 0; fell = 0; pinsSkipped = false; stopOnPins = false; fifoMoved = 0; irqChanged = false;
             inte0 = inte1 = intf0 = intf1 = 0;
             PinBase = 0;
             if(version1) ResetFlags(flagsBefore);
@@ -259,7 +257,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             get
             {
                 if(!newInputs.IsEmpty || !newFlags.IsEmpty) return cycle;
-                var next = nextFlags;
+                var next = Math.Min(nextFlags, restoreAt);
                 foreach(var s in sm)
                 {
                     if(s.Active) next = Math.Min(next, s.Due >> 8);
@@ -359,6 +357,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // Keep the order of CPU writes (e.g. PINCTRL restored after SMx_INSTR in the SDK's pio_sm_set_consecutive_pindirs)
             FlushForced();
             TakeFlags();
+            WriteRegister(offset, value);
+            // PINCTRL, EXECCTRL and a restart change what OUT_STICKY holds
+            if(stickyMachines != 0) FindRestore();
+        }
+
+        private void WriteRegister(uint offset, uint value)
+        {
             if(offset >= 0x10 && offset < 0x20)
             {
                 var s = sm[(offset - 0x10) / 4];
@@ -588,7 +593,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         waitingForPin |= s.Parked == Stall.Pin;
                         if(s.ForcedAt != ulong.MaxValue && (forced == null || s.ForcedAt < forced.ForcedAt)) forced = s;
                     }
-                    var t = next == ulong.MaxValue ? next : next >> 8;
+                    var t = Math.Min(next == ulong.MaxValue ? next : next >> 8, restoreAt);
                     if(waitingForPin) t = Math.Min(t, nextInputs);
                     if(nextFlags <= t && (forced == null || nextFlags <= forced.ForcedAt))
                     {
@@ -613,9 +618,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     ApplyInputs();
 
                     ClearChanges(); fifoMoved = 0; irqChanged = false;
-                    foreach(var s in sm) if(s.Active && s.Due >> 8 <= cycle) { executed++; s.Step(limit); }
+                    foreach(var s in sm)
+                    {
+                        s.HoldPins();
+                        if(s.Active && s.Due >> 8 <= cycle) { executed++; s.Step(limit); }
+                    }
 
                     if((levelMask | dirMask) != 0) ApplyPads();
+                    FindRestore();
                     ApplyFlags(cycle + 1);
                     var stop = stopOnPins && pinsReported;
                     if(fifoMoved != 0 || irqChanged || stop)
@@ -671,6 +681,20 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         }
 
         // ---- Pins ----
+
+        // With OUT_STICKY a state machine repeats its last OUT, SET or MOV to the pins or their directions in every cycle of the system
+        // clock, also while it is stopped or stalled. The state machine with the highest number wins, and a side-set wins in its own cycle
+        // (measured on RP2350 with tests/hardware/pio_sticky_questions). Cycles that change nothing are skipped, so only the next one
+        // after another write matters
+        private void FindRestore()
+        {
+            restoreAt = ulong.MaxValue;
+            if(stickyMachines == 0) return;
+            levelMask = dirMask = 0;
+            foreach(var s in sm) s.HoldPins();
+            if(((levelValue ^ padOut) & levelMask | (dirValue ^ padOe) & dirMask) != 0) restoreAt = cycle + 1;
+            levelMask = dirMask = 0;
+        }
 
         private void ApplyPads()
         {
@@ -795,6 +819,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private uint padOut, padOe, syncBypass, irqFlags, fdebug, inte0, inte1, intf0, intf1;
         private uint levelMask, levelValue, dirMask, dirValue, irqSet, irqClear, fifoMoved, rose, fell, unwatched, unconnected;
 
+        private uint stickyMachines; // hold a write with OUT_STICKY
+        private ulong restoreAt = ulong.MaxValue; // cycle in which they change the pins back
+
         private readonly bool version1;
         private readonly uint interruptMask;
         private readonly uint[] neighbourFlags = new uint[2], neighbourSet = new uint[2], neighbourClear = new uint[2];
@@ -813,6 +840,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         // A change made by a neighbour or for it (IsWrite), or all flags of a block
         private struct FlagEvent { public ulong When; public int Block; public bool IsWrite; public uint Set; public uint Clear; }
+
+        // The last write to the pins of a state machine with OUT_STICKY
+        private enum Held { Nothing, OutPins, SetPins, OutDirs, SetDirs }
 
         private enum Stall { None, Tx, Rx, Pin, Irq, Forever, Any }
 
@@ -850,6 +880,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             public void Restart()
             {
                 isr = 0; isrCount = 0; osrCount = 32; pending = -1; pendingIsWritten = false; ForcedAt = ulong.MaxValue;
+                Hold(Held.Nothing, 0);
                 HoldDelay(); heldDelay = 0;
                 // The wait ends, but until the old flag is cleared an irq wait only sets its flag and goes on (checked on a Pico H)
                 if(irqWaiting) { irqReleased = irqMoved = true; irqWaitForced = false; }
@@ -910,6 +941,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case 0x04:
                     exec = v & 0x7fffffff;
                     wrapTop = (int)(v >> 12 & 31); wrapBottom = (int)(v >> 7 & 31); jmpPin = (int)(v >> 24 & 31);
+                    if(!Sticky) Hold(Held.Nothing, 0);
                     break;
                 case 0x08:
                     if(p.version1)
@@ -970,10 +1002,13 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var nested = p.running;
                 p.running = true;
                 if(!Enabled && pending >> 13 != 3) Pull(); // while stopped, autopull runs before any instruction but OUT (checked on a Pico H)
+                for(var i = 0; i <= Index; i++) p.sm[i].HoldPins();
                 Step(0);
                 if(ForcedIgnoresDivider && lastStall == Stall.Any) Step(0); // OUT completes after the word is pulled (checked as well)
+                for(var i = Index + 1; i < SmCount; i++) p.sm[i].HoldPins();
                 Due = due;
                 if((p.levelMask | p.dirMask) != 0) p.ApplyPads();
+                p.FindRestore();
                 p.ApplyFlags(p.cycle);
                 p.running = nested;
             }
@@ -1167,7 +1202,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0: OutPins(o); break;
                     case 1: x = o; break;
                     case 2: y = o; break;
-                    case 4: if(!p.version1 || InlineEnable(o)) SetDirs(o, outBase, outCount); break; // RP2040 was not measured
+                    case 4: if(!p.version1 || InlineEnable(o)) WritePins(Held.OutDirs, o); else Hold(Held.Nothing, 0); break; // RP2040 was not measured
                     case 5: Jump(o & 31); break;
                     case 6: isr = o; isrCount = n; break;
                     case 7: newPending = (ushort)o; break;
@@ -1225,7 +1260,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     case 0: OutPins(m); break;
                     case 1: x = m; break;
                     case 2: y = m; break;
-                    case 3: if(p.version1 && InlineEnable(m)) SetDirs(m, outBase, outCount); break;
+                    case 3:
+                        if(!p.version1) break;
+                        if(InlineEnable(m)) WritePins(Held.OutDirs, m); else Hold(Held.Nothing, 0);
+                        break;
                     case 4: newPending = (ushort)m; break;
                     case 5: Jump(m & 31); break;
                     case 6: isr = m; isrCount = 0; break;
@@ -1242,10 +1280,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 default: // SET
                     switch(op >> 5 & 7)
                     {
-                    case 0: SetLevels((uint)n, setBase, setCount); break;
+                    case 0: WritePins(Held.SetPins, (uint)n); break;
                     case 1: x = (uint)n; break;
                     case 2: y = (uint)n; break;
-                    case 4: SetDirs((uint)n, setBase, setCount); break;
+                    case 4: WritePins(Held.SetDirs, (uint)n); break;
                     }
                     return Stall.None;
                 }
@@ -1286,8 +1324,41 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
             private void OutPins(uint v)
             {
-                if(InlineEnable(v)) SetLevels(v, outBase, outCount);
+                if(InlineEnable(v)) WritePins(Held.OutPins, v);
+                else Hold(Held.Nothing, 0);
             }
+
+            private void WritePins(Held kind, uint v)
+            {
+                Drive(kind, v);
+                if(Sticky) Hold(kind, v);
+            }
+
+            private void Hold(Held kind, uint v)
+            {
+                held = kind; heldValue = v;
+                if(kind == Held.Nothing) p.stickyMachines &= ~(1u << Index);
+                else p.stickyMachines |= 1u << Index;
+            }
+
+            // OUT_STICKY. The pins are the ones of the present PINCTRL
+            public void HoldPins()
+            {
+                if(held != Held.Nothing) Drive(held, heldValue);
+            }
+
+            private void Drive(Held kind, uint v)
+            {
+                switch(kind)
+                {
+                case Held.OutPins: SetLevels(v, outBase, outCount); break;
+                case Held.SetPins: SetLevels(v, setBase, setCount); break;
+                case Held.OutDirs: SetDirs(v, outBase, outCount); break;
+                case Held.SetDirs: SetDirs(v, setBase, setCount); break;
+                }
+            }
+
+            private bool Sticky => (exec >> 17 & 1) != 0;
 
             // INLINE_OUT_EN
             private bool InlineEnable(uint v) => (exec >> 18 & 1) == 0 || (v >> (int)(exec >> 19 & 31) & 1) != 0;
@@ -1347,6 +1418,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             private readonly uint[] entries = new uint[4];
             private uint rxWritten, txWritten;
             private Stall lastStall;
+            private Held held;
+            private uint heldValue;
         }
     }
 }
