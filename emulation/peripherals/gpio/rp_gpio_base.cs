@@ -104,8 +104,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 irqOverrideLow = 0;
                 irqOverrideHigh = 0;
                 isolation = 0;
-                writtenOutput = 0;
-                writtenOutputEnable = 0;
+                isolatedOutputEnable = 0;
+                isolatedDriven = 0;
+                isolatedLevel = 0;
+                isolationWarned = 0;
                 writtenPullDown = validMask;
                 writtenPullUp = 0;
                 writtenInputEnable = 0;
@@ -304,30 +306,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 if (!resetting)
                 {
-                    // Only edges that reach the interrupt level: IE = 0 and a
-                    // forced IRQOVER keep it, an inverse IRQOVER swaps them
-                    // A pin can rise and fall in one batch, so both masks are
-                    // scanned separately; an inverse IRQOVER swaps them
-                    foreach (var (mask, rising) in new[] { (rose, true), (fell, false) })
-                    {
-                        for (ulong remaining = mask; remaining != 0; remaining &= remaining - 1)
-                        {
-                            var bit = Bit(TrailingZeroCount(remaining));
-                            if ((PadBypassMask() & bit) != 0 || (inputEnable & bit) == 0
-                                || (irqOverrideLow & bit) != 0 || (irqOverrideHigh & bit) != 0)
-                            {
-                                continue;
-                            }
-                            if (rising ^ ((irqOverrideInverse & bit) != 0))
-                            {
-                                edgeHighState |= bit;
-                            }
-                            else
-                            {
-                                edgeLowState |= bit;
-                            }
-                        }
-                    }
+                    // Only edges that reach the interrupt level: IE = 0 and a forced IRQOVER keep it, an inverse IRQOVER
+                    // swaps them. A pin can rise and fall in one batch, both are latched.
+                    var reach = validMask & inputEnable & ~PadBypassMask() & ~(irqOverrideLow | irqOverrideHigh);
+                    var inverse = irqOverrideInverse;
+                    edgeHighState |= ((rose & ~inverse) | (fell & inverse)) & reach;
+                    edgeLowState |= ((fell & ~inverse) | (rose & inverse)) & reach;
                 }
                 UpdateInterrupts();
             }
@@ -546,25 +530,18 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private uint GetInputOverrideValue(int pin) => (uint)GetInputOverride(pin);
         private uint GetIrqOverrideValue(int pin) => (uint)GetIrqOverride(pin);
 
-        // ISO holds the output, its enable, the pulls and IE: writes go to the
-        // written masks and reach the latched ones only while ISO = 0, or when
-        // ISO is cleared. The latched masks drive the pad and the input.
-        private void SetWrittenOutput(int pin, bool value)
+        // ISO holds the output, its enable, the pulls and IE ([DS 9.7], Q11). The
+        // output latch is after OUTOVER and OEOVER and before OD (path of 1.1): the
+        // level and enable that reach it are latched when ISO is set. The function
+        // and the overrides keep changing, STATUS shows them (Q10: OUTTOPAD and
+        // OETOPAD are before ISO). Pulls and IE are held as written values, which
+        // reach the pad when ISO is cleared.
+        private void LatchIsolatedOutput(int pin)
         {
-            SetMaskBit(ref writtenOutput, pin, value);
-            if ((isolation & Bit(pin)) == 0)
-            {
-                SetMaskBit(ref peripheralOutput, pin, value);
-            }
-        }
-
-        private void SetWrittenOutputEnable(int pin, bool value)
-        {
-            SetMaskBit(ref writtenOutputEnable, pin, value);
-            if ((isolation & Bit(pin)) == 0)
-            {
-                SetMaskBit(ref peripheralOutputEnable, pin, value);
-            }
+            bool enabled = IsPinOutput(pin, false);
+            SetMaskBit(ref isolatedOutputEnable, pin, enabled);
+            SetMaskBit(ref isolatedDriven, pin, enabled && IsOutputLevelKnown(pin));
+            SetMaskBit(ref isolatedLevel, pin, CalculatePeripheralOutput(pin));
         }
 
         private void SetWrittenPullDown(int pin, bool value)
@@ -602,13 +579,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 var bit = Bit(pin);
                 bool was = (isolation & bit) != 0;
+                if (!was && isolated)
+                {
+                    LatchIsolatedOutput(pin);
+                }
                 SetMaskBit(ref isolation, pin, isolated);
                 released = was && !isolated;
                 if (released)
                 {
-                    // The written values take effect at once
-                    peripheralOutput = (peripheralOutput & ~bit) | (writtenOutput & bit);
-                    peripheralOutputEnable = (peripheralOutputEnable & ~bit) | (writtenOutputEnable & bit);
+                    // The function, the overrides and the written pad values take effect at once
+                    isolationWarned &= ~bit;
                     pullDown = (pullDown & ~bit) | (writtenPullDown & bit);
                     pullUp = (pullUp & ~bit) | (writtenPullUp & bit);
                     inputEnable = (inputEnable & ~bit) | (writtenInputEnable & bit);
@@ -708,17 +688,59 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
+        // Does the function (or an override) give a level, not only an output enable?
+        private bool IsOutputLevelKnown(int pin)
+        {
+            return (peripheralLevelKnown & Bit(pin)) != 0
+                || GetOutputEnableOverride(pin) == OutputEnableOverride.Enable
+                || GetOutputOverride(pin) == OutputOverride.Low
+                || GetOutputOverride(pin) == OutputOverride.High;
+        }
+
+        // Output enable at the pad: after OEOVER, the ISO latch and OD
+        private bool IsOutputAtPad(int pin)
+        {
+            var bit = Bit(pin);
+            if ((forcedOutputDisable & bit) != 0)
+            {
+                return false;
+            }
+            return (isolation & bit) != 0 ? (isolatedOutputEnable & bit) != 0 : IsPinOutput(pin, false);
+        }
+
         private bool IsPeripheralDriven(int pin)
         {
-            if (!IsPinOutput(pin))
+            if (!IsOutputAtPad(pin))
             {
                 return false;
             }
             var bit = Bit(pin);
-            return (peripheralLevelKnown & bit) != 0
-                || GetOutputEnableOverride(pin) == OutputEnableOverride.Enable
-                || GetOutputOverride(pin) == OutputOverride.Low
-                || GetOutputOverride(pin) == OutputOverride.High;
+            return (isolation & bit) != 0 ? (isolatedDriven & bit) != 0 : IsOutputLevelKnown(pin);
+        }
+
+        private bool GetOutputLevelAtPad(int pin)
+        {
+            var bit = Bit(pin);
+            return (isolation & bit) != 0 ? (isolatedLevel & bit) != 0 : CalculatePeripheralOutput(pin);
+        }
+
+        // One warning per pin and isolation: the function drives another level than the latched one
+        private void WarnIfIsolatedOutputDiffers(int pin)
+        {
+            var bit = Bit(pin);
+            if ((isolationWarned & bit) != 0 || GetFunction(pin) == RpGpioFunction.NONE
+                || !IsPinOutput(pin, true) || !IsOutputLevelKnown(pin))
+            {
+                return;
+            }
+            var level = CalculatePeripheralOutput(pin);
+            if ((isolatedDriven & bit) != 0 && ((isolatedLevel & bit) != 0) == level)
+            {
+                return;
+            }
+            isolationWarned |= bit;
+            this.Log(LogLevel.Warning, "GPIO{0}: {1} drives {2}, but the pad is isolated (ISO = 1) and keeps its latched output until ISO is cleared",
+                pin, GetFunction(pin), level ? 1 : 0);
         }
 
         private bool CalculatePadLevel(int pin)
@@ -734,13 +756,18 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             if (IsPeripheralDriven(pin))
             {
-                return CalculatePeripheralOutput(pin);
+                return GetOutputLevelAtPad(pin);
+            }
+            if ((boardPull & bit) != 0)
+            {
+                // A pull of the board (BOOTSEL on SS) is stronger than the pulls of the pad and weaker than an output
+                return (boardPullLevel & bit) != 0;
             }
             if ((pullUpdate & bit) != 0)
             {
                 return (pullUpdateLevel & bit) != 0;
             }
-            if (IsPinOutput(pin))
+            if (IsOutputAtPad(pin))
             {
                 // An enabled output of a peripheral that has not written a
                 // level yet keeps the previous pad level. A pull-specific
@@ -797,15 +824,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     // Without any function the output enable and the level are 0.
                     if (function == RpGpioFunction.NONE)
                     {
-                        SetWrittenOutputEnable(pin, false);
+                        SetMaskBit(ref peripheralOutputEnable, pin, false);
                         peripheralLevelKnown |= Bit(pin);
                     }
                     else
                     {
-                        SetWrittenOutputEnable(pin, true);
+                        SetMaskBit(ref peripheralOutputEnable, pin, true);
                         peripheralLevelKnown &= ~Bit(pin);
                     }
-                    SetWrittenOutput(pin, false);
+                    SetMaskBit(ref peripheralOutput, pin, false);
                 }
                 else
                 {
@@ -1023,7 +1050,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     int pinBase = (half & 1) != 0 ? 32 : 0;
                     bool secure = (half & 2) == 0;
-                    int offset = SummaryRegistersOffset + c * 16 + (half & 1) * 8 + (half >> 1) * 4;
+                    // SECURE0, SECURE1 (GPIO32-47), NONSECURE0, NONSECURE1 [SDK io_bank0.h]
+                    int offset = SummaryRegistersOffset + c * 16 + (half >> 1) * 8 + (half & 1) * 4;
                     registersMap[offset] = new DoubleWordRegister(this)
                         .WithValueField(0, 32, FieldMode.Read,
                             valueProviderCallback: _ => secure ? BuildSummary(c, pinBase) : 0,
@@ -1141,7 +1169,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             PrepareLevelChange();
             lock (State)
             {
-                SetWrittenOutputEnable(pin, state);
+                SetMaskBit(ref peripheralOutputEnable, pin, state);
                 if (IsPeripheralDriven(pin))
                 {
                     externalEnabled &= ~Bit(pin);
@@ -1335,6 +1363,19 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             Update(Bit(number));
         }
 
+        // A pull of the board outside the chip, such as the BOOTSEL button on SS: stronger than the pulls of the pad,
+        // weaker than an output. It is not changed by a reset of the chip.
+        public void SetBoardPull(int number, bool enabled, bool level = false)
+        {
+            PrepareLevelChange();
+            lock (State)
+            {
+                SetMaskBit(ref boardPull, number, enabled);
+                SetMaskBit(ref boardPullLevel, number, level);
+            }
+            Update(Bit(number));
+        }
+
         // most probably may hide some bugs, but full emulation of gpio function interconnection may not be necessary in most cases
         public void WritePin(int number, bool value)
         {
@@ -1372,16 +1413,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 bool functionMatches = GetFunction(number) == peri;
                 if (functionMatches)
                 {
-                    SetWrittenOutput(number, value);
+                    SetMaskBit(ref peripheralOutput, number, value);
                     peripheralLevelKnown |= bit;
                 }
-                if (!IsPinOutput(number))
+                if (!IsOutputAtPad(number))
                 {
                     // The peripheral level is stored even while its output is off,
                     // but the pad is not driven by this write.
                     return;
                 }
-                if (!functionMatches)
+                if (!functionMatches && (isolation & bit) == 0)
                 {
                     // Preserve the old public WritePin behavior for a caller that
                     // names a different function: drive this value once, with the
@@ -1419,9 +1460,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     return;
                 }
                 var bit = Bit(pin);
-                SetWrittenOutput(pin, level);
+                SetMaskBit(ref peripheralOutput, pin, level);
                 peripheralLevelKnown |= bit;
-                SetWrittenOutputEnable(pin, enable);
+                SetMaskBit(ref peripheralOutputEnable, pin, enable);
                 if (IsPeripheralDriven(pin))
                 {
                     externalEnabled &= ~bit;
@@ -1460,6 +1501,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     int pin = TrailingZeroCount(remaining);
                     var bit = Bit(pin);
+                    if ((isolation & bit) != 0)
+                    {
+                        WarnIfIsolatedOutputDiffers(pin);
+                    }
                     bool pad = CalculatePadLevel(pin);
                     if (pad)
                     {
@@ -1770,9 +1815,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private ulong forcedOutputDisable;
         private ulong inputEnable;
         private ulong isolation;
-        // Written values held by ISO until it is cleared
-        private ulong writtenOutput;
-        private ulong writtenOutputEnable;
+        // Pad values written while ISO holds them, they reach the pad when it is cleared
+        // Output latched by ISO, after OUTOVER and OEOVER
+        private ulong isolatedOutputEnable;
+        private ulong isolatedDriven;
+        private ulong isolatedLevel;
+        private ulong isolationWarned;
+        // Pulls of the board, not of the pad: kept over a reset, not held by ISO
+        private ulong boardPull;
+        private ulong boardPullLevel;
         private ulong writtenPullDown;
         private ulong writtenPullUp;
         private ulong writtenInputEnable;

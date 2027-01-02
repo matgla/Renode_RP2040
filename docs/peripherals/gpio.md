@@ -11,7 +11,7 @@
 | Interrupt | 13 | 21 |
 | QSPI pins | `sysbus.gpio_qspi`, `sysbus.qspi_pads` | `sysbus.gpio_qspi`, `sysbus.qspi_pads` (8 pins, DP/DM have no pad) |
 | GPIO30-47 of RP2350B | not in the chip | ❌ |
-| Isolation of pads (`ISO`) | not in the chip | holds output, pulls and `IE` |
+| Isolation of pads (`ISO`) | not in the chip | latches output and output enable after `OUTOVER`/`OEOVER`, holds pulls and `IE` |
 | `IRQSUMMARY` | not in the chip | secure halves only, non-secure read 0 |
 
 ## Connecting a device
@@ -47,9 +47,11 @@ sysbus.gpio GetGpioState 2
 - Reset pad values do not create `INTR` edges. OD pins are watched by PIO, and raw edges stopped by OD or an output override are not latched. Edges of pins that PIO or PWM skipped are latched also when `INTE` was enabled during the batch
 - A pin with the NULL function has no output enable, after reset as after a write of `FUNCSEL = 0x1f`: `OUTOVER` alone does not drive it (Q10)
 - Pad reset values, including SWCLK/SWD and the RP2040 QSPI pads, also after `machine Reset`
-- Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; `IE` gates the input and interrupt paths, `INOVER` reaches functions (GPIO_IN, PWM B) and `IRQOVER` reaches `INTR`/`INTS`, both after `IE` (Q3-Q6). Edges follow the interrupt level: a change of `IE` or `IRQOVER` latches one, a change of `INOVER` does not. `ISO` holds the output, its enable, the pulls and `IE` until it is cleared; the input from the pad is not held (Q11)
+- Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; `IE` gates the input and interrupt paths, `INOVER` reaches functions (GPIO_IN, PWM B) and `IRQOVER` reaches `INTR`/`INTS`, both after `IE` (Q3-Q6). Edges follow the interrupt level: a change of `IE` or `IRQOVER` latches one, a change of `INOVER` does not. `ISO` latches the output and its enable after `OUTOVER` and `OEOVER` (before OD), and holds the pulls and `IE`, until it is cleared; the input from the pad is not held (Q11). `STATUS` shows the output before `ISO` (Q10). A function that drives another level than the latched one logs one warning per pin
 - `DORMANT_WAKE` `INTE`/`INTF`/`INTS` work as the cores, and RP2350 `IRQSUMMARY` (secure halves only, non-secure read 0)
 - `OUTOVER` and `OEOVER`, and `STATUS` fields for the peripheral and pad sides of the output and input paths
+- `sysbus.sio BootselPressed true` (RP2350) pulls the pad of SS low like the button of the board: stronger than the pulls of the pad, weaker than an output, not held by `ISO` and kept over a reset
+- USB DP and DM in `gpio_qspi` of RP2350 have no pad: `IE` stays 0, so they read 0 (assumption, the USB PHY is not modelled)
 - A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull or the retained external level
 
 ## Limitations

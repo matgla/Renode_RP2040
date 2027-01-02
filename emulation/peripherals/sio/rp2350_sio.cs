@@ -100,9 +100,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             base.WriteDoubleWord(offset, value);
         }
 
-        // The BOOTSEL button of the board pulls QSPI CSn low. Hold it during a reset to enter
-        // the USB boot of the bootrom. A reset does not release it.
-        public bool BootselPressed { get; set; }
+        // The BOOTSEL button of the board pulls QSPI CSn (SS, pin 3 of gpio_qspi) low through a resistor: the pad, INTR and
+        // GPIO_HI_IN see it, an enabled output is stronger. Hold it during a reset to enter the USB boot of the bootrom.
+        // A reset does not release it.
+        public bool BootselPressed
+        {
+            get => bootselPressed;
+            set
+            {
+                bootselPressed = value;
+                gpioQspi.SetBoardPull(QspiSsPin, value, false);
+            }
+        }
 
         public GPIO Core0FifoIRQ => fifoIrq[0];
         public GPIO Core1FifoIRQ => fifoIrq[1];
@@ -111,14 +120,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         protected override uint ReadGpioHiIn()
         {
-            // HI bits 24-31 are the QSPI pins 0-7; the GPIO32-47 part stays 0.
-            // A pressed BOOTSEL pulls SS (pin 3, bit 27) low.
-            var value = gpioQspi.GetGpioStateBitmap() << 24;
-            if (BootselPressed)
-            {
-                value &= ~(1u << 27);
-            }
-            return value;
+            // HI bits 24-31 are the QSPI pins 0-7, after IE and INOVER; the GPIO32-47 part stays 0
+            return gpioQspi.GetGpioStateBitmap() << 24;
         }
 
         protected override void DriveGpioHiOut(uint setMask, uint clearMask)
@@ -185,6 +188,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private readonly uint[] periNonsec;
         private readonly GPIO[] DoorbellIRQ;
         private readonly RP2350QspiGPIO gpioQspi;
+        private bool bootselPressed;
+        private const int QspiSsPin = 3;
 
         private enum Registers
         {

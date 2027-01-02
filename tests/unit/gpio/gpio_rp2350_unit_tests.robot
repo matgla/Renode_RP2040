@@ -231,3 +231,42 @@ G16 QSPI Registers Exist
 
 Bootsel Changes Hi Input
     Repro G16 Bootsel Changes Hi Input
+
+Isolation Latches The Output After The Overrides
+    # Path of 1.1 [DS 9.7]: OUTOVER and OEOVER come before the ISO latch. STATUS shows the output before ISO (Q10).
+    Write Pad Value    7    0x52
+    Drive Pin With SIO    7    0
+    Pin Should Be    7    False
+    Write Pad Value    7    0x152
+    Write Register    ${GPIO_BASE}    0x3C    0x3005
+    Pin Should Be    7    False
+    GPIO Register Bits Should Be    0x38    0x200    0x200
+    Write Pad Value    7    0x52
+    Pin Should Be    7    True
+
+Isolation Latches The Output Enable After The Overrides
+    # Pull-down on the pad, SIO drives 1; OEOVER = 2 while isolated keeps the output until ISO = 0
+    Write Pad Value    7    0x56
+    Drive Pin With SIO    7    1
+    Pin Should Be    7    True
+    Write Pad Value    7    0x156
+    Write Register    ${GPIO_BASE}    0x3C    0x8005
+    Pin Should Be    7    True
+    Write Pad Value    7    0x56
+    Pin Should Be    7    False
+
+Bootsel Pulls The SS Pad Low
+    # The button pulls the pad itself: STATUS INFROMPAD of SS is 0, and INOVER = 3 comes after the pad (Q14)
+    Execute Command    sysbus.sio BootselPressed true
+    ${state}=    Execute Command    sysbus.gpio_qspi GetGpioState 3
+    Should Be Equal    ${state.strip()}    False
+    ${status}=    Read Register    ${QSPI_GPIO_BASE}    0x18
+    ${bit}=    Evaluate    (int("${status}", 0) >> 17) & 1
+    Should Be Equal As Integers    ${bit}    0
+    Write Register    ${QSPI_GPIO_BASE}    0x1C    0x3001F
+    ${value}=    Read Register    0xd0000000    ${SIO_GPIO_HI_IN}
+    Should Be Equal As Integers    ${value}    0xc8000000
+    Write Register    ${QSPI_GPIO_BASE}    0x1C    0x1F
+    Execute Command    sysbus.sio BootselPressed false
+    ${value}=    Read Register    0xd0000000    ${SIO_GPIO_HI_IN}
+    Should Be Equal As Integers    ${value}    0xc8000000
