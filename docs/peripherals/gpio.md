@@ -53,6 +53,7 @@ sysbus.gpio GetGpioState 2
 - `OUTOVER` and `OEOVER`, and `STATUS` fields for the peripheral and pad sides of the output and input paths
 - `sysbus.sio BootselPressed true` (RP2350) pulls the pad of SS low like the button of the board: stronger than the pulls of the pad, weaker than an output, not held by `ISO` and kept over a reset
 - USB DP and DM in `gpio_qspi` of RP2350 have no pad: `IE` stays 0, so they read 0 (assumption, the USB PHY is not modelled)
+- An output that starts to drive takes the pin over from a connected device, whether `CTRL`, the output enable, `OD = 0` or `ISO = 0` enables it. The device drives it again with its next `OnGPIO`. On hardware both would drive the pin
 - A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull or the retained external level
 
 ## Limitations
@@ -72,4 +73,5 @@ The RP2350 pull, interrupt-alias and STATUS behavior follows the measurements in
 ## Tests
 
 - `tests/unit/gpio`, `tests/unit/pio/pio_pin_controls.robot`
+- `tests/unit/gpio/gpio_paths.py` compares all combinations of the overrides, `IE`, `OD`, `ISO` and the pulls with the path of a pin written down a second time
 - `tests/testcases/gpio`, `tests/testcases/button`, `tests/testcases/rp2350/gpio`

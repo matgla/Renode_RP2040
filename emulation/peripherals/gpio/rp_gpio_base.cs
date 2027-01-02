@@ -611,6 +611,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 var bit = Bit(pin);
                 bool was = (isolation & bit) != 0;
+                bool driven = IsPeripheralDriven(pin);
                 if (!was && isolated)
                 {
                     LatchIsolatedOutput(pin);
@@ -624,6 +625,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     pullDown = (pullDown & ~bit) | (writtenPullDown & bit);
                     pullUp = (pullUp & ~bit) | (writtenPullUp & bit);
                     inputEnable = (inputEnable & ~bit) | (writtenInputEnable & bit);
+                    TakePinFromDevice(pin, driven);
                 }
             }
             if (released)
@@ -748,6 +750,16 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
             var bit = Bit(pin);
             return (isolation & bit) != 0 ? (isolatedDriven & bit) != 0 : IsOutputLevelKnown(pin);
+        }
+
+        // An output that starts to drive the pad, here with OD = 0 or ISO = 0, releases the level of a device, as a write of
+        // CTRL or of the output enable does
+        private void TakePinFromDevice(int pin, bool drivenBefore)
+        {
+            if (!drivenBefore && IsPeripheralDriven(pin))
+            {
+                externalEnabled &= ~Bit(pin);
+            }
         }
 
         private bool GetOutputLevelAtPad(int pin)
@@ -1141,6 +1153,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 var bit = Bit(pin);
                 bool isolated = (isolation & bit) != 0;
+                bool driven = IsPeripheralDriven(pin);
                 bool pullsChanged = ((writtenPullDown & bit) != 0) != down
                     || ((writtenPullUp & bit) != 0) != up;
                 bool outputDisableChanged = ((forcedOutputDisable & bit) != 0) != outputDisabled;
@@ -1148,6 +1161,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 SetWrittenPullUp(pin, up);
                 SetMaskBit(ref forcedOutputDisable, pin, outputDisabled);
                 SetWrittenInputEnable(pin, inputEnabled);
+                TakePinFromDevice(pin, driven);
                 // An IE-only write recomputes the input and interrupt levels
                 // through Update, but must not apply the pulls again. While ISO
                 // holds the pulls, they wait for ISO = 0.

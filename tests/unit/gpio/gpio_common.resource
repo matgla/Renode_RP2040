@@ -482,3 +482,46 @@ Repro G16 Bootsel Changes Hi Input
     ${actual}=    Read Register    0xd0000000    ${SIO_GPIO_HI_IN}
     Log    G16 GPIO_HI_IN with BOOTSEL=${actual}; expected 0xc0000000
     Should Be Equal As Integers    ${actual}    0xc0000000
+
+# --- Tables of settings, PLAN_gpio.txt section 5.2 ---
+# gpio_paths.py has the path of a pin written down independently of the model and compares every case.
+
+Table Should Match
+    [Arguments]    ${command}    ${cases}
+    Execute Command    include @${CURDIR}/gpio_paths.py
+    ${result}=    Execute Command    ${command}
+    Should Be Equal    ${result.strip()}    ${cases} cases, 0 different
+
+Table Keeps State Over Snapshot
+    Execute Command    include @${CURDIR}/gpio_paths.py
+    ${levels}=    Execute Command    gpio_use_all_stages
+    Should Be Equal    ${levels.strip()}    1 1 1 1 0 1 1 1
+    Execute Command    gpio_store
+    ${path}=    Evaluate    tempfile.mkdtemp() + "/gpio.save"    modules=tempfile
+    Execute Command    Save @${path}
+    Execute Command    Clear
+    Execute Command    Load @${path}
+    Execute Command    mach set 0
+    Evaluate    shutil.rmtree(os.path.dirname($path))    modules=shutil,os
+    ${result}=    Execute Command    gpio_compare
+    Should End With    ${result.strip()}    cases, 0 different
+    Should Not Be Equal    ${result.strip()}    0 cases, 0 different
+    ${result}=    Execute Command    gpio_continue
+    Should End With    ${result.strip()}    cases, 0 different
+
+Table Reset Restores All Registers And Levels
+    Execute Command    include @${CURDIR}/gpio_paths.py
+    Execute Command    gpio_store
+    ${levels}=    Execute Command    gpio_use_all_stages
+    Should Be Equal    ${levels.strip()}    1 1 1 1 0 1 1 1
+    # The state differs from the one after loading
+    ${result}=    Execute Command    gpio_compare
+    Should Not End With    ${result.strip()}    ${SPACE}0 different
+    Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
+    ${result}=    Execute Command    gpio_compare
+    Should End With    ${result.strip()}    ${SPACE}0 different
+    # The latches and overrides are gone, the pins work
+    Execute Command    gpio_use_all_stages
+    ${result}=    Execute Command    gpio_continue
+    Should End With    ${result.strip()}    cases, 0 different

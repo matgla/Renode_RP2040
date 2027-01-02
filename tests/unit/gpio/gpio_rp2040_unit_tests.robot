@@ -252,3 +252,30 @@ G15 QSPI Interrupt Reaches Core 0
 G15 QSPI Interrupt Reaches Core 1
     [Tags]    G15
     Repro G15 Qspi Interrupt Reaches Its Core    1    ${QSPI_PROC1_INTE}
+
+Output Path Of All Settings
+    Table Should Match    gpio_output_table    512
+
+Input And Interrupt Path Of All Settings
+    Table Should Match    gpio_input_table    128
+
+Edges Of All Changes Of The Input Path
+    Table Should Match    gpio_edge_table    768
+
+All Changes Of The Pulls
+    Table Should Match    gpio_pull_table    64
+
+Output Takes A Pin Over From A Device
+    Table Should Match    gpio_output_over_device    2
+
+PIO Edges Are Latched While INTE Changes
+    Table Should Match    gpio_pio_race    302
+
+PIO Sees An Inverted Pin Of Another Block In The Right Cycle
+    Table Should Match    gpio_pio_reads_inverted_pin    16
+
+Reset Restores All Registers And Levels
+    Table Reset Restores All Registers And Levels
+
+Snapshot Keeps All Stages Of The Pins
+    Table Keeps State Over Snapshot

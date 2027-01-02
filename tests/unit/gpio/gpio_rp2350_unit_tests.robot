@@ -270,3 +270,33 @@ Bootsel Pulls The SS Pad Low
     Execute Command    sysbus.sio BootselPressed false
     ${value}=    Read Register    0xd0000000    ${SIO_GPIO_HI_IN}
     Should Be Equal As Integers    ${value}    0xc8000000
+
+Output Path Of All Settings
+    Table Should Match    gpio_output_table    512
+
+Input And Interrupt Path Of All Settings
+    Table Should Match    gpio_input_table    128
+
+Edges Of All Changes Of The Input Path
+    Table Should Match    gpio_edge_table    768
+
+All Changes Of The Pulls
+    Table Should Match    gpio_pull_table    64
+
+Output Takes A Pin Over From A Device
+    Table Should Match    gpio_output_over_device    3
+
+PIO Edges Are Latched While INTE Changes
+    Table Should Match    gpio_pio_race    302
+
+PIO Sees An Inverted Pin Of Another Block In The Right Cycle
+    Table Should Match    gpio_pio_reads_inverted_pin    16
+
+Reset Restores All Registers And Levels
+    Table Reset Restores All Registers And Levels
+
+Snapshot Keeps All Stages Of The Pins
+    Table Keeps State Over Snapshot
+
+Isolation Holds All Settings And Releases Them At Once
+    Table Should Match    gpio_isolation_table    4096
