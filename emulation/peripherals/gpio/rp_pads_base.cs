@@ -109,6 +109,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     gpio.SetPadControls(pads[i].Pin, (value & PadPde) != 0,
                         (value & PadPue) != 0, (value & PadOd) != 0, (value & PadIe) != 0);
+                    gpio.SetIsolation(pads[i].Pin, (value & PadIso) != 0);
                     return;
                 }
             }
@@ -126,6 +127,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 gpio.SetPadControls(pad.Pin, (pad.ResetValue & PadPde) != 0,
                     (pad.ResetValue & PadPue) != 0, (pad.ResetValue & PadOd) != 0,
                     (pad.ResetValue & PadIe) != 0);
+                gpio.SetIsolation(pad.Pin, (pad.ResetValue & PadIso) != 0);
             }
         }
 
@@ -205,6 +207,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private const uint PadPue = 0x8;
         private const uint PadOd = 0x80;
         private const uint PadIe = 0x40;
+        private const uint PadIso = 0x100;
 
         private readonly RpGpioBase gpio;
         private readonly IReadOnlyList<PadDefinition> pads;

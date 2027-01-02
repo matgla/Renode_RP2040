@@ -103,6 +103,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 irqOverrideInverse = 0;
                 irqOverrideLow = 0;
                 irqOverrideHigh = 0;
+                isolation = 0;
+                writtenOutput = 0;
+                writtenOutputEnable = 0;
+                writtenPullDown = validMask;
+                writtenPullUp = 0;
+                writtenInputEnable = 0;
 
                 for (int c = 0; c < irqProc.Length; ++c)
                 {
@@ -273,7 +279,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 // go through Update, so its edges have to be seen (3.3)
                 if (((inputOverrideInverse | inputOverrideLow | inputOverrideHigh
                     | irqOverrideInverse | irqOverrideLow | irqOverrideHigh) & bit) != 0
-                    || (inputEnable & bit) == 0)
+                    || (inputEnable & bit) == 0 || (isolation & bit) != 0)
                 {
                     return true;
                 }
@@ -540,6 +546,80 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private uint GetInputOverrideValue(int pin) => (uint)GetInputOverride(pin);
         private uint GetIrqOverrideValue(int pin) => (uint)GetIrqOverride(pin);
 
+        // ISO holds the output, its enable, the pulls and IE: writes go to the
+        // written masks and reach the latched ones only while ISO = 0, or when
+        // ISO is cleared. The latched masks drive the pad and the input.
+        private void SetWrittenOutput(int pin, bool value)
+        {
+            SetMaskBit(ref writtenOutput, pin, value);
+            if ((isolation & Bit(pin)) == 0)
+            {
+                SetMaskBit(ref peripheralOutput, pin, value);
+            }
+        }
+
+        private void SetWrittenOutputEnable(int pin, bool value)
+        {
+            SetMaskBit(ref writtenOutputEnable, pin, value);
+            if ((isolation & Bit(pin)) == 0)
+            {
+                SetMaskBit(ref peripheralOutputEnable, pin, value);
+            }
+        }
+
+        private void SetWrittenPullDown(int pin, bool value)
+        {
+            SetMaskBit(ref writtenPullDown, pin, value);
+            if ((isolation & Bit(pin)) == 0)
+            {
+                SetMaskBit(ref pullDown, pin, value);
+            }
+        }
+
+        private void SetWrittenPullUp(int pin, bool value)
+        {
+            SetMaskBit(ref writtenPullUp, pin, value);
+            if ((isolation & Bit(pin)) == 0)
+            {
+                SetMaskBit(ref pullUp, pin, value);
+            }
+        }
+
+        private void SetWrittenInputEnable(int pin, bool value)
+        {
+            SetMaskBit(ref writtenInputEnable, pin, value);
+            if ((isolation & Bit(pin)) == 0)
+            {
+                SetMaskBit(ref inputEnable, pin, value);
+            }
+        }
+
+        public void SetIsolation(int pin, bool isolated)
+        {
+            PrepareLevelChange();
+            bool released;
+            lock (State)
+            {
+                var bit = Bit(pin);
+                bool was = (isolation & bit) != 0;
+                SetMaskBit(ref isolation, pin, isolated);
+                released = was && !isolated;
+                if (released)
+                {
+                    // The written values take effect at once
+                    peripheralOutput = (peripheralOutput & ~bit) | (writtenOutput & bit);
+                    peripheralOutputEnable = (peripheralOutputEnable & ~bit) | (writtenOutputEnable & bit);
+                    pullDown = (pullDown & ~bit) | (writtenPullDown & bit);
+                    pullUp = (pullUp & ~bit) | (writtenPullUp & bit);
+                    inputEnable = (inputEnable & ~bit) | (writtenInputEnable & bit);
+                }
+            }
+            if (released)
+            {
+                Update(Bit(pin));
+            }
+        }
+
         // pad -> IE, then INOVER (input path) or IRQOVER (interrupt path)
         private bool ApplyOverride(bool pad, InputOverride value)
         {
@@ -717,15 +797,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     // Without any function the output enable and the level are 0.
                     if (function == RpGpioFunction.NONE)
                     {
-                        peripheralOutputEnable &= ~Bit(pin);
+                        SetWrittenOutputEnable(pin, false);
                         peripheralLevelKnown |= Bit(pin);
                     }
                     else
                     {
-                        peripheralOutputEnable |= Bit(pin);
+                        SetWrittenOutputEnable(pin, true);
                         peripheralLevelKnown &= ~Bit(pin);
                     }
-                    peripheralOutput &= ~Bit(pin);
+                    SetWrittenOutput(pin, false);
                 }
                 else
                 {
@@ -946,11 +1026,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return new DoubleWordRegisterCollection(this, registersMap);
         }
 
+        // The pad register reads what was written, also while ISO holds it
         public bool GetPullDown(int pin)
         {
             lock (State)
             {
-                return (pullDown & Bit(pin)) != 0;
+                return (writtenPullDown & Bit(pin)) != 0;
             }
         }
 
@@ -958,7 +1039,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             lock (State)
             {
-                return (pullUp & Bit(pin)) != 0;
+                return (writtenPullUp & Bit(pin)) != 0;
             }
         }
 
@@ -993,15 +1074,18 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             lock (State)
             {
                 var bit = Bit(pin);
-                bool pullsChanged = ((pullDown & bit) != 0) != down || ((pullUp & bit) != 0) != up;
+                bool isolated = (isolation & bit) != 0;
+                bool pullsChanged = ((writtenPullDown & bit) != 0) != down
+                    || ((writtenPullUp & bit) != 0) != up;
                 bool outputDisableChanged = ((forcedOutputDisable & bit) != 0) != outputDisabled;
-                SetMaskBit(ref pullDown, pin, down);
-                SetMaskBit(ref pullUp, pin, up);
+                SetWrittenPullDown(pin, down);
+                SetWrittenPullUp(pin, up);
                 SetMaskBit(ref forcedOutputDisable, pin, outputDisabled);
-                SetMaskBit(ref inputEnable, pin, inputEnabled);
+                SetWrittenInputEnable(pin, inputEnabled);
                 // An IE-only write recomputes the input and interrupt levels
-                // through Update, but must not apply the pulls again
-                if (pullsChanged || outputDisabled && outputDisableChanged)
+                // through Update, but must not apply the pulls again. While ISO
+                // holds the pulls, they wait for ISO = 0.
+                if (!isolated && (pullsChanged || outputDisabled && outputDisableChanged))
                 {
                     SetPullUpdate(pin);
                 }
@@ -1015,9 +1099,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             lock (State)
             {
                 var bit = Bit(pin);
-                bool changed = ((pullDown & bit) != 0) != state;
-                SetMaskBit(ref pullDown, pin, state);
-                if (changed)
+                bool changed = ((writtenPullDown & bit) != 0) != state;
+                SetWrittenPullDown(pin, state);
+                if (changed && (isolation & bit) == 0)
                 {
                     SetPullUpdate(pin);
                 }
@@ -1031,9 +1115,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             lock (State)
             {
                 var bit = Bit(pin);
-                bool changed = ((pullUp & bit) != 0) != state;
-                SetMaskBit(ref pullUp, pin, state);
-                if (changed)
+                bool changed = ((writtenPullUp & bit) != 0) != state;
+                SetWrittenPullUp(pin, state);
+                if (changed && (isolation & bit) == 0)
                 {
                     SetPullUpdate(pin);
                 }
@@ -1051,7 +1135,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             PrepareLevelChange();
             lock (State)
             {
-                SetMaskBit(ref peripheralOutputEnable, pin, state);
+                SetWrittenOutputEnable(pin, state);
                 if (IsPeripheralDriven(pin))
                 {
                     externalEnabled &= ~Bit(pin);
@@ -1282,7 +1366,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 bool functionMatches = GetFunction(number) == peri;
                 if (functionMatches)
                 {
-                    SetMaskBit(ref peripheralOutput, number, value);
+                    SetWrittenOutput(number, value);
                     peripheralLevelKnown |= bit;
                 }
                 if (!IsPinOutput(number))
@@ -1329,9 +1413,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     return;
                 }
                 var bit = Bit(pin);
-                SetMaskBit(ref peripheralOutput, pin, level);
+                SetWrittenOutput(pin, level);
                 peripheralLevelKnown |= bit;
-                SetMaskBit(ref peripheralOutputEnable, pin, enable);
+                SetWrittenOutputEnable(pin, enable);
                 if (IsPeripheralDriven(pin))
                 {
                     externalEnabled &= ~bit;
@@ -1679,6 +1763,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private ulong pullUp;
         private ulong forcedOutputDisable;
         private ulong inputEnable;
+        private ulong isolation;
+        // Written values held by ISO until it is cleared
+        private ulong writtenOutput;
+        private ulong writtenOutputEnable;
+        private ulong writtenPullDown;
+        private ulong writtenPullUp;
+        private ulong writtenInputEnable;
         private ulong inputOverrideInverse;
         private ulong inputOverrideLow;
         private ulong inputOverrideHigh;

@@ -210,7 +210,7 @@ G13 Dormant Wake Interrupt Status
     Repro G13 Dormant Wake Interrupt Status
 
 G14 Isolation Has Effect
-    [Tags]    G14    robot:skip-on-failure
+    [Tags]    G14
     Repro G14 Isolation Has Effect
 
 G13 Interrupt Summary
@@ -218,11 +218,11 @@ G13 Interrupt Summary
     Repro G13 Interrupt Summary
 
 G14 Isolation Keeps The Output
-    [Tags]    G14    robot:skip-on-failure
+    [Tags]    G14
     Repro G14 Isolation Keeps The Output
 
 G14 Isolation Keeps The Input Enable
-    [Tags]    G14    robot:skip-on-failure
+    [Tags]    G14
     Repro G14 Isolation Keeps The Input Enable
 
 G16 QSPI Registers Exist
