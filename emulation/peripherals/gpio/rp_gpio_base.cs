@@ -34,8 +34,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             functionSelect = new int[NumberOfPins];
             ReevaluatePioActions = new List<Action<uint>>();
             functionBitmasks = new ulong[Enum.GetValues(typeof(RpGpioFunction)).Cast<int>().Max() + 1];
-            irqProc = CreateInterruptMasks(numberOfCores);
-            irqForced = CreateInterruptMasks(numberOfCores);
+            // One extra destination: DORMANT_WAKE, after the cores
+            irqProc = CreateInterruptMasks(numberOfCores + 1);
+            irqForced = CreateInterruptMasks(numberOfCores + 1);
             irqAsserted = new ulong[numberOfCores];
 
             pins = Enumerable.Range(0, NumberOfPins).Select(i => (GPIO)Connections[i]).ToArray();
@@ -95,11 +96,21 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 outputEnableOverrideEnable = 0;
                 edgeLowState = 0;
                 edgeHighState = 0;
+                inputEnable = 0;
+                inputOverrideInverse = 0;
+                inputOverrideLow = 0;
+                inputOverrideHigh = 0;
+                irqOverrideInverse = 0;
+                irqOverrideLow = 0;
+                irqOverrideHigh = 0;
 
-                for (int c = 0; c < numberOfCores; ++c)
+                for (int c = 0; c < irqProc.Length; ++c)
                 {
                     Array.Clear(irqProc[c], 0, irqProc[c].Length);
                     Array.Clear(irqForced[c], 0, irqForced[c].Length);
+                }
+                for (int c = 0; c < numberOfCores; ++c)
+                {
                     irqAsserted[c] = 0;
                     IRQ[c].Unset();
                 }
@@ -258,6 +269,14 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         }
                     }
                 }
+                // IE = 0, an override or a forced interrupt level makes the pin
+                // go through Update, so its edges have to be seen (3.3)
+                if (((inputOverrideInverse | inputOverrideLow | inputOverrideHigh
+                    | irqOverrideInverse | irqOverrideLow | irqOverrideHigh) & bit) != 0
+                    || (inputEnable & bit) == 0)
+                {
+                    return true;
+                }
                 return (PadBypassMask() & bit) != 0 || HasListeners(pins[pin]);
             }
         }
@@ -279,9 +298,30 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 if (!resetting)
                 {
-                    var reachPad = validMask & ~PadBypassMask();
-                    edgeHighState |= rose & reachPad;
-                    edgeLowState |= fell & reachPad;
+                    // Only edges that reach the interrupt level: IE = 0 and a
+                    // forced IRQOVER keep it, an inverse IRQOVER swaps them
+                    // A pin can rise and fall in one batch, so both masks are
+                    // scanned separately; an inverse IRQOVER swaps them
+                    foreach (var (mask, rising) in new[] { (rose, true), (fell, false) })
+                    {
+                        for (ulong remaining = mask; remaining != 0; remaining &= remaining - 1)
+                        {
+                            var bit = Bit(TrailingZeroCount(remaining));
+                            if ((PadBypassMask() & bit) != 0 || (inputEnable & bit) == 0
+                                || (irqOverrideLow & bit) != 0 || (irqOverrideHigh & bit) != 0)
+                            {
+                                continue;
+                            }
+                            if (rising ^ ((irqOverrideInverse & bit) != 0))
+                            {
+                                edgeHighState |= bit;
+                            }
+                            else
+                            {
+                                edgeLowState |= bit;
+                            }
+                        }
+                    }
                 }
                 UpdateInterrupts();
             }
@@ -366,6 +406,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         protected virtual int InterruptRegistersOffset => NumberOfPins * 8;
         // 8 pins per register
         protected virtual int NumberOfInterruptRegisters => (NumberOfPins + 7) / 8;
+        protected virtual bool HasInterruptSummary => false;
+        protected virtual int SummaryRegistersOffset => 0x200;
 
         private enum ControlAlias
         {
@@ -439,6 +481,89 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private uint GetOutputOverrideValue(int pin) => (uint)GetOutputOverride(pin);
         private uint GetOutputEnableOverrideValue(int pin) => (uint)GetOutputEnableOverride(pin);
+
+        // INOVER and IRQOVER: 0 passthrough, 1 inverse, 2 force low, 3 force high
+        private enum InputOverride
+        {
+            Peripheral = 0,
+            Inverse = 1,
+            Low = 2,
+            High = 3
+        }
+
+        private InputOverride GetInputOverride(int pin)
+        {
+            var bit = Bit(pin);
+            if ((inputOverrideLow & bit) != 0) return InputOverride.Low;
+            if ((inputOverrideHigh & bit) != 0) return InputOverride.High;
+            if ((inputOverrideInverse & bit) != 0) return InputOverride.Inverse;
+            return InputOverride.Peripheral;
+        }
+
+        private InputOverride GetIrqOverride(int pin)
+        {
+            var bit = Bit(pin);
+            if ((irqOverrideLow & bit) != 0) return InputOverride.Low;
+            if ((irqOverrideHigh & bit) != 0) return InputOverride.High;
+            if ((irqOverrideInverse & bit) != 0) return InputOverride.Inverse;
+            return InputOverride.Peripheral;
+        }
+
+        private void SetInputOverride(int pin, InputOverride value)
+        {
+            var bit = Bit(pin);
+            inputOverrideInverse &= ~bit;
+            inputOverrideLow &= ~bit;
+            inputOverrideHigh &= ~bit;
+            switch (value)
+            {
+                case InputOverride.Inverse: inputOverrideInverse |= bit; break;
+                case InputOverride.Low: inputOverrideLow |= bit; break;
+                case InputOverride.High: inputOverrideHigh |= bit; break;
+            }
+        }
+
+        private void SetIrqOverride(int pin, InputOverride value)
+        {
+            var bit = Bit(pin);
+            irqOverrideInverse &= ~bit;
+            irqOverrideLow &= ~bit;
+            irqOverrideHigh &= ~bit;
+            switch (value)
+            {
+                case InputOverride.Inverse: irqOverrideInverse |= bit; break;
+                case InputOverride.Low: irqOverrideLow |= bit; break;
+                case InputOverride.High: irqOverrideHigh |= bit; break;
+            }
+        }
+
+        private uint GetInputOverrideValue(int pin) => (uint)GetInputOverride(pin);
+        private uint GetIrqOverrideValue(int pin) => (uint)GetIrqOverride(pin);
+
+        // pad -> IE, then INOVER (input path) or IRQOVER (interrupt path)
+        private bool ApplyOverride(bool pad, InputOverride value)
+        {
+            switch (value)
+            {
+                case InputOverride.Low: return false;
+                case InputOverride.High: return true;
+                case InputOverride.Inverse: return !pad;
+                default: return pad;
+            }
+        }
+
+        private bool ComputeInputLevel(int pin, bool pad)
+        {
+            return ApplyOverride((inputEnable & Bit(pin)) != 0 && pad, GetInputOverride(pin));
+        }
+
+        private bool ComputeInterruptLevel(int pin, bool pad)
+        {
+            return ApplyOverride((inputEnable & Bit(pin)) != 0 && pad, GetIrqOverride(pin));
+        }
+
+        // The level of the pad after IE, before INOVER and IRQOVER
+        private bool GetPadInput(int pin) => (inputEnable & Bit(pin)) != 0 && (padLevel & Bit(pin)) != 0;
 
         // Effective output enable after OEOVER. OD is a pad-level override and is
         // included only when includePadDisable is true; STATUS.OETOPAD is before OD.
@@ -565,6 +690,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             var select = (int)(value & 0x1f);
             var newOutputOverride = (OutputOverride)((value >> OutputOverrideBit) & 0x3);
             var newOutputEnableOverride = (OutputEnableOverride)((value >> OutputEnableOverrideBit) & 0x3);
+            var newInputOverride = (InputOverride)((value >> InputOverrideBit) & 0x3);
+            var newIrqOverride = (InputOverride)((value >> 28) & 0x3);
             // WriteControlAlias calls this method with State already held. It
             // finishes the callbacks and Update after releasing the lock.
             bool deferCallbacks = Monitor.IsEntered(State);
@@ -577,6 +704,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 functionChanged = functionSelect[pin] != select;
                 SetOutputOverride(pin, newOutputOverride);
                 SetOutputEnableOverride(pin, newOutputEnableOverride);
+                SetInputOverride(pin, newInputOverride);
+                SetIrqOverride(pin, newIrqOverride);
                 if (functionChanged)
                 {
                     functionSelect[pin] = select;
@@ -693,9 +822,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 .WithReservedBits(27, 5);
         }
 
-        protected bool GetInputFromPad(int pin) => (inputLevel & Bit(pin)) != 0;
+        protected bool GetInputFromPad(int pin) => GetPadInput(pin);
         private bool GetInputToPeripheral(int pin) => (inputLevel & Bit(pin)) != 0;
-        private bool GetInterruptFromPad(int pin) => (inputLevel & Bit(pin)) != 0;
+        private bool GetInterruptFromPad(int pin) => GetPadInput(pin);
         protected bool IsPinInterruptAsserted(int pin) => (interruptLevel & Bit(pin)) != 0;
 
         private DoubleWordRegisterCollection CreateRegisters()
@@ -728,9 +857,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     control.WithReservedBits(OutputEnableOverrideBit + 2, InputOverrideBit - OutputEnableOverrideBit - 2);
                 }
-                control.WithValueField(InputOverrideBit, 2, name: "GPIO" + i + "_CTRL_INOVER")
+                control.WithValueField(InputOverrideBit, 2, valueProviderCallback: _ => GetInputOverrideValue(i),
+                        name: "GPIO" + i + "_CTRL_INOVER")
                     .WithReservedBits(18, 10)
-                    .WithValueField(28, 2, name: "GPIO" + i + "_CTRL_IRQOVER")
+                    .WithValueField(28, 2, valueProviderCallback: _ => GetIrqOverrideValue(i),
+                        name: "GPIO" + i + "_CTRL_IRQOVER")
                     .WithReservedBits(30, 2)
                     .WithWriteCallback((_, value) => WriteControl(i, value));
                 registersMap[i * 8 + 0x04] = control;
@@ -757,9 +888,11 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         }, name: "INTR" + p);
             }
 
-            for (int core = 0; core < numberOfCores; ++core)
+            // PROC0, PROC1 and DORMANT_WAKE share the layout; the last one has no IRQ line
+            for (int dest = 0; dest <= numberOfCores; ++dest)
             {
-                int c = core;
+                int c = dest;
+                string prefix = dest < numberOfCores ? "PROC" + c : "DORMANT_WAKE";
                 int inte = intr + bankSize + c * 3 * bankSize;
                 for (int p = 0; p < numberOfIntRegisters; ++p)
                 {
@@ -773,7 +906,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                                     SetInterruptBits(irqProc, c, startingPin, value);
                                     UpdateInterrupts();
                                 }
-                            }, name: "PROC" + c + "_INTE" + p);
+                            }, name: prefix + "_INTE" + p);
                     registersMap[inte + bankSize + p * 4] = new DoubleWordRegister(this)
                         .WithValueField(0, 32, valueProviderCallback: _ => GetInterruptBits(irqForced, c, startingPin),
                             writeCallback: (_, value) =>
@@ -783,19 +916,31 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                                     SetInterruptBits(irqForced, c, startingPin, value);
                                     UpdateInterrupts();
                                 }
-                            }, name: "PROC" + c + "_INTF" + p);
+                            }, name: prefix + "_INTF" + p);
                     registersMap[inte + 2 * bankSize + p * 4] = new DoubleWordRegister(this)
                         .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => BuildInterruptStatus(c, startingPin),
-                            name: "PROC" + c + "_INTS" + p);
+                            name: prefix + "_INTS" + p);
                 }
             }
 
-            // Dormant wake is not modelled; the registers are kept as plain storage at their datasheet offsets
-            int dormantWakeInte = intr + bankSize + numberOfCores * 3 * bankSize;
-            for (int p = 0; p < numberOfIntRegisters * 3; ++p)
+            if (HasInterruptSummary)
             {
-                registersMap[dormantWakeInte + p * 4] = new DoubleWordRegister(this)
-                    .WithValueField(0, 32, name: "DORMANT_WAKE_" + p);
+                // RP2350: IRQSUMMARY at 0x200, one bit per pin, secure halves only;
+                // the non-secure halves read 0 (ACCESSCTRL is not modelled, M3)
+                for (int dest = 0; dest <= numberOfCores; ++dest)
+                {
+                    int c = dest;
+                    for (int half = 0; half < 4; ++half)
+                    {
+                        int pinBase = (half & 1) != 0 ? 32 : 0;
+                        bool secure = (half & 2) == 0;
+                        int offset = SummaryRegistersOffset + c * 16 + (half & 1) * 8 + (half >> 1) * 4;
+                        registersMap[offset] = new DoubleWordRegister(this)
+                            .WithValueField(0, 32, FieldMode.Read,
+                                valueProviderCallback: _ => secure ? BuildSummary(c, pinBase) : 0,
+                                name: "IRQSUMMARY_" + c + "_" + half);
+                    }
+                }
             }
 
             return new DoubleWordRegisterCollection(this, registersMap);
@@ -842,7 +987,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         // A pad write changes both pulls and OD together. In particular, enabling
         // both pulls is bus keeper mode and must not produce two intermediate edges.
-        public void SetPadControls(int pin, bool down, bool up, bool outputDisabled)
+        public void SetPadControls(int pin, bool down, bool up, bool outputDisabled, bool inputEnabled)
         {
             PrepareLevelChange();
             lock (State)
@@ -853,6 +998,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 SetMaskBit(ref pullDown, pin, down);
                 SetMaskBit(ref pullUp, pin, up);
                 SetMaskBit(ref forcedOutputDisable, pin, outputDisabled);
+                SetMaskBit(ref inputEnable, pin, inputEnabled);
+                // An IE-only write recomputes the input and interrupt levels
+                // through Update, but must not apply the pulls again
                 if (pullsChanged || outputDisabled && outputDisableChanged)
                 {
                     SetPullUpdate(pin);
@@ -947,7 +1095,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             lock (State)
             {
-                return (uint)padLevel;
+                // The level functions see: after IE and INOVER, not the pad
+                return (uint)inputLevel;
             }
         }
 
@@ -1213,35 +1362,58 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 mask &= validMask;
                 var oldPadLevel = padLevel;
                 var oldInputLevel = inputLevel;
+                var oldInterruptLevel = interruptLevel;
                 var newPadLevel = padLevel;
+                var newInputLevel = inputLevel;
+                var newInterruptLevel = interruptLevel;
                 for (ulong remaining = mask; remaining != 0; remaining &= remaining - 1)
                 {
                     int pin = TrailingZeroCount(remaining);
-                    if (CalculatePadLevel(pin))
+                    var bit = Bit(pin);
+                    bool pad = CalculatePadLevel(pin);
+                    if (pad)
                     {
-                        newPadLevel |= Bit(pin);
+                        newPadLevel |= bit;
                     }
                     else
                     {
-                        newPadLevel &= ~Bit(pin);
+                        newPadLevel &= ~bit;
+                    }
+                    if (ComputeInputLevel(pin, pad))
+                    {
+                        newInputLevel |= bit;
+                    }
+                    else
+                    {
+                        newInputLevel &= ~bit;
+                    }
+                    if (ComputeInterruptLevel(pin, pad))
+                    {
+                        newInterruptLevel |= bit;
+                    }
+                    else
+                    {
+                        newInterruptLevel &= ~bit;
                     }
                 }
                 padLevel = newPadLevel;
-                inputLevel = (inputLevel & ~mask) | (newPadLevel & mask);
-                // IE, INOVER and IRQOVER are stored but have no effect until steps 4-5.
-                interruptLevel = (interruptLevel & ~mask) | (inputLevel & mask);
+                inputLevel = newInputLevel;
+                interruptLevel = newInterruptLevel;
 
                 var padChanged = oldPadLevel ^ newPadLevel;
-                var inputChanged = oldInputLevel ^ inputLevel;
+                var inputChanged = oldInputLevel ^ newInputLevel;
+                var interruptChanged = oldInterruptLevel ^ newInterruptLevel;
                 for (ulong remaining = padChanged; remaining != 0; remaining &= remaining - 1)
                 {
                     int pin = TrailingZeroCount(remaining);
                     State[pin] = (newPadLevel & Bit(pin)) != 0;
                 }
+                // Edges follow the interrupt level (IE and IRQOVER, no INOVER);
+                // a change of IE or IRQOVER latches one, a change of INOVER none
                 if (!resetting)
                 {
-                    edgeHighState |= inputChanged & inputLevel;
-                    edgeLowState |= inputChanged & ~inputLevel;
+                    edgeHighState |= interruptChanged & newInterruptLevel;
+                    edgeLowState |= interruptChanged & ~newInterruptLevel;
                 }
                 directDrive &= ~mask;
                 directOutput &= ~mask;
@@ -1392,6 +1564,20 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             return ret;
         }
 
+        private uint BuildSummary(int dest, int pinBase)
+        {
+            uint ret = 0;
+            for (int i = 0; i < 32; ++i)
+            {
+                int pin = pinBase + i;
+                if (pin < NumberOfPins && PinInterruptStatus(dest, pin) != 0)
+                {
+                    ret |= 1u << i;
+                }
+            }
+            return ret;
+        }
+
         private uint GetInterruptBits(ulong[][] states, int core, int startingPin)
         {
             uint ret = 0;
@@ -1492,6 +1678,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private ulong pullDown;
         private ulong pullUp;
         private ulong forcedOutputDisable;
+        private ulong inputEnable;
+        private ulong inputOverrideInverse;
+        private ulong inputOverrideLow;
+        private ulong inputOverrideHigh;
+        private ulong irqOverrideInverse;
+        private ulong irqOverrideLow;
+        private ulong irqOverrideHigh;
 
         private ulong outputOverrideInverse;
         private ulong outputOverrideLow;

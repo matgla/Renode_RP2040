@@ -218,30 +218,30 @@ Step 3 Reset Does Not Latch Qspi Pull Up Edge
     Should Be Equal As Integers    ${bits}    0
 
 G10 Input Enable Has Effect
-    [Tags]    G10    robot:skip-on-failure
+    [Tags]    G10
     Repro G10 Input Enable Has Effect
 
 G11 Input Override Has Effect
-    [Tags]    G11    robot:skip-on-failure
+    [Tags]    G11
     Repro G11 Input Override Has Effect
 
 G11 Input Override Forces High
-    [Tags]    G11    robot:skip-on-failure
+    [Tags]    G11
     Repro G11 Input Override Forces High
 
 INOVER Does Not Change INTR
     Shared Input Override Does Not Change Intr
 
 G12 IRQ Override Changes INTR
-    [Tags]    G12    robot:skip-on-failure
+    [Tags]    G12
     Repro G12 IRQ Override Changes Intr
 
 G12 IRQ Override Forces An Interrupt
-    [Tags]    G12    robot:skip-on-failure
+    [Tags]    G12
     Repro G12 IRQ Override Forces An Interrupt
 
 G13 Dormant Wake Interrupt Status
-    [Tags]    G13    robot:skip-on-failure
+    [Tags]    G13
     Repro G13 Dormant Wake Interrupt Status
 
 G15 QSPI Interrupt Reaches Core 0

@@ -13,7 +13,7 @@ using Antmicro.Renode.Peripherals.Bus;
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
     // IO_BANK0 of RP2350. Register map is laid out for 48 pins (RP2350B) also on RP2350A.
-    // Not modelled: IRQSUMMARY registers (0x200-0x22c) and non-secure interrupt outputs.
+    // The non-secure IRQSUMMARY halves read 0: ACCESSCTRL is not modelled.
     [AllowedTranslations(AllowedTranslation.WordToDoubleWord)]
     public class RP2350GPIO : RpGpioBase
     {
@@ -26,6 +26,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         protected override int OutputEnableOverrideBit => 14;
         protected override int InterruptRegistersOffset => 0x230;
         protected override int NumberOfInterruptRegisters => 6;
+        protected override bool HasInterruptSummary => true;
 
         protected override DoubleWordRegister CreateStatusRegister(int pinId)
         {

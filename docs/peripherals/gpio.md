@@ -1,6 +1,6 @@
 # GPIO and pads
 
-`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, and the chip-specific GPIO classes have the differences. Pin state is kept in masks and `Update(mask)` applies the output, pad, input and interrupt paths. `RpPadsBase` keeps the pad tables; `RP2040Pads`, `RP2350Pads` and `RP2040QspiPads` define the registers and their reset values. IE and ISO are stored, but have no effect yet.
+`RpGpioBase` (`emulation/peripherals/gpio/rp_gpio_base.cs`) is common, and the chip-specific GPIO classes have the differences. Pin state is kept in masks and `Update(mask)` applies the output, pad, input and interrupt paths. `RpPadsBase` keeps the pad tables; `RP2040Pads`, `RP2350Pads` and `RP2040QspiPads` define the registers and their reset values. IE, INOVER and IRQOVER work; ISO is stored, but has no effect yet.
 
 ## Compatibility
 
@@ -47,7 +47,8 @@ sysbus.gpio GetGpioState 2
 - Reset pad values do not create `INTR` edges. OD pins are watched by PIO, and raw edges stopped by OD or an output override are not latched. Edges of pins that PIO or PWM skipped are latched also when `INTE` was enabled during the batch
 - A pin with the NULL function has no output enable, after reset as after a write of `FUNCSEL = 0x1f`: `OUTOVER` alone does not drive it (Q10)
 - Pad reset values, including SWCLK/SWD and the RP2040 QSPI pads, also after `machine Reset`
-- Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; only the last two affect the pin in later steps
+- Storage of `SLEWFAST`, `SCHMITT`, `IE` and `ISO`; `IE` gates the input and interrupt paths, `INOVER` reaches functions (GPIO_IN, PWM B) and `IRQOVER` reaches `INTR`/`INTS`, both after `IE` (Q3-Q6). Edges follow the interrupt level: a change of `IE` or `IRQOVER` latches one, a change of `INOVER` does not
+- `DORMANT_WAKE` `INTE`/`INTF`/`INTS` work as the cores, and RP2350 `IRQSUMMARY` (secure halves only, non-secure read 0)
 - `OUTOVER` and `OEOVER`, and `STATUS` fields for the peripheral and pad sides of the output and input paths
 - A pin driven by its output or by a connected device is not changed by pulls. When the output is turned off, the pin follows its pull or the retained external level
 
@@ -55,8 +56,8 @@ sysbus.gpio GetGpioState 2
 
 **Do not work**
 
-- Input override (`INOVER`), interrupt override (`IRQOVER`), wake from dormant
-- Input enable (`IE`): the level can always be read
+- Isolation (`ISO`): stored, no effect yet
+- Waking from dormant itself is not modelled; only its interrupt registers work
 - `UART` and `I2C` do not drive their pins. Only SIO, PIO, SPI, PWM and the clock outputs do
 
 **Differ from the hardware**

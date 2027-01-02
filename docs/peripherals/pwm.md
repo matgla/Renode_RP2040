@@ -33,7 +33,8 @@ global registers are 8 bits wide on RP2040 (`EN` at `0xa0`, `INTR`, `INTE`,
   final level, with the edges latched for GPIO interrupts
 - `DIVMODE` 1-3: the divider follows the B pin (level, rise, fall), ORed
   over the pins selected for the channel, and `CC_B` is ignored. Edges are
-  divided too. A slice can measure another slice, as in `pwm/measure_duty_cycle`
+  divided too. A slice can measure another slice, as in `pwm/measure_duty_cycle`.
+  `INOVER` of a B pin reaches the slice through the [GPIO](gpio.md) input level
 - `TOP` and `CC` written by a DMA channel at every wrap are used period by
   period, also when a quantum has many periods
 - Wrap interrupts: `INTR` is set on wrap, `INTS = (INTR & INTE) | INTF`
@@ -49,7 +50,6 @@ global registers are 8 bits wide on RP2040 (`EN` at `0xa0`, `INTR`, `INTE`,
 
 - RP2350 slices 8-11 have no pins: their registers and interrupts work, the
   output does not exist, because GPIO32-47 are not modelled
-- `INOVER` of a B pin: the [GPIO](gpio.md) only stores it, the slice reads the level of the pin
 
 **Differ from the hardware**
 

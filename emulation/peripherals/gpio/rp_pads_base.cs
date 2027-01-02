@@ -55,6 +55,65 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             ApplyResetValues();
         }
 
+        // A pad register is written as a whole word. The field callbacks of
+        // PDE, PUE and OD are no-ops, so the whole value is applied here, once,
+        // before the stored fields (drive, IE, ISO) are written below.
+        public override void WriteDoubleWord(long offset, uint value)
+        {
+            ApplyPadWrite(offset, value);
+            base.WriteDoubleWord(offset, value);
+
+        }
+
+        public override void WriteDoubleWordXor(long offset, uint value)
+        {
+            ApplyPadWrite(offset, RegistersCollection.Read(offset) ^ value);
+            base.WriteDoubleWordXor(offset, value);
+        }
+
+        public override void WriteDoubleWordSet(long offset, uint value)
+        {
+            ApplyPadWrite(offset, RegistersCollection.Read(offset) | value);
+            base.WriteDoubleWordSet(offset, value);
+        }
+
+        public override void WriteDoubleWordClear(long offset, uint value)
+        {
+            ApplyPadWrite(offset, RegistersCollection.Read(offset) & ~value);
+            base.WriteDoubleWordClear(offset, value);
+        }
+
+        public override void WriteByte(long offset, byte value)
+        {
+            long aligned = offset - (offset % 4);
+            uint merged = (RegistersCollection.Read(aligned) & ~(0xFFu << ((int)(offset % 4) * 8)))
+                | ((uint)value << ((int)(offset % 4) * 8));
+            ApplyPadWrite(aligned, merged);
+            base.WriteByte(offset, value);
+        }
+
+        public override void WriteWord(long offset, ushort value)
+        {
+            long aligned = offset - (offset % 4);
+            uint merged = (RegistersCollection.Read(aligned) & ~(0xFFFFu << ((int)(offset % 4) * 8)))
+                | ((uint)value << ((int)(offset % 4) * 8));
+            ApplyPadWrite(aligned, merged);
+            base.WriteWord(offset, value);
+        }
+
+        private void ApplyPadWrite(long offset, uint value)
+        {
+            for (var i = 0; i < pads.Count; ++i)
+            {
+                if (pads[i].Offset == offset && pads[i].Pin >= 0)
+                {
+                    gpio.SetPadControls(pads[i].Pin, (value & PadPde) != 0,
+                        (value & PadPue) != 0, (value & PadOd) != 0, (value & PadIe) != 0);
+                    return;
+                }
+            }
+        }
+
         private void ApplyResetValues()
         {
             for (var i = 0; i < pads.Count; ++i)
@@ -65,7 +124,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                     continue;
                 }
                 gpio.SetPadControls(pad.Pin, (pad.ResetValue & PadPde) != 0,
-                    (pad.ResetValue & PadPue) != 0, (pad.ResetValue & PadOd) != 0);
+                    (pad.ResetValue & PadPue) != 0, (pad.ResetValue & PadOd) != 0,
+                    (pad.ResetValue & PadIe) != 0);
             }
         }
 
@@ -119,8 +179,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     register.WithFlag(7, valueProviderCallback: _ => gpio.IsPinOutputForcedDisabled(pin),
                         writeCallback: (_, __) => { }, name: "OD");
-                    register.WithWriteCallback((_, value) => gpio.SetPadControls(pin,
-                        (value & PadPde) != 0, (value & PadPue) != 0, (value & PadOd) != 0));
+                    // PDE, PUE, OD and IE are applied atomically in WriteDoubleWord
+                    // below; a register write callback only sees one field at a time
                 }
                 else
                 {
@@ -144,6 +204,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private const uint PadPde = 0x4;
         private const uint PadPue = 0x8;
         private const uint PadOd = 0x80;
+        private const uint PadIe = 0x40;
 
         private readonly RpGpioBase gpio;
         private readonly IReadOnlyList<PadDefinition> pads;
