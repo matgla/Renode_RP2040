@@ -39,6 +39,10 @@ ${TIMER_BIT}        23
 ${UART0_BASE}       0x40070000
 ${UART0_BIT}        26
 ${SIO_BASE}         0xd0000000
+${PIO0_BASE}        0x50200000
+${PIO0_TXF0}        0x50200010
+${PIO0_BIT}         11
+${IO_IRQ}           21
 
 # The model has no SCHMITT, DRIVE and IE after a reset
 ${PAD_RESET}        0x04
@@ -88,6 +92,13 @@ Start Ticks
 
 Stop Ticks
     Write    ${TICKS_BASE}    0x30    0
+
+Use The Next Pio
+    # irq next set 2, then NEXTPREV_SM_ENABLE and NEXT_PIO_MASK
+    Write    ${PIO0_BASE}    0xd8    0xc01a
+    Run For    0.000002
+    Write    ${PIO0_BASE}    0x00    0x01100000
+    Run For    0.000002
 
 *** Test Cases ***
 All Blocks Are In Reset After Loading
@@ -170,6 +181,14 @@ Dma Paced By A Block In Reset
     [Tags]    Q6
     Dma Waits For A Block In Reset
 
+Dma Paced By A Pio In Reset
+    [Tags]    Q12
+    Dma Does Not Write To A Pio In Reset
+
+Dma Started After The Reset Of A Pio
+    [Tags]    Q12
+    Dma Fills A Pio After Its Reset
+
 Dma And Its Target In One Write
     [Tags]    R5
     Dma And Its Target Are Reset Together
@@ -177,6 +196,18 @@ Dma And Its Target In One Write
 Io Bank Alone
     [Tags]    R3    R4    Q9
     Io Bank Is Reset Alone
+
+Io Bank With A Level Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x1000
+
+Io Bank With An Edge Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x4000
+
+Edge Of A Pin Is Pending
+    [Tags]    Q14
+    Gpio Interrupt Is Seen By The Nvic
 
 Pads Alone
     [Tags]    R3    Q8
@@ -213,6 +244,10 @@ Watchdog Without Its Tick
 Watchdog Reboot Clears Wdsel
     [Tags]    Q10
     Watchdog Reboot Of The Machine Clears Wdsel
+
+Done And The Other Core
+    [Tags]    R1    Q2
+    Done Is Set When The Block Can Be Used
 
 Two Cores Use The Aliases
     [Tags]    R1
@@ -261,3 +296,21 @@ I2c Is Reset In A Transfer
     Write    0x40098000    0x10    0x700
     Execute Command    emulation RunFor "0.002"
     Should Read    0x40098000    0x10    0x8ab
+
+Neighbour Does Not Reach A Pio In Reset
+    [Documentation]    PIO0 enables state machine 0 of PIO1 and sets its flag 2, without and with PIO1 in reset
+    [Tags]    Q13
+    Use The Next Pio
+    Should Read    0x50300000    0x00    1
+    Should Read    0x50300000    0x30    4
+    Pulse    ${PIO0_BIT}
+    Pulse    12
+    Hold    12
+    Use The Next Pio
+    Release    12
+    Should Read    0x50300000    0x00    0
+    Should Read    0x50300000    0x30    0
+    # And it works again
+    Use The Next Pio
+    Should Read    0x50300000    0x00    1
+    Should Read    0x50300000    0x30    4

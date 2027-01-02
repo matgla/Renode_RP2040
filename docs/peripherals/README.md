@@ -11,7 +11,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
 | **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no effect of the security registers |
-| **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No `OUT_STICKY`, no GPIO30-47 on RP2350 |
+| **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No GPIO30-47 on RP2350 |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Shared `RpTimerBase`: alarms and interrupt registers as measured on RP2350, low-32-bit matching, `TIMEHW`/`TIMELW`. No pause, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
 | **[Watchdog](watchdog.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Any stage selected in the PSM resets the whole machine |

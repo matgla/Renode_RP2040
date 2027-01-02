@@ -67,7 +67,11 @@
     X(q12_count, 6, "Q12 COUNT of a DMA to TXF0: full FIFO, reset, 50000 cycles later, release, 50000 cycles later, SM runs") \
     X(q12_busy, 1, "Q12 BUSY in reset, after release, at the end")                                               \
     X(q12_status, 3, "Q12 STATUS of the pin that the PIO drives high: before, in reset, after release")          \
-    X(q12_pio, 7, "Q12 PIO INTS0, FLEVEL, pending / INTS0, FLEVEL, CTRL after release, pending cleared")
+    X(q12_pio, 7, "Q12 PIO INTS0, FLEVEL, pending / INTS0, FLEVEL, CTRL after release, pending cleared") \
+    X(q13_running, 2, "Q13 PIO0 enables SM0 and sets flag 2 of PIO1: CTRL, IRQ of PIO1")                          \
+    X(q13_in_reset, 4, "Q13 the same while PIO1 is in reset: CTRL, IRQ of PIO1 in reset / after release")         \
+    X(q14_level, 4, "Q14 IO_BANK0 is reset, the level rises by it, level high enabled: INTR, pending before / INTR after, pending in 100 resets") \
+    X(q14_edge, 4, "Q14 the same with edge high enabled")
 
 struct resets_results
 {

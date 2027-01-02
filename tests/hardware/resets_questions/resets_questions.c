@@ -32,6 +32,7 @@
 #define IO 0x40028000
 #define PADS 0x40038000
 #define PIO0 0x50200000
+#define PIO1 0x50300000
 #define PLL_USB 0x40058000
 #define PWM 0x400a8000
 #define SPI0 0x40080000
@@ -48,6 +49,7 @@
 #define BIT_IO 6
 #define BIT_PADS 9
 #define BIT_PIO0 11
+#define BIT_PIO1 12
 #define BIT_PLL_USB 15
 #define BIT_PWM 16
 #define BIT_SPI0 18
@@ -853,6 +855,59 @@ static void measure_q12(volatile struct resets_results *r)
     PIN_CTRL = 0x1f;
 }
 
+static void use_neighbour(void)
+{
+    REG(PIO0 + 0xd8) = 0xc01a;              // irq next set 2
+    wait(100);
+    REG(PIO0) = 1u << 24 | 1u << 20;        // NEXTPREV_SM_ENABLE, NEXT_PIO_MASK
+    wait(100);
+}
+
+// PIO0 controls PIO1, which is in reset or not
+static void measure_q13(volatile struct resets_results *r)
+{
+    pulse(BIT_PIO0);
+    pulse(BIT_PIO1);
+    use_neighbour();
+    r->q13_running[0] = REG(PIO1);
+    r->q13_running[1] = REG(PIO1 + 0x30);
+    pulse(BIT_PIO0);
+    pulse(BIT_PIO1);
+    hold(BIT_PIO1);
+    use_neighbour();
+    r->q13_in_reset[0] = REG(PIO1);
+    r->q13_in_reset[1] = REG(PIO1 + 0x30);
+    release(BIT_PIO1);
+    r->q13_in_reset[2] = REG(PIO1);
+    r->q13_in_reset[3] = REG(PIO1 + 0x30);
+    pulse(BIT_PIO0);
+    pulse(BIT_PIO1);
+}
+
+// The pad is pulled up and inverted for the interrupts, so the reset of IO_BANK0 makes a rising edge. No output is enabled
+static void measure_q14(volatile uint32_t *result, uint32_t enable)
+{
+    PAD = OD | 0x48;
+    result[3] = 0;
+    for (uint32_t i = 0; i < 100; ++i)
+    {
+        pulse(BIT_IO);
+        PIN_CTRL = 1u << 28 | 1u << 16 | 0x1f;    // IRQOVER, INOVER: inverted
+        wait(50);
+        REG(IO + 0x238) = 0xf00;                  // Edges of GPIO18
+        REG(IO + 0x250) = enable << 8;
+        wait(50);
+        clear_pending(21);
+        result[0] = (REG(IO + 0x238) >> 8) & 0xf;
+        result[1] = pending(21);
+        pulse(BIT_IO);
+        result[2] = (REG(IO + 0x238) >> 8) & 0xf;
+        result[3] += pending(21);
+    }
+    clear_pending(21);
+    PAD = OD | 0x40;
+}
+
 void resets_measure(volatile struct resets_results *r, uint32_t case_id)
 {
     results = r;
@@ -922,6 +977,13 @@ void resets_measure(volatile struct resets_results *r, uint32_t case_id)
         break;
     case 14:
         measure_q12(r);
+        break;
+    case 15:
+        measure_q13(r);
+        break;
+    case 16:
+        measure_q14(r->q14_level, 2);
+        measure_q14(r->q14_edge, 8);
         break;
     default: // 20 + number of the block: read, 40 + number: write
         if (case_id >= 20 && case_id < 20 + RESETS_BLOCKS)
