@@ -564,8 +564,9 @@ namespace Antmicro.Renode.Peripherals.UART
         }
 
         // Runs an operation under the lock, advancing the line first
-        // synchronizePins: the operation changes what the receiver does with the line, so it has to be known up to now
-        private T WithAdvance<T>(Func<T> operation, bool synchronizePins = false)
+        // synchronizePins: the operation changes what the receiver does with the line, so it has to be known up to now.
+        // driveEdges: reads leave it to those who look at the pins and to the end of the quantum, software polls FR all the time
+        private T WithAdvance<T>(Func<T> operation, bool synchronizePins = false, bool driveEdges = true)
         {
             T result;
             var time = ReadTime();
@@ -583,7 +584,7 @@ namespace Antmicro.Renode.Peripherals.UART
                 AdvanceLocked(now);
                 time = now;
             }
-            if (hasTxEdges)
+            if (driveEdges && hasTxEdges)
             {
                 gpio?.DriveEdges(time);
             }
@@ -805,19 +806,19 @@ namespace Antmicro.Renode.Peripherals.UART
         [ConnectionRegion("XOR")]
         public virtual uint ReadDoubleWordXor(long offset)
         {
-            return WithAdvance(() => RegistersCollection.Read(offset));
+            return WithAdvance(() => RegistersCollection.Read(offset), driveEdges: false);
         }
 
         [ConnectionRegion("SET")]
         public virtual uint ReadDoubleWordSet(long offset)
         {
-            return WithAdvance(() => RegistersCollection.Read(offset));
+            return WithAdvance(() => RegistersCollection.Read(offset), driveEdges: false);
         }
 
         [ConnectionRegion("CLEAR")]
         public virtual uint ReadDoubleWordClear(long offset)
         {
-            return WithAdvance(() => RegistersCollection.Read(offset));
+            return WithAdvance(() => RegistersCollection.Read(offset), driveEdges: false);
         }
 
         public long Size => 0x1000;
@@ -879,7 +880,7 @@ namespace Antmicro.Renode.Peripherals.UART
 
         public uint ReadDoubleWord(long offset)
         {
-            return WithAdvance(() => RegistersCollection.Read(offset));
+            return WithAdvance(() => RegistersCollection.Read(offset), driveEdges: false);
         }
 
         public void WriteDoubleWord(long offset, uint value)

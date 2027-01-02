@@ -83,7 +83,7 @@ sysbus.uart0 SendBreakToReceiver
 - An edge made by a PWM belongs to the moment in which the PWM is simulated,
   not to its own cycle
 - Software that reads the level of the TX pin sees it as it was at the last
-  access to the UART or at the end of the last quantum
+  write to the UART or at the end of the last quantum
 - No break is received when the UART is enabled before a pin has the
   RX function. On RP2350 the RX input is low then, so the firmware gets
   one character `0x500` (break and framing error), measured with
