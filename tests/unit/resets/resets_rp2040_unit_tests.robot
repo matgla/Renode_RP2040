@@ -96,6 +96,7 @@ I2c Device Is Open
     Start I2c
     Write    ${I2C0_BASE}    0x10    0x10
     Write    ${I2C0_BASE}    0x10    0xab
+    Execute Command    emulation RunFor "0.002"
 
 Start I2c
     Write    ${I2C0_BASE}    0x04    0x50
@@ -106,6 +107,7 @@ Eeprom Should Have
     Write    ${I2C0_BASE}    0x10    ${cell}
     # Repeated START, read, STOP
     Write    ${I2C0_BASE}    0x10    0x700
+    Execute Command    emulation RunFor "0.002"
     ${value}=    Read    ${I2C0_BASE}    0x10
     ${value}=    Evaluate    int("${value}", 0) & 0xff
     Should Be Equal As Integers    ${value}    ${expected}    cell ${cell}
@@ -351,6 +353,7 @@ I2c Is Reset After A Read Without Stop
     [Tags]    R5
     I2c Device Is Open
     Write    ${I2C0_BASE}    0x10    0x500
+    Execute Command    emulation RunFor "0.002"
     Should Read    ${I2C0_BASE}    0x78    1
     Pulse    3
     Should Read    ${I2C0_BASE}    0x78    0

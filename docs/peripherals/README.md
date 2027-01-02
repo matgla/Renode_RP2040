@@ -7,10 +7,10 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | Peripheral | RP2040 | RP2350 | Main limitations |
 | :--- | :---: | :---: | :--- |
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no partition tables, OTP boot or secure boot. No USB boot. No cache or wait states, constant speed of the cores |
-| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Timers, UART and I2C reach only core 0 |
+| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Timers and UART reach only core 0 |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No input and interrupt overrides. A pin released by SIO keeps its level. RP2350: only GPIO0-29 |
-| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No requests from I2C. RP2350: no effect of the security registers |
+| **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no effect of the security registers |
 | **[PIO](pio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No `OUT_STICKY`, no GPIO30-47 on RP2350 |
 | **[Clocks, XOSC, ROSC, PLL](clocks.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | No sleep and dormant modes |
 | **[Timers and ticks](timers.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Shared `RpTimerBase`: alarms and interrupt registers as measured on RP2350, low-32-bit matching, `TIMEHW`/`TIMELW`. No pause, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
@@ -20,7 +20,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers. No power states, timer or alarms |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
-| **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{red}✗}$$ | Master with whole bytes. No DMA, register aliases or slave mode |
+| **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |
 | **[ADC](adc.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Voltages are set by commands. No conversion errors or noise. RP2350B's nine inputs are not modelled; RESD files are not verified |
 | **[Flash and XIP](flash.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No cache, unique ID or streaming |
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
@@ -37,7 +37,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 - Watchdog, SPI, UART, XOSC, PLL, pads and ADC use an abstract `Rp*Base` with
   `RP2040*`/`RP2350*` concrete classes. Old class names and chip-selecting `.repl`
   parameters are not aliases for these classes.
-- Registers have the XOR, SET and CLEAR aliases, except [I2C](i2c.md). SIO has none in the chip either
+- Registers have the XOR, SET and CLEAR aliases. SIO has none in the chip either
 - An access to a register that is not modelled logs a warning. Start here when firmware does not work
 - `ACCESSCTRL` of RP2350 is not modelled, registers are not protected
 - Peripherals have to be released from reset by [RESETS](resets.md). Scripts without firmware use `sysbus.resets ReleaseAll`

@@ -240,3 +240,24 @@ Isolation Can Be Written In Reset
     Should Read    ${PADS_BASE}    0x10    0x04
     Release    ${PADS_BIT}
     Should Read    ${PADS_BASE}    0x10    0x04
+
+I2c Is Reset In A Transfer
+    [Documentation]    The device has got the bytes. The next START begins a new transfer with an address of a cell
+    [Tags]    R5
+    Execute Command    machine LoadPlatformDescriptionFromString "eeprom: I2C.I2CEEPROM @ i2c1 0x50"
+    FOR    ${command}    IN    0x10    0xab
+        Write    0x40098000    0x04    0x50
+        Write    0x40098000    0x6c    1
+        Write    0x40098000    0x10    ${command}
+        Execute Command    emulation RunFor "0.002"
+    END
+    Pulse    5
+    Should Read    0x40098000    0x6c    0
+    Should Read    0x40098000    0x70    6
+    Should Read    0x40098000    0x04    0x55
+    Write    0x40098000    0x04    0x50
+    Write    0x40098000    0x6c    1
+    Write    0x40098000    0x10    0x10
+    Write    0x40098000    0x10    0x700
+    Execute Command    emulation RunFor "0.002"
+    Should Read    0x40098000    0x10    0x8ab

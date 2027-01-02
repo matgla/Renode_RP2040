@@ -201,6 +201,30 @@ spi1:
     DMATransmitRequest -> dma@26
     DMAReceiveRequest -> dma@27
 
+i2c0: I2C.RP2350I2C @ sysbus 0x40090000 {
+    gpio: gpio;
+    id: 0;
+    clocks: clocks;
+    address: 0x40090000
+}
+
+i2c0:
+    IRQ -> nvic0@36 | nvic1@36
+    DMATransmitRequest -> dma@44
+    DMAReceiveRequest -> dma@45
+
+i2c1: I2C.RP2350I2C @ sysbus 0x40098000 {
+    gpio: gpio;
+    id: 1;
+    clocks: clocks;
+    address: 0x40098000
+}
+
+i2c1:
+    IRQ -> nvic0@37 | nvic1@37
+    DMATransmitRequest -> dma@46
+    DMAReceiveRequest -> dma@47
+
 adc: Analog.RP2350ADC @ sysbus 0x400a0000 {
     address: 0x400a0000;
     clocks: clocks;
@@ -268,6 +292,8 @@ resets: Miscellaneous.RP2350Resets @ sysbus 0x40020000 {
     watchdog: watchdog;
     adc: adc;
     dma: dma;
+    i2c0: i2c0;
+    i2c1: i2c1;
     ioBank0: gpio;
     padsBank0: pads;
     pio0: pio0;

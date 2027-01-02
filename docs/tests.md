@@ -34,7 +34,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [gpio/hello_gpio_irq](https://github.com/raspberrypi/pico-examples/tree/master/gpio/hello_gpio_irq) | ✅ | ✅ |  |
 | [hello_world/serial](https://github.com/raspberrypi/pico-examples/tree/master/hello_world/serial) | ✅ | ✅ |  |
 | [i2c/bmp280_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bmp280_i2c) | ✅ | — |  |
-| [i2c/bus_scan](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bus_scan) | ✅ | — |  |
+| [i2c/bus_scan](https://github.com/raspberrypi/pico-examples/tree/master/i2c/bus_scan) | ✅ | ✅ |  |
 | [i2c/ht16k33_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ht16k33_i2c) | ✅ | — |  |
 | [i2c/lcd_1602_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lcd_1602_i2c) | ✅ | — |  |
 | [i2c/lis3dh_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/lis3dh_i2c) | ✅ | — |  |
@@ -43,8 +43,8 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [i2c/mpl3115a2_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpl3115a2_i2c) | ✅ | — |  |
 | [i2c/mpu6050_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/mpu6050_i2c) | ✅ | — |  |
 | [i2c/pa1010d_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pa1010d_i2c) | ✅ | — |  |
-| [i2c/pcf8523_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pcf8523_i2c) | ✅ | — |  |
-| [i2c/slave_mem_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/slave_mem_i2c) | ✅ | — |  |
+| [i2c/pcf8523_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/pcf8523_i2c) | ✅ | ✅ |  |
+| [i2c/slave_mem_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/slave_mem_i2c) | ✅ | ✅ |  |
 | [i2c/ssd1306_i2c](https://github.com/raspberrypi/pico-examples/tree/master/i2c/ssd1306_i2c) | ✅ | — |  |
 | [multicore/hello_multicore](https://github.com/raspberrypi/pico-examples/tree/master/multicore/hello_multicore) | ✅ | ✅ |  |
 | [multicore/multicore_doorbell](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_doorbell) | — | ✅ |  |

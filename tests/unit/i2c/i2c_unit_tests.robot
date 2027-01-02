@@ -47,6 +47,12 @@ Write I2C0 Register
     [Arguments]    ${offset}    ${value}
     Execute Command    sysbus.i2c0 WriteDoubleWord ${offset} ${value}
 
+Send I2C0 Command
+    [Documentation]    Writes IC_DATA_CMD and lets the time of the transfer pass
+    [Arguments]    ${command}
+    Write I2C0 Register    ${IC_DATA_CMD}    ${command}
+    Execute Command        emulation RunFor "0.0005"
+
 Read I2C0 Register
     [Arguments]    ${offset}
     ${value}=    Execute Command    sysbus.i2c0 ReadDoubleWord ${offset}
@@ -123,7 +129,7 @@ I2C Interrupt Mask Bit Set To One Lets The Interrupt Through
 
     Write I2C0 Register             ${IC_INTR_MASK}    0
     Select I2C0 Target              0x51
-    Write I2C0 Register             ${IC_DATA_CMD}         ${WRITE_STOP}
+    Send I2C0 Command               ${WRITE_STOP}
     I2C0 Register Bits Should Be    ${IC_RAW_INTR_STAT}    ${TX_ABRT}     ${TX_ABRT}
     I2C0 Register Bits Should Be    ${IC_INTR_STAT}        ${ALL_BITS}    0
     I2C0 IRQ Should Be              False
@@ -145,12 +151,12 @@ I2C RX_FULL Follows The RX FIFO Level
     I2C0 Register Bits Should Be    ${IC_RAW_INTR_STAT}    ${RX_FULL}     0
 
     Write I2C0 Register             ${IC_RX_TL}            2
-    Write I2C0 Register             ${IC_DATA_CMD}         ${READ}
-    Write I2C0 Register             ${IC_DATA_CMD}         ${READ}
+    Send I2C0 Command               ${READ}
+    Send I2C0 Command               ${READ}
     I2C0 Register Bits Should Be    ${IC_RAW_INTR_STAT}    ${RX_FULL}     0
     I2C0 IRQ Should Be              False
 
-    Write I2C0 Register             ${IC_DATA_CMD}         0x300
+    Send I2C0 Command               0x300
     I2C0 Register Bits Should Be    ${IC_RXFLR}            ${ALL_BITS}    3
     I2C0 Register Bits Should Be    ${IC_RAW_INTR_STAT}    ${RX_FULL}     ${RX_FULL}
     I2C0 Register Bits Should Be    ${IC_INTR_STAT}        ${ALL_BITS}    ${RX_FULL}
@@ -176,7 +182,7 @@ I2C Disable Flushes The RX FIFO And Clears RX_FULL
     Enable I2C0 With Device At 0x50
     Write I2C0 Register             ${IC_INTR_MASK}        ${RX_FULL}
     Select I2C0 Target              0x50
-    Write I2C0 Register             ${IC_DATA_CMD}         0x300
+    Send I2C0 Command               0x300
     I2C0 IRQ Should Be              True
 
     Write I2C0 Register             ${IC_ENABLE}           0
@@ -191,7 +197,7 @@ I2C Address NACK Sets Only ABRT_7B_ADDR_NOACK
     Select I2C0 Target              0x51
     FOR    ${clear}    IN    ${IC_CLR_TX_ABRT}    ${IC_CLR_INTR}
         FOR    ${command}    IN    ${WRITE_STOP}    0x300
-            Write I2C0 Register             ${IC_DATA_CMD}          ${command}
+            Send I2C0 Command               ${command}
             I2C0 Register Bits Should Be    ${IC_RAW_INTR_STAT}     ${TX_ABRT}     ${TX_ABRT}
             I2C0 Register Bits Should Be    ${IC_TX_ABRT_SOURCE}    ${ALL_BITS}    1
             Read I2C0 Register              ${clear}

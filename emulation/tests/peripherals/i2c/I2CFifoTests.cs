@@ -29,9 +29,8 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             Assert.Equal(0u, txflr);
         }
 
-        // The model sends every byte as soon as it is written, so the TX FIFO never holds data
         [Fact]
-        public void TXFifo_WriteData_IsSentImmediately()
+        public void TXFifo_WriteData_IsSentWhenTimePasses()
         {
             // Arrange
             InitializeI2C();
@@ -41,9 +40,12 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             var device = RegisterMockDevice(0x17);
 
             // Act
-            WriteDataCommand(0xAA, stop: true);
+            WriteDataCommand(0xAA, stop: true, wait: false);
 
             // Assert
+            Assert.Empty(device.GetReceivedData());
+            Assert.Equal(1u, I2C.ReadDoubleWord(0x74));
+            WaitForTransfer();
             Assert.Equal(new byte[] { 0xAA }, device.GetReceivedData());
             Assert.Equal(0u, I2C.ReadDoubleWord(0x74));
         }

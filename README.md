@@ -24,7 +24,7 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | Reset of single peripherals | ✅ | ✅ |
 | Clocks, PLL, XOSC | ✅ | ✅ |
 | SPI | ✅ | ✅ |
-| I2C (master) | ✅ | ❌ |
+| I2C | ✅ | ✅ |
 | DMA | ✅ | ✅ |
 | PIO | ✅ | ✅ |
 | ADC | ✅ | ✅ |
