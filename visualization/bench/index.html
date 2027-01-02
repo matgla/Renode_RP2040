@@ -283,7 +283,7 @@ const EXAMPLE={name:'Counter',boards:[
 
 // ---- document
 // words of the .repl language and names already taken by cores/rp2040.repl and cores/rp2350a.repl
-const TAKEN=new Set('adc add as bootram0 bootram_registers bootrom0 clocks coprocessors cpu0 cpu1 dma dwt empty false flash0 flash0_al1 flash0_nocache flash0_untranslated gpio gpio_qspi i2c0 i2c1 init led local machine new none nvic0 nvic1 pads pio0 pio1 pioPins pll pll_usb poweron prefixed psm qmi qspi_pads reset rosc sio spi0 spi1 sram0 sysbus ticks timer timer0 timer1 true uart0 uart1 usbram using watchdog xip_flash xip_sram xip_ssi xosc'.split(' '));
+const TAKEN=new Set('adc add as bootram0 bootram_registers bootrom0 clocks coprocessors cpu0 cpu1 dma dwt empty eppb0 eppb1 false flash0 flash0_al1 flash0_nocache flash0_untranslated gpio gpio_qspi i2c0 i2c1 init led local machine new none nvic0 nvic1 pads pio0 pio1 pioPins pll pll_usb poweron prefixed psm qmi qspi_pads reset rosc sio spi0 spi1 sram0 sysbus ticks timer timer0 timer1 true uart0 uart1 usbram using watchdog xip_flash xip_sram xip_ssi xosc'.split(' '));
 const ident=s=>{s=String(s??'').trim().replace(/[^A-Za-z0-9_]+/g,'_').replace(/^(\d)/,'_$1').slice(0,24);return s||'part'};
 function unique(name,id){let n=ident(name);const m=n.match(/^(.*?_?)(\d+)$/),base=m?m[1]:n+'_';let i=m?+m[2]+1:2;while(TAKEN.has(n)||doc.parts.some(p=>p.id!==id&&p.name===n))n=base+i++;return n}
 let doc,view={x:0,y:0,z:1},mode='use',sel=new Set,wires=true,undo=[],redo=[],drag=null,moved=false;

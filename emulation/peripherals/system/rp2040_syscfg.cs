@@ -8,19 +8,21 @@
 
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
-using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.IRQControllers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    // The NMI masks are only stored, no interrupt is routed to the NMI yet
+    // The NMI masks follow the datasheet (2.3.2): one register for each core, which a reset of the core keeps. Only a reset of this
+    // block clears them
     public class RP2040SysCfg : RpSysCfgBase
     {
         public RP2040SysCfg(IMachine machine, ulong address, CortexM cpu0, CortexM cpu1, RpPsmBase psm)
             : base(machine, address, cpu0, cpu1, psm)
         {
-            DefineNmiMask(0x0, "PROC0_NMI_MASK");
-            DefineNmiMask(0x4, "PROC1_NMI_MASK");
+            nvics = new[] { (RpNvicBase)cpu0.NVIC, (RpNvicBase)cpu1.NVIC };
+            DefineNmiMask(0x0, 0, "PROC0_NMI_MASK");
+            DefineNmiMask(0x4, 1, "PROC1_NMI_MASK");
             DefineProcConfig(0x8, 0x10000000)
                 .WithReservedBits(2, 22)
                 .WithValueField(24, 4, name: "PROC0_DAP_INSTID")
@@ -32,16 +34,23 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             DefineMemPowerDown(0x18, 0xff);
         }
 
-        private void DefineNmiMask(long offset, string name)
+        public override void Reset()
+        {
+            base.Reset();
+            foreach (var nvic in nvics)
+            {
+                nvic.NmiMask = 0;
+            }
+        }
+
+        private void DefineNmiMask(long offset, int core, string name)
         {
             RegistersCollection.DefineRegister(offset)
-                .WithValueField(0, 32, name: name, writeCallback: (_, value) =>
-                {
-                    if (value != 0)
-                    {
-                        this.Log(LogLevel.Warning, "{0} has no effect, the NMI is not modelled", name);
-                    }
-                });
+                .WithValueField(0, 32, name: name,
+                    valueProviderCallback: _ => nvics[core].NmiMask,
+                    writeCallback: (_, value) => nvics[core].NmiMask = value);
         }
+
+        private readonly RpNvicBase[] nvics;
     }
 }
