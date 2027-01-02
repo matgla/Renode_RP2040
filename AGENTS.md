@@ -31,7 +31,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **PWM** | 🟡 Partial | 🟡 Partial | Shared `RpPwmBase`: counter, divider, double buffering, DIVMODE B input, wrap IRQ, DREQ. `INOVER` of a B pin reaches the slice. RP2350: slices 8-11 have no pins (GPIO32-47) |
 | **Timers** | 🟡 Partial | 🟡 Partial | Shared `RpTimerBase` with `RP2040Timer`/`RP2350Timer`: alarms, `ARMED` and `INTR`/`INTE`/`INTF`/`INTS` with their aliases as measured on RP2350 (`tests/hardware/timer_questions`), low-32-bit matching, `TIMEHW`/`TIMELW`; counter follows the tick source (watchdog TICK on RP2040, TICKS Timer0/Timer1 on RP2350), stops at frequency 0. No `PAUSE`/`DBGPAUSE`, latched `TIMEHR`/`TIMELR`, `LOCKED`/`SOURCE` |
 | **Watchdog** | 🟢 Full | 🟢 Full | Shared `RpWatchdogBase` with `RP2040Watchdog`/`RP2350Watchdog`: RP2040 LimitTimer tick generator (RP2040-E1 doubling in the counter only), RP2350 TICKS block. A watchdog reboot keeps REASON, scratch and SRAM; `machine Reset` clears REASON and scratch, SRAM is kept in both cases. RP2350 reports the reboot reason in POWMAN `CHIP_RESET` from POWMAN `WDSEL` |
-| **RTC** | 🔴 None | — | Not implemented; PCF8523 I2C RTC is available as an external device |
+| **RTC** | 🟢 Full | — | `RP2040Rtc`: calendar, alarm (IRQ 25), 2 periods of `clk_rtc` of write delay. From the datasheet and the SDK, not measured; assumptions are in `docs/peripherals/rtc.md`. PCF8523 I2C RTC is available as an external device |
 | **ADC** | 🟡 Partial | 🟡 Partial | Shared `RpAdcBase` with `RP2040ADC`/`RP2350ADC`: polling, FIFO interrupts and DMA. Voltages are set by commands, RESD files are not verified, conversion errors and noise are not modelled. RP2350B's nine inputs are not modelled. Q1-Q10 were measured on RP2350B; RP2040 is assumed to follow the same rules |
 | **SSI** | 🟡 Partial | — | RP2350 has QMI instead |
 | **XIP** | 🟡 Partial | 🟡 Partial | XIP support/caches stubbed |
@@ -83,6 +83,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   │   ├── pio/              # PIO integration
 │   │   ├── spi/              # SPI controllers
 │   │   ├── resets/           # RESETS
+│   │   ├── rtc/              # RTC of RP2040
 │   │   ├── timer/            # Timers and watchdog
 │   │   ├── uart/             # UART
 │   │   └── ...

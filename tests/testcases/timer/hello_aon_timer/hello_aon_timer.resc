@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/timer/hello_aon_timer/hello_aon_timer.elf
+
+include $ORIGIN/../../../prepare.resc
+showAnalyzer sysbus.uart0

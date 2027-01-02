@@ -9,4 +9,7 @@ include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
 cpu0 IsHalted true
 cpu1 IsHalted true
 
+# clk_rtc from the crystal, DONE of the RTC waits for it. The tests start the crystal
+sysbus WriteDoubleWord 0x4000806c 0x860
+
 emulation SetGlobalQuantum "0.000001"

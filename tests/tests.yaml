@@ -12,6 +12,10 @@
 - testcases/clocks/hello_48MHz/hello_48MHz.robot
 - testcases/clocks/hello_resus/hello_resus.robot
 - testcases/clocks/hello_gpout/hello_gpout.robot
+- testcases/rtc/hello_rtc/hello_rtc.robot
+- testcases/rtc/rtc_alarm/rtc_alarm.robot
+- testcases/rtc/rtc_alarm_repeat/rtc_alarm_repeat.robot
+- testcases/timer/hello_aon_timer/hello_aon_timer.robot
 - testcases/timer/hello_timer/hello_timer.robot
 - testcases/timer/timer_lowlevel/timer_lowlevel.robot
 - testcases/timer/periodic_sampler/periodic_sampler.robot
