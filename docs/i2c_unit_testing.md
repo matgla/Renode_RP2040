@@ -52,7 +52,7 @@ The I2C tests in `I2CFifoTests`, `I2CInterruptTests` and `I2CProtocolTests` run 
 
 Transfers take virtual time. `WriteDataCommand` lets it pass until the command is transferred, except with `wait: false`.
 
-- `I2CTwoControllersTests` (60) - RP2350, one controller as the master and one as the slave. The expected values are read on a Pico 2
+- `I2CTwoControllersTests` (73) - RP2350, one controller as the master and one as the slave. The expected values are read on a Pico 2
 
 - `I2CFifoTests` (15) - FIFO levels, status flags and thresholds
 - `I2CInterruptTests` (19) - raising, masking and clearing interrupts

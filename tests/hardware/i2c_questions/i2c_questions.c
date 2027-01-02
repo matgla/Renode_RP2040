@@ -8,35 +8,27 @@
 
 // Questions about the I2C controllers that the datasheets leave open: flags, FIFOs and the bus after errors, slave mode, times.
 //
-// No wires are needed: I2C0 is the master on GPIO4 and 5, I2C1 is the slave on GPIO6 and 7. The processor connects both pairs by
-// forcing the input of a pin low (INOVER) while the pad of its partner is low. SCL is slow enough for this loop.
-// Nothing should be connected to GPIO4-7, their pull-ups are used. Uses only registers.
+// No wires are needed: I2C0 is the master on GPIO4 and 5, I2C1 is the slave on GPIO6 and 7. The outputs of the pads are disabled.
+// The processor reads which controller pulls a line low from OETOPAD in GPIOx_STATUS and gives both controllers the level of the
+// line with INOVER. SCL is slow enough for this loop. Only the times of SCL (time_questions, with drive_pins) let I2C0 drive
+// GPIO4 and 5. Uses only registers, the chip is found at run time.
 
 #include "i2c_questions.h"
 
 #define REG(address) (*(volatile uint32_t *)(address))
+#define CPUID REG(0xe000ed00u)
 
-#if defined(PICO_RP2350) || defined(CHIP_RP2350)
-#define I2C_BASE(n) (0x40090000u + 0x8000u * (n))
-#define IO_BANK0 0x40028000u
-#define PADS_BANK0 0x40038000u
-#define RESETS 0x40020000u
-#define RESET_MASK (1u << 2 | 3u << 4 | 1u << 6 | 1u << 9)
-#define DREQ_I2C0_TX 44u
-#define DMA_TREQ 17
-#define DMA_INCR_WRITE (1u << 6)
-#define I2C_RESET(n) (1u << (4 + (n)))
-#else
-#define I2C_BASE(n) (0x40044000u + 0x4000u * (n))
-#define IO_BANK0 0x40014000u
-#define PADS_BANK0 0x4001c000u
-#define RESETS 0x4000c000u
-#define RESET_MASK (1u << 2 | 3u << 3 | 1u << 5 | 1u << 8)
-#define DREQ_I2C0_TX 32u
-#define DMA_TREQ 15
-#define DMA_INCR_WRITE (1u << 5)
-#define I2C_RESET(n) (1u << (3 + (n)))
-#endif
+static uint32_t is_rp2040;
+#define I2C_BASE(n) (is_rp2040 ? 0x40044000u + 0x4000u * (n) : 0x40090000u + 0x8000u * (n))
+#define IO_BANK0 (is_rp2040 ? 0x40014000u : 0x40028000u)
+#define PADS_BANK0 (is_rp2040 ? 0x4001c000u : 0x40038000u)
+#define RESETS (is_rp2040 ? 0x4000c000u : 0x40020000u)
+#define RESET_MASK (is_rp2040 ? 1u << 2 | 3u << 3 | 1u << 5 | 1u << 8 : 1u << 2 | 3u << 4 | 1u << 6 | 1u << 9)
+#define DREQ_I2C0_TX (is_rp2040 ? 32u : 44u)
+#define DMA_TREQ (is_rp2040 ? 15 : 17)
+#define DMA_INCR_WRITE (is_rp2040 ? 1u << 5 : 1u << 6)
+#define I2C_RESET(n) (is_rp2040 ? 1u << (3 + (n)) : 1u << (4 + (n)))
+#define PAD_RELEASED (is_rp2040 ? 0xcau : 0x1cau) // output disabled, input, pull-up, schmitt trigger; isolated on RP2350
 #define DMA 0x50000000u
 #define XOR 0x1000u
 #define SET 0x2000u
@@ -77,8 +69,11 @@
 #define PIN_STATUS(pin) REG(IO_BANK0 + 8u * (pin))
 #define PIN_CTRL(pin) REG(IO_BANK0 + 8u * (pin) + 4u)
 #define INFROMPAD (1u << 17)
+#define OUTTOPAD (1u << 9)
+#define OETOPAD (1u << 13)
 #define FUNCTION_I2C 3u
 #define INOVER_LOW (2u << 16)
+#define INOVER_HIGH (3u << 16)
 
 #define SYST_CSR REG(0xe000e010u)
 #define SYST_RVR REG(0xe000e014u)
@@ -106,13 +101,25 @@
 #define HALF_PERIOD 1500u
 #define BYTE (2u * 9u * HALF_PERIOD + 4u * HALF_PERIOD)
 
+static uint32_t pulls_low(uint32_t pin)
+{
+    return (PIN_STATUS(pin) & (OETOPAD | OUTTOPAD)) == OETOPAD;
+}
+
+// Level of SDA (line 0) or SCL (line 1): low while one of the controllers pulls it low
+static uint32_t line(uint32_t n)
+{
+    return !(pulls_low(4u + n) || pulls_low(6u + n));
+}
+
 // One pass of the connection between both controllers
 static void connect(void)
 {
-    static const uint8_t partner[4] = {6, 7, 4, 5};
-    for (uint32_t i = 0; i < 4u; ++i)
+    for (uint32_t n = 0; n < 2u; ++n)
     {
-        PIN_CTRL(4u + i) = FUNCTION_I2C | ((PIN_STATUS(partner[i]) & INFROMPAD) != 0 ? 0u : INOVER_LOW);
+        uint32_t control = FUNCTION_I2C | (line(n) ? INOVER_HIGH : INOVER_LOW);
+        PIN_CTRL(4u + n) = control;
+        PIN_CTRL(6u + n) = control;
     }
 }
 
@@ -137,7 +144,7 @@ static void reset(void)
     for (uint32_t pin = 4; pin < 8u; ++pin)
     {
         PIN_CTRL(pin) = 31;
-        REG(PADS_BANK0 + 4u + 4u * pin) = 0x5a; // input, pull-up, schmitt trigger
+        REG(PADS_BANK0 + 4u + 4u * pin) = PAD_RELEASED;
     }
     REG(RESETS + SET) = 1u << 2 | I2C_RESET(0) | I2C_RESET(1);
     REG(RESETS + CLEAR) = 1u << 2 | I2C_RESET(0) | I2C_RESET(1);
@@ -828,7 +835,9 @@ static uint32_t until_flag(uint32_t start, uint32_t flag)
 }
 
 // An address nobody answers, without the slave. Cycles from the command to: first falling edge of SCL (START), 8 periods later, and
-// TX_ABRT and STOP_DET. All of them include up to one pass of a polling loop
+// TX_ABRT and STOP_DET. All of them include up to one pass of a polling loop.
+// The master drives GPIO4 and 5 itself: the connection by the processor is about 200 cycles late, too slow for these counters
+// (the master loses the clock). Only for a board with nothing connected to these pins, see i2c_measure
 static void time_questions(report_t out)
 {
     static const char *const names[3][5] = {
@@ -841,6 +850,8 @@ static void time_questions(report_t out)
         for (uint32_t pass = 0; pass < 2u; ++pass)
         {
             reset();
+            REG(PADS_BANK0 + 4u + 4u * 4u) = 0x5au; // input, output enabled, pull-up, schmitt trigger
+            REG(PADS_BANK0 + 4u + 4u * 5u) = 0x5au;
             PIN_CTRL(4) = FUNCTION_I2C;
             PIN_CTRL(5) = FUNCTION_I2C;
             I2C(0, CON) = 0x61u | (uint32_t)settings[i][0] << 1;
@@ -879,8 +890,166 @@ static void time_questions(report_t out)
     }
 }
 
-void i2c_measure(void (*report)(const char *name, uint32_t value))
+// ---- Questions of the review of the model ----
+
+static const uint32_t alias_offsets[3] = {XOR, SET, CLEAR};
+
+// Is a register with a read side effect read by a write to its alias?
+static void alias_questions(report_t out)
 {
+    static const char *const names[3][5] = {
+        {"alias_xor_data_levels", "alias_xor_data_flags", "alias_xor_data_source", "alias_xor_data_next", "alias_xor_data_rxflr"},
+        {"alias_set_data_levels", "alias_set_data_flags", "alias_set_data_source", "alias_set_data_next", "alias_set_data_rxflr"},
+        {"alias_clear_data_levels", "alias_clear_data_flags", "alias_clear_data_source", "alias_clear_data_next", "alias_clear_data_rxflr"}};
+    static const char *const abort_names[3][2] = {
+        {"alias_xor_clr_tx_abrt_flags", "alias_xor_clr_intr_flags"},
+        {"alias_set_clr_tx_abrt_flags", "alias_set_clr_intr_flags"},
+        {"alias_clear_clr_tx_abrt_flags", "alias_clear_clr_intr_flags"}};
+    for (uint32_t i = 0; i < 3u; ++i)
+    {
+        // Two bytes wait in the RX FIFO of the slave, the write goes to IC_DATA_CMD of the slave
+        setup(MASTER, SLAVE, ADDRESS, ADDRESS);
+        command(0x11);
+        command(0x12 | STOP);
+        run(4 * BYTE);
+        I2C(1, DATA_CMD + alias_offsets[i]) = 0x33;
+        run(BYTE);
+        out(names[i][0], levels());
+        out(names[i][1], flags());
+        out(names[i][2], I2C(1, ABRT_SOURCE));
+        out(names[i][3], I2C(1, DATA_CMD));
+        out(names[i][4], I2C(1, RXFLR));
+
+        // TX_ABRT and STOP_DET of a master without a slave
+        setup(MASTER, SLAVE, 0x23, ADDRESS);
+        command(1 | STOP);
+        run(4 * BYTE);
+        I2C(0, CLR_TX_ABRT + alias_offsets[i]) = 0;
+        uint32_t value = flags();
+        I2C(0, CLR_INTR + alias_offsets[i]) = 0;
+        out(abort_names[i][0], value);
+        out(abort_names[i][1], flags());
+    }
+
+    // Two bytes wait in the RX FIFO of the master, a command is written to an alias of IC_DATA_CMD of the master
+    static const char *const master_names[2][4] = {
+        {"alias_master_clear_levels", "alias_master_clear_flags", "alias_master_clear_slave_data", "alias_master_clear_first"},
+        {"alias_master_set_levels", "alias_master_set_flags", "alias_master_set_slave_data", "alias_master_set_first"}};
+    for (uint32_t i = 0; i < 2u; ++i)
+    {
+        setup(MASTER, SLAVE, ADDRESS, ADDRESS);
+        command(READ);
+        command(READ | STOP);
+        run(2 * BYTE);
+        (void)I2C(1, CLR_RD_REQ);
+        I2C(1, DATA_CMD) = 0xa1;
+        I2C(1, DATA_CMD) = 0xa2;
+        run(5 * BYTE);
+        if (i == 0)
+        {
+            I2C(0, DATA_CMD + CLEAR) = 0xffffffffu; // a write of 0 without STOP, or of what was read with its bits cleared
+        }
+        else
+        {
+            I2C(0, DATA_CMD + SET) = STOP; // a write with STOP of the byte read
+        }
+        run(4 * BYTE);
+        out(master_names[i][0], levels());
+        out(master_names[i][1], flags());
+        out(master_names[i][2], I2C(1, DATA_CMD));
+        out(master_names[i][3], I2C(0, DATA_CMD));
+    }
+
+    // Reads through an alias
+    setup(MASTER, SLAVE, ADDRESS, ADDRESS);
+    command(0x11);
+    command(0x12 | STOP);
+    run(4 * BYTE);
+    uint32_t data = REG(I2C_BASE(1) + SET + DATA_CMD);
+    out("alias_read_data", data);
+    out("alias_read_data_levels", levels());
+    setup(MASTER, SLAVE, 0x23, ADDRESS);
+    command(1 | STOP);
+    run(4 * BYTE);
+    data = REG(I2C_BASE(0) + XOR + CLR_TX_ABRT);
+    out("alias_read_clr_tx_abrt", data);
+    out("alias_read_clr_tx_abrt_flags", flags());
+}
+
+// ABORT while a read can't go on, and a slave disabled while it has to answer a read
+static void blocked_read_questions(report_t out)
+{
+    // The RX FIFO of the master is full and RX_FIFO_FULL_HLD_CTRL is set, a new read is queued
+    setup(MASTER | RX_FULL_HOLD, SLAVE, ADDRESS, ADDRESS);
+    for (uint32_t i = 1; i < 17u; ++i)
+    {
+        command(READ | (i == 16u ? STOP : 0));
+        run(2 * BYTE);
+        I2C(1, DATA_CMD) = i;
+        run(2 * BYTE);
+    }
+    (void)I2C(0, CLR_INTR);
+    (void)I2C(1, CLR_INTR);
+    command(READ | STOP);
+    run(3 * BYTE);
+    state(out, "abort_rx_full_before_flags", "abort_rx_full_before_status", "abort_rx_full_before_levels");
+    I2C(0, ENABLE) = 3;
+    run(3 * BYTE);
+    out("abort_rx_full_enable", I2C(0, ENABLE));
+    state(out, "abort_rx_full_flags", "abort_rx_full_status", "abort_rx_full_levels");
+    out("abort_rx_full_source", I2C(0, ABRT_SOURCE));
+    out("abort_rx_full_slave_source", I2C(1, ABRT_SOURCE));
+    I2C(1, DATA_CMD) = 0xc1; // the slave answers, the FIFO of the master is still full
+    run(3 * BYTE);
+    out("rx_full_answer_enable", I2C(0, ENABLE));
+    state(out, "rx_full_answer_flags", "rx_full_answer_status", "rx_full_answer_levels");
+    out("rx_full_answer_source", I2C(0, ABRT_SOURCE));
+    out("rx_full_answer_first", I2C(0, DATA_CMD)); // makes room for one byte
+    run(3 * BYTE);
+    out("rx_full_room_enable", I2C(0, ENABLE));
+    state(out, "rx_full_room_flags", "rx_full_room_status", "rx_full_room_levels");
+    out("rx_full_room_source", I2C(0, ABRT_SOURCE));
+    out("rx_full_room_slave_source", I2C(1, ABRT_SOURCE));
+
+    // The slave holds SCL after a read request, the master aborts
+    setup(MASTER, SLAVE, ADDRESS, ADDRESS);
+    command(READ | STOP);
+    run(3 * BYTE);
+    I2C(0, ENABLE) = 3;
+    run(2 * BYTE);
+    out("abort_request_enable", I2C(0, ENABLE));
+    state(out, "abort_request_flags", "abort_request_status", "abort_request_levels");
+    out("abort_request_source", I2C(0, ABRT_SOURCE));
+    I2C(1, DATA_CMD) = 0xb1;
+    run(3 * BYTE);
+    out("abort_request_end_enable", I2C(0, ENABLE));
+    state(out, "abort_request_end_flags", "abort_request_end_status", "abort_request_end_levels");
+    out("abort_request_end_source", I2C(0, ABRT_SOURCE));
+    out("abort_request_end_slave_source", I2C(1, ABRT_SOURCE));
+    out("abort_request_end_data", I2C(0, DATA_CMD));
+
+    // The slave is disabled during a read request, then the master aborts, then the slave is enabled and writes
+    setup(MASTER, SLAVE, ADDRESS, ADDRESS);
+    command(READ | STOP);
+    run(3 * BYTE);
+    I2C(1, ENABLE) = 0;
+    run(3 * BYTE);
+    I2C(1, DATA_CMD) = 0xb2;
+    run(3 * BYTE);
+    out("disable_request_write_enable_status", I2C(1, ENABLE_STATUS));
+    state(out, "disable_request_write_flags", "disable_request_write_status", "disable_request_write_levels");
+    I2C(0, ENABLE) = 3;
+    run(3 * BYTE);
+    out("disable_request_abort_enable", I2C(0, ENABLE));
+    out("disable_request_abort_enable_status", I2C(1, ENABLE_STATUS));
+    state(out, "disable_request_abort_flags", "disable_request_abort_status", "disable_request_abort_levels");
+    out("disable_request_abort_source", I2C(0, ABRT_SOURCE));
+    out("disable_request_abort_data", I2C(0, DATA_CMD));
+}
+
+void i2c_measure(void (*report)(const char *name, uint32_t value), uint32_t drive_pins)
+{
+    is_rp2040 = ((CPUID >> 4) & 0xfffu) == 0xc60u;
     register_questions(report);
     master_questions(report);
     write_questions(report);
@@ -888,7 +1057,12 @@ void i2c_measure(void (*report)(const char *name, uint32_t value))
     abort_questions(report);
     address_questions(report);
     dma_questions(report);
-    time_questions(report);
+    if (drive_pins)
+    {
+        time_questions(report);
+    }
+    alias_questions(report);
+    blocked_read_questions(report);
     for (uint32_t pin = 4; pin < 8u; ++pin)
     {
         PIN_CTRL(pin) = 31;

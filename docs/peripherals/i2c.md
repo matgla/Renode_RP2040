@@ -68,6 +68,9 @@ Flags, FIFOs and errors follow [measurements on RP2040 and RP2350](../../tests/h
 - The requests go on after an abort, although `TX_ABRT` holds the TX FIFO empty. The words are lost
 - A slave that writes data before the master has asked for it gets `TX_ABRT` with `ABRT_MASTER_DIS`, the data is lost
 - `IC_COMP_VERSION` is `0x3230312a` on RP2040, as in the datasheet, and `0x3230332a` on RP2350
+- A write to an XOR, SET or CLEAR alias reads the register first, with its side effects: an alias of `IC_DATA_CMD` takes a byte from the RX FIFO and sends it as a command, an alias of `IC_CLR_*` clears the interrupts (measured on RP2350 only)
+- A slave disabled while it has to answer a read keeps SCL low. The bus stays busy, also after `ABORT` of the master
+- `ABORT` of a master with a full RX FIFO and `RX_FIFO_FULL_HLD_CTRL` ends the hold: the next byte is lost with `RX_OVER`. The slave asks for the byte (`RD_REQ`) already while the FIFO is full (measured on RP2350 only)
 
 ## Limitations
 

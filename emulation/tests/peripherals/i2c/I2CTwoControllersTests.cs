@@ -19,7 +19,8 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
 {
     /// <summary>
     /// I2C0 as the master and I2C1 as the slave, wired to each other. The expected values were read on a Raspberry Pi Pico 2
-    /// (tests/hardware/i2c_questions). Flags, Status and Levels hold the slave in the upper and the master in the lower half.
+    /// (tests/hardware/i2c_questions), the ones of the aliases, of ABORT with a held read and of a slave disabled during a read request on
+    /// the RP2350B boards of the rig. Flags, Status and Levels hold the slave in the upper and the master in the lower half.
     /// </summary>
     [Collection("Renode machine")]
     public class I2CTwoControllersTests : IDisposable
@@ -530,6 +531,179 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
             Assert.Equal(6u, master.ReadDoubleWord(StatusRegister));
         }
 
+        // A write to an alias reads the register and writes the result back, with the side effects of the read: it takes a byte
+        // from the RX FIFO. This slave is not asked for data, the written word is lost with ABRT_MASTER_DIS (and the RX FIFO with it)
+        [Theory]
+        [InlineData(XorAlias)]
+        [InlineData(SetAlias)]
+        [InlineData(ClearAlias)]
+        public void AliasWrite_OfTheDataOfTheSlave(int alias)
+        {
+            Setup();
+            Command(0x11);
+            Command(0x12 | Stop);
+            Wait(4);
+            WriteAlias(slave, alias, Data, 0x33);
+            Wait(1);
+            Assert.Equal(0u, Levels);
+            Assert.Equal(0x07500710u, Flags);
+            Assert.Equal(0x00800800u, slave.ReadDoubleWord(AbortSource));
+            Assert.Equal(0x811u, slave.ReadDoubleWord(Data));
+            Assert.Equal(0u, slave.ReadDoubleWord(0x78));
+        }
+
+        [Theory]
+        [InlineData(ClearAlias, 0xffffffffu, 0x800u)]
+        [InlineData(SetAlias, Stop, 0x8a1u)]
+        public void AliasWrite_OfTheDataOfTheMaster_SendsTheByteItHasRead(int alias, uint value, uint slaveData)
+        {
+            Setup();
+            Command(Read);
+            Command(Read | Stop);
+            Wait(2);
+            slave.ReadDoubleWord(ClearReadRequest);
+            slave.WriteDoubleWord(Data, 0xa1);
+            slave.WriteDoubleWord(Data, 0xa2);
+            Wait(5);
+            WriteAlias(master, alias, Data, value);
+            Wait(4);
+            Assert.Equal(0x01000100u, Levels);
+            Assert.Equal(0x07940714u, Flags);
+            Assert.Equal(slaveData, slave.ReadDoubleWord(Data));
+            Assert.Equal(0xa2u, master.ReadDoubleWord(Data));
+        }
+
+        [Theory]
+        [InlineData(XorAlias)]
+        [InlineData(SetAlias)]
+        [InlineData(ClearAlias)]
+        public void AliasWrite_OfClearRegisters_Clears(int alias)
+        {
+            Setup(target: 0x23);
+            Command(1 | Stop);
+            Wait(4);
+            WriteAlias(master, alias, ClearAbort, 0);
+            Assert.Equal(0x07100710u, Flags);
+            WriteAlias(master, alias, ClearAll, 0);
+            Assert.Equal(0x07100010u, Flags);
+        }
+
+        [Fact]
+        public void AliasRead_OfTheData_TakesAByte()
+        {
+            Setup();
+            Command(0x11);
+            Command(0x12 | Stop);
+            Wait(4);
+            Assert.Equal(0x811u, slave.ReadDoubleWordSet(Data));
+            Assert.Equal(0x01000000u, Levels);
+        }
+
+        [Fact]
+        public void AliasRead_OfClearTransmitAbort_Clears()
+        {
+            Setup(target: 0x23);
+            Command(1 | Stop);
+            Wait(4);
+            Assert.Equal(1u, master.ReadDoubleWordXor(ClearAbort));
+            Assert.Equal(0x07100710u, Flags);
+        }
+
+        // The slave holds SCL after its read request, ABORT waits for the byte. The full RX FIFO of the master does not hold the bus
+        // before the address, and the byte is lost with RX_OVER
+        [Fact]
+        public void Abort_WithAFullReceiveFifo()
+        {
+            Setup(masterControl: MasterControl | 0x200);
+            for(uint i = 1; i < 17; i++)
+            {
+                Command(Read | (i == 16 ? Stop : 0));
+                Wait(2);
+                slave.WriteDoubleWord(Data, i);
+                Wait(2);
+            }
+            master.ReadDoubleWord(ClearAll);
+            slave.ReadDoubleWord(ClearAll);
+            Command(Read | Stop);
+            Wait(3);
+            AssertState(0x05300514, 0x0047003f, 0x00001000);
+            master.WriteDoubleWord(Enable, 3);
+            Wait(3);
+            Assert.Equal(3u, master.ReadDoubleWord(Enable));
+            AssertState(0x05300514, 0x0047003f, 0x00001000);
+            Assert.Equal(0u, master.ReadDoubleWord(AbortSource));
+            Assert.Equal(0u, slave.ReadDoubleWord(AbortSource));
+            slave.WriteDoubleWord(Data, 0xc1);
+            Wait(3);
+            Assert.Equal(1u, master.ReadDoubleWord(Enable));
+            AssertState(0x07b00752, 0x00060006, 0);
+            Assert.Equal(0x00010000u, master.ReadDoubleWord(AbortSource));
+            Assert.Equal(0x801u, master.ReadDoubleWord(Data));
+            Wait(3);
+            AssertState(0x07b00753, 0x00060006, 0);
+            Assert.Equal(0u, slave.ReadDoubleWord(AbortSource));
+        }
+
+        [Fact]
+        public void Abort_WaitsForTheSlaveThatHoldsScl()
+        {
+            Setup();
+            Command(Read | Stop);
+            Wait(3);
+            master.WriteDoubleWord(Enable, 3);
+            Wait(2);
+            Assert.Equal(3u, master.ReadDoubleWord(Enable));
+            AssertState(0x05300510, 0x00470027, 0);
+            Assert.Equal(0u, master.ReadDoubleWord(AbortSource));
+            slave.WriteDoubleWord(Data, 0xb1);
+            Wait(3);
+            Assert.Equal(1u, master.ReadDoubleWord(Enable));
+            AssertState(0x07b00750, 0x00060006, 0);
+            Assert.Equal(0x00010000u, master.ReadDoubleWord(AbortSource));
+            Assert.Equal(0u, slave.ReadDoubleWord(AbortSource));
+            Assert.Equal(0x8b1u, master.ReadDoubleWord(Data));
+        }
+
+        // The slave keeps SCL low: the bus stays busy, the disabled slave takes no data and ABORT of the master waits
+        [Fact]
+        public void Disable_OfTheSlaveDuringAReadRequest_HoldsTheBus()
+        {
+            Setup();
+            Command(Read | Stop);
+            Wait(3);
+            slave.WriteDoubleWord(Enable, 0);
+            Wait(3);
+            Assert.Equal(1u, slave.ReadDoubleWord(EnableStatus));
+            AssertState(0x05300510, 0x00470027, 0);
+            slave.WriteDoubleWord(Data, 0xb2);
+            Wait(3);
+            Assert.Equal(1u, slave.ReadDoubleWord(EnableStatus));
+            AssertState(0x05300510, 0x00470027, 0);
+            master.WriteDoubleWord(Enable, 3);
+            Wait(3);
+            Assert.Equal(3u, master.ReadDoubleWord(Enable));
+            Assert.Equal(1u, slave.ReadDoubleWord(EnableStatus));
+            AssertState(0x05300510, 0x00470027, 0);
+            Assert.Equal(0u, master.ReadDoubleWord(AbortSource));
+            Assert.Equal(0u, master.ReadDoubleWord(Data));
+        }
+
+        private static void WriteAlias(RpI2cBase controller, int alias, uint offset, uint value)
+        {
+            switch(alias)
+            {
+            case XorAlias:
+                controller.WriteDoubleWordXor(offset, value);
+                break;
+            case SetAlias:
+                controller.WriteDoubleWordSet(offset, value);
+                break;
+            default:
+                controller.WriteDoubleWordClear(offset, value);
+                break;
+            }
+        }
+
         private void Setup(uint masterControl = MasterControl, uint slaveControl = SlaveControl, uint target = 0x17, uint own = 0x17)
         {
             Enabled(slave, slaveControl, 0x55, own);
@@ -588,6 +762,9 @@ namespace Antmicro.Renode.Tests.Peripherals.I2C
         private readonly RpI2cBase master;
         private readonly RpI2cBase slave;
 
+        private const int XorAlias = 0;
+        private const int SetAlias = 1;
+        private const int ClearAlias = 2;
         private const uint MasterControl = 0x63;
         private const uint SlaveControl = 0x22;
         private const uint Read = 0x100;

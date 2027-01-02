@@ -74,6 +74,7 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public uint ReadDoubleWord(long offset)
         {
+            SyncTimeOfData(offset);
             var result = 0u;
             Execute(() => result = RegistersCollection.Read(offset));
             return result;
@@ -81,12 +82,18 @@ namespace Antmicro.Renode.Peripherals.I2C
 
         public void WriteDoubleWord(long offset, uint value)
         {
+            SyncTimeOfData(offset);
+            Execute(() => RegistersCollection.Write(offset, value));
+        }
+
+        // An access to IC_DATA_CMD can start a byte: a command, or room in the RX FIFO for a held read. Its time is counted from
+        // this instruction, not from the begin of the block
+        private void SyncTimeOfData(long offset)
+        {
             if(offset == (long)Registers.DataCommand && machine.SystemBus.TryGetCurrentCPU(out var cpu) && cpu is BaseCPU core && !core.IsHalted)
             {
-                // The times of the transfer are counted from this instruction, not from the begin of the block
                 core.SyncTime();
             }
-            Execute(() => RegistersCollection.Write(offset, value));
         }
 
         public ushort ReadWord(long offset)
@@ -110,21 +117,26 @@ namespace Antmicro.Renode.Peripherals.I2C
             WriteDoubleWord(offset & ~3L, value * 0x01010101u);
         }
 
+        // An alias reads the register and writes the result back, with the side effects of the read: a byte is taken from the RX
+        // FIFO of IC_DATA_CMD and sent as a command, IC_CLR_* clear their interrupts. Measured on RP2350 (i2c_questions, alias_*)
         [ConnectionRegion("XOR")]
         public void WriteDoubleWordXor(long offset, uint value)
         {
+            SyncTimeOfData(offset);
             Execute(() => RegistersCollection.Write(offset, RegistersCollection.Read(offset) ^ value));
         }
 
         [ConnectionRegion("SET")]
         public void WriteDoubleWordSet(long offset, uint value)
         {
+            SyncTimeOfData(offset);
             Execute(() => RegistersCollection.Write(offset, RegistersCollection.Read(offset) | value));
         }
 
         [ConnectionRegion("CLEAR")]
         public void WriteDoubleWordClear(long offset, uint value)
         {
+            SyncTimeOfData(offset);
             Execute(() => RegistersCollection.Write(offset, RegistersCollection.Read(offset) & ~value));
         }
 
@@ -197,24 +209,29 @@ namespace Antmicro.Renode.Peripherals.I2C
         public IReadOnlyDictionary<int, IGPIO> Connections { get; }
         public DoubleWordRegisterCollection RegistersCollection { get; }
 
-        // Both sides of a transfer change in one step, so there is one lock for all controllers of a bus. IRQ and DREQ are set after
-        // it is released: the DMA calls back into the FIFOs
+        // Both sides of a transfer change in one step, so there is one lock for all controllers of a bus. IRQ is set with the lock
+        // held: set after it, a level computed by one thread could overwrite the newer one of another thread (timer, the other core).
+        // DREQ is pulsed after the lock is released, because the DMA calls back into the FIFOs. A late pulse does no harm, the DMA
+        // asks for the level itself
         private void Execute(Action action)
         {
             var current = bus;
             lock(current.Lock)
             {
                 action();
+                foreach(var controller in current.Controllers)
+                {
+                    controller.IRQ.Set((controller.RawInterrupts & controller.interruptMask) != 0);
+                }
             }
             foreach(var controller in current.Controllers)
             {
-                controller.Notify();
+                controller.NotifyRequests();
             }
         }
 
-        private void Notify()
+        private void NotifyRequests()
         {
-            IRQ.Set((RawInterrupts & interruptMask) != 0);
             if(!requestsChanged)
             {
                 return;
@@ -423,6 +440,7 @@ namespace Antmicro.Renode.Peripherals.I2C
                     }
                 }
                 device = bus.FindDevice(0);
+                // TX_FLUSH_CNT counts the present command here, unlike the NACK of a 7 or 10-bit address (i2c_questions, general_call_*)
                 if(targets.Count == 0 && device == null)
                 {
                     AbortAndStop(AbortSource.GeneralCallNoAcknowledge, transmitFifo.Count);
@@ -536,12 +554,22 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
         }
 
+        // With a full RX FIFO and RX_FIFO_FULL_HLD_CTRL the addressed slave still asks for data (RD_REQ) and may hold SCL itself.
+        // ABORT ends the hold: the byte is received and lost with RX_OVER, then NACK and STOP (i2c_questions, abort_rx_full and
+        // rx_full_answer). That ABORT also ends the hold when the data is already there (a device, or a slave with a word) is assumed
         private void BeginRead()
         {
             if(ReceiveBlocked)
             {
-                state = State.ReadBlocked;
-                return;
+                if(targets.Count != 0)
+                {
+                    targets[0].RequestIfEmpty();
+                }
+                if(!abortRequested)
+                {
+                    state = State.ReadBlocked;
+                    return;
+                }
             }
             if(targets.Count != 0)
             {
@@ -843,15 +871,21 @@ namespace Antmicro.Renode.Peripherals.I2C
             }
             if(transmitFifo.Count == 0)
             {
-                if(!requested)
-                {
-                    requested = true;
-                    latchedInterrupts |= Interrupts.ReadRequest;
-                }
+                RequestIfEmpty();
                 return null;
             }
             requested = false;
             return (byte)TakeTransmit();
+        }
+
+        // RD_REQ, once for each byte the master wants
+        private void RequestIfEmpty()
+        {
+            if(slaveState == SlaveState.Transmit && transmitFifo.Count == 0 && !requested)
+            {
+                requested = true;
+                latchedInterrupts |= Interrupts.ReadRequest;
+            }
         }
 
         private void SeeAcknowledge(bool acknowledge)
@@ -975,7 +1009,9 @@ namespace Antmicro.Renode.Peripherals.I2C
                 }
                 else
                 {
-                    // The transfer goes on until the master sends STOP. Without the STOP bit in the present command it waits for an abort
+                    // The transfer goes on until the master sends STOP. Without the STOP bit in the present command it waits for an abort.
+                    // A slave that has to answer a read keeps SCL low: it takes no data and the ABORT of the master waits, both stay
+                    // busy (i2c_questions, disable_request_*). In the model a reset of the slave frees the bus
                     FlushTransmit();
                 }
             }
