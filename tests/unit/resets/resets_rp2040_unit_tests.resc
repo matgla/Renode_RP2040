@@ -1,0 +1,12 @@
+# RESETS Unit Test Setup for Renode (RP2040)
+# Drives RESETS and the other peripherals from the monitor, with the cores halted.
+
+$machine_name="resets_rp2040_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.000001"

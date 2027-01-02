@@ -1,0 +1,12 @@
+# DCP Unit Test Setup for Renode (RP2350)
+# Instructions are written to SRAM, there is no firmware
+
+$machine_name="dcp_rp2350_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico2.resc
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.00001"

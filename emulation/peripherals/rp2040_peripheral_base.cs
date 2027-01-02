@@ -22,6 +22,24 @@ namespace Antmicro.Renode.Peripherals
         void WriteDoubleWordClear(long offset, uint value);
     }
 
+    // A model that RESETS can not reset with Reset(), because that one resets the whole machine: state that belongs to
+    // other blocks, or comes from outside of the chip, has to stay
+    public interface IBlockResettable
+    {
+        void ResetBlock();
+    }
+
+    // A model that has to know that RESETS holds it in reset, because it is not used only through its registers
+    public interface IInformedOfReset
+    {
+        bool InReset { get; set; }
+    }
+
+    // A model whose registers can be reached while RESETS holds it in reset. It decides itself which writes are lost
+    public interface IAccessibleInReset : IInformedOfReset
+    {
+    }
+
     public abstract class RP2040PeripheralBase : BasicDoubleWordPeripheral, IBytePeripheral, IWordPeripheral, IRP2040Peripheral
     {
         public RP2040PeripheralBase(IMachine machine, ulong address) : base(machine)

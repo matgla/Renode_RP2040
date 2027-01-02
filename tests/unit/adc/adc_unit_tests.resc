@@ -5,6 +5,8 @@ $machine_name="adc_unit_tests"
 path add $ORIGIN/../..
 
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
 
 cpu0 IsHalted true
 cpu1 IsHalted true

@@ -13,7 +13,11 @@ def _run(program, bypass, divider):
     pio = machine["sysbus.pio0"]
     pio.Reset()
     pio.Frequency = 125000000
-    bus.WriteDoubleWord(0x40014014, 6)
+    rp2350 = "RP2350" in str(machine["sysbus.gpio"])
+    if rp2350:
+        # IE = 1 and ISO = 0, as gpio_set_function does: after a reset the pad of RP2350 is isolated and its input is off
+        bus.WriteDoubleWord(0x4003800c, 0x56)
+    bus.WriteDoubleWord(0x40028014 if rp2350 else 0x40014014, 6)
     for address, instruction in enumerate(program):
         bus.WriteDoubleWord(0x50200048 + 4 * address, instruction)
     bus.WriteDoubleWord(0x50200038, 4 if bypass else 0)
@@ -42,6 +46,7 @@ READERS = {
 WAITS = {
     "wait_gpio": lambda level: 0x2002 | level << 7,
     "wait_pin": lambda level: 0x2020 | level << 7,
+    "wait_jmppin": lambda level: 0x2060 | level << 7,           # RP2350
 }
 
 

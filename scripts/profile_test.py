@@ -11,6 +11,8 @@ import time
 from datetime import datetime
 from pathlib import Path
 
+import renode_temp
+
 
 def resolve_test_path(repo_root: Path, test_argument: str) -> Path:
     candidate = Path(test_argument)
@@ -119,7 +121,7 @@ def main() -> int:
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parent.parent
-    env = os.environ.copy()
+    env = renode_temp.environment()
 
     venv_bin = repo_root / "venv" / "bin"
     if venv_bin.is_dir():

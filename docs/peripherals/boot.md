@@ -54,6 +54,7 @@ Set `sysbus.sio BootselPressed true` before a reset to boot RP2350 with BOOTSEL 
 
 - A check of the bootrom of RP2350 that fails is logged as `rcp_panic` and the core goes on. The hardware stops, see [Coprocessors](coprocessors.md)
 - The speed of the cores is constant, it does not follow `clk_sys`. Only the timers and SysTick do
+- Secure code cannot enable the MPU of the Non-secure state. Renode would also apply it to the calls of the Secure gateways of the bootrom
 - There are no wait states and no cache, see [Flash and XIP](flash.md)
 - Cores execute many instructions at once, see [Accuracy](../configuration.md#accuracy)
 - On RP2040 a register that no model has returns its reset value from the SVD file. On RP2350 it returns 0. Both log a warning

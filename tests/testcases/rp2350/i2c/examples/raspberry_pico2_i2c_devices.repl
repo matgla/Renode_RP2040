@@ -1,0 +1,7 @@
+using "../../../../../boards/raspberry_pico2.repl"
+
+// GPIO4 (SDA) is wired to GPIO6, GPIO5 (SCL) to GPIO7: slave_mem_i2c uses i2c0 as the slave and i2c1 as the master
+i2c1:
+    WiredTo: i2c0
+
+pcf8523: I2C.PCF8523 @ i2c0 0x68

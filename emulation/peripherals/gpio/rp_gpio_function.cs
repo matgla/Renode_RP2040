@@ -204,5 +204,21 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.SIO }, // GPIO5
             };
         }
+
+        // [pin, FUNCSEL], unlisted FUNCSEL values select NONE
+        public static RpGpioFunction[,] BuildForRp2350Qspi()
+        {
+            return new RpGpioFunction[,]
+            {
+                { RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART1_TX, RpGpioFunction.I2C0_SDA, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE }, // GPIO0
+                { RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART1_RX, RpGpioFunction.I2C0_SCL, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE }, // GPIO1
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART1_CTS, RpGpioFunction.I2C1_SDA, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART1_TX }, // GPIO2
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART1_RTS, RpGpioFunction.I2C1_SCL, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART1_RX }, // GPIO3
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART0_TX, RpGpioFunction.I2C0_SDA, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE }, // GPIO4
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART0_RX, RpGpioFunction.I2C0_SCL, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE }, // GPIO5
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART0_CTS, RpGpioFunction.I2C1_SDA, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART0_TX }, // GPIO6
+                { RpGpioFunction.XIP, RpGpioFunction.NONE, RpGpioFunction.UART0_RTS, RpGpioFunction.I2C1_SCL, RpGpioFunction.NONE, RpGpioFunction.SIO, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.NONE, RpGpioFunction.UART0_RX }, // GPIO7
+            };
+        }
     }
 }

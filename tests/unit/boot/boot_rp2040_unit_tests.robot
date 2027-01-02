@@ -10,6 +10,8 @@ ${WATCHDOG_BASE}     0x40058000
 ${PSM_BASE}          0x40010000
 ${PROC1}             16
 ${PSM_DONE}          0x0001ffff
+${PSM_WDSEL_OF_SDK}  0x0001fff3
+${TICKS_BASE}        0
 ${VECTOR_CODE}       0x10100000
 ${HELLO_SERIAL}      ${CURDIR}/../../pico-examples/build/hello_world/serial/hello_serial
 # Wait loop of the USB boot code
@@ -20,10 +22,8 @@ Prepare Boot
     Execute Command    include @${CURDIR}/boot_rp2040_unit_tests.resc
 
 Hold Csn Low
-    # QSPI pin 1 (CSn) with the SIO function, OE set and OUT clear
-    Execute Command    sysbus WriteDoubleWord 0x4001800c 5
-    Execute Command    sysbus WriteDoubleWord 0xd0000040 0x2 sysbus.cpu0
-    Execute Command    sysbus WriteDoubleWord 0xd0000030 0 sysbus.cpu0
+    # The BOOTSEL button drives QSPI pin 1 (CSn) from outside, IO_QSPI is in reset until the bootrom releases it
+    Execute Command    sysbus.gpio_qspi OnGPIO 1 false
 
 *** Test Cases ***
 # --- Behaviour that is already right ---
@@ -226,6 +226,7 @@ Missing Bootrom Stops The Script
 Reset Restores The Bootrom
     Prepare Boot
     Bootrom Should Be Restored By    Execute Command    machine Reset
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Bootrom Should Be Restored By    Reboot By Watchdog
 
 BT14 Psm Reset Of Core 1

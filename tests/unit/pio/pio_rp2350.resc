@@ -1,0 +1,15 @@
+$machine_name="pio_rp2350"
+$platform_file?=$ORIGIN/../../../boards/raspberry_pico2.repl
+
+path add $ORIGIN/../../..
+include $ORIGIN/../../../boards/initialize_raspberry_pico2.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
+include $ORIGIN/pio_rp2350.py
+
+# Only the PIO runs, it is programmed from the monitor
+sysbus.cpu0 IsHalted true
+sysbus.cpu1 IsHalted true
+emulation SetGlobalQuantum "0.000001"
+# IE and SCHMITT of the pads are not modelled
+logLevel 3 sysbus.pads

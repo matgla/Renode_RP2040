@@ -34,6 +34,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.pins = pins;
             this.engine = engine;
             this.frequency = frequency;
+            version1 = engine.Version != 0;
             IRQ0 = new GPIO();
             IRQ1 = new GPIO();
             Connections = new ReadOnlyDictionary<int, IGPIO>(Enumerable.Range(0, 8).ToDictionary(i => i, i => (IGPIO)new GPIO()));
@@ -65,16 +66,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Registers without a value to modify (FIFOs, instruction memory, SMx_INSTR) and flags cleared by writing 1 take the written bits
         public virtual void WriteAlias(long offset, uint value, Func<uint, uint, uint> operation)
         {
-            bool plain = offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
+            bool plain = version1 && offset >= PutGetRegisters && offset < GpioBaseRegister || offset == 0x08 || (offset >= 0x10 && offset < 0x38) || (offset >= 0x48 && offset < 0xc8)
                 || (offset >= 0xc8 && offset < 0x128 && (offset - 0xc8) % 0x18 == 0x10);
             Synchronize();
             MarkUsed();
+            ulong cycle;
             lock (engineLock)
             {
-                engine.Write((uint)offset, plain ? value : operation(engine.Read((uint)offset), value));
+                value = plain ? value : operation(engine.Read((uint)offset), value);
+                cycle = engine.Cycle;
+                engine.Write((uint)offset, value);
                 FindReadPins(offset, value);
             }
-            UpdateInterrupts();
+            FinishWrite(offset, value, cycle);
         }
 
         // System clock in Hz, 0 stops the PIO
@@ -108,22 +112,77 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             lock (engineLock)
             {
                 used = false;
+                lostRequests = 0;
                 Array.Clear(program);
                 Array.Clear(forcedInstructions);
                 Array.Clear(inputBases);
                 Array.Clear(jumpPins);
+                Array.Clear(statusFlags);
                 enabledMachines = 0;
                 ReadPins = 0;
+                FlagsRead = FlagsWritten = 0;
                 engine.Reset();
                 LoadPins();
                 pins.Drive(id, engine.Cycle, 0, 0, 0, 0);
             }
+            engine.SendFlags();
             lock (interruptLock)
             {
                 interruptLines = 0;
                 IRQ0.Unset();
                 IRQ1.Unset();
             }
+        }
+
+        // By RESETS, while the machine runs: the cycles before the reset are executed first. The pins change in Reset, and a
+        // thread that holds their lock must not wait for this PIO then, so it is marked as executing like in RunTo
+        public void ResetBlock()
+        {
+            Synchronize();
+            // Without the limit a DMA that writes to RESETS could wait for a thread that waits for the DMA
+            bool locked = Monitor.TryEnter(executionLock, 100);
+            try
+            {
+                if (locked)
+                {
+                    RunTo(ScheduledCycle);
+                }
+                uint waiting = FindWaitingRequests();
+                Reset();
+                lostRequests = waiting;
+            }
+            finally
+            {
+                if (locked)
+                {
+                    Monitor.Exit(executionLock);
+                }
+            }
+        }
+
+        // Held by RESETS. The bus stops the accesses to the registers, but the neighbours and the DMA do not use the bus
+        public bool InReset
+        {
+            get => inReset;
+            set => inReset = value;
+        }
+
+        // A DMA channel that waits for this PIO during its reset gets no more requests, measured on RP2350 with
+        // tests/hardware/resets_questions (Q12). There it has to be started again, here the first write to the PIO is enough
+        public bool HasNoRequests(int line) => inReset || (lostRequests >> line & 1) != 0;
+
+        private uint FindWaitingRequests()
+        {
+            uint waiting = 0;
+            for (int line = 0; line < 8; ++line)
+            {
+                var request = requests[line];
+                if (request.Dma != null && (request.Dma.AwaitedRequests >> request.Number & 1) != 0)
+                {
+                    waiting |= 1u << line;
+                }
+            }
+            return waiting;
         }
 
         private void LoadPins()
@@ -138,10 +197,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             uint levels;
             do
             {
-                levels = (uint)pins.Inputs;
+                levels = (uint)(pins.Inputs >> engine.PinBase);
                 engine.SetInputs(levels, uint.MaxValue);
             }
-            while ((uint)pins.Inputs != levels);
+            while ((uint)(pins.Inputs >> engine.PinBase) != levels);
         }
 
         // An unused PIO doesn't follow the pins and doesn't repeat DMA requests. Must be called without the lock of this PIO,
@@ -151,6 +210,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (!used)
             {
                 used = true;
+                lostRequests = 0;
                 FindRequests();
                 LoadInputs();
             }
@@ -330,6 +390,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 value = engine.Read((uint)offset);
             }
+            engine.SendFlags();
             UpdateInterrupts();
             return value;
         }
@@ -338,11 +399,110 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             Synchronize();
             MarkUsed();
+            ulong cycle;
             lock (engineLock)
             {
+                cycle = engine.Cycle;
                 engine.Write((uint)offset, value);
                 FindReadPins(offset, value);
             }
+            FinishWrite(offset, value, cycle);
+        }
+
+        // What needs the pins or the other blocks, they have their own locks
+        private void FinishWrite(long offset, uint value, ulong cycle)
+        {
+            if (version1)
+            {
+                if (offset == GpioBaseRegister)
+                {
+                    LoadInputs();
+                }
+                else if (offset == 0 && (value >> 24 & 7) != 0)
+                {
+                    ControlNeighbour(-1, cycle, value >> 16 & 0xf, value >> 24);
+                    ControlNeighbour(1, cycle, value >> 20 & 0xf, value >> 24);
+                }
+                engine.SendFlags();
+            }
+            UpdateInterrupts();
+        }
+
+        // Bits of operations: 0 enable, 1 disable, 2 restart the clock dividers
+        private void ControlNeighbour(int offset, ulong cycle, uint machines, uint operations)
+        {
+            if (machines != 0)
+            {
+                pins.GetNeighbour(id, offset)?.ControlMachines(cycle, (operations & 1) != 0 ? machines : 0,
+                    (operations & 2) != 0 ? machines : 0, (operations & 4) != 0 ? machines : 0);
+            }
+        }
+
+        public void ControlMachines(ulong cycle, uint enable, uint disable, uint restartDividers)
+        {
+            if (inReset)
+            {
+                return; // Measured on RP2350, tests/hardware/resets_questions (Q13)
+            }
+            MarkUsed();
+            RunTo(cycle);
+            lock (engineLock)
+            {
+                uint control = (engine.Read(0) & 0xf | enable) & ~disable | restartDividers << 8;
+                engine.Write(0, control);
+                FindReadPins(0, control);
+            }
+            engine.SendFlags();
+            UpdateInterrupts();
+        }
+
+        public uint FlagsRead { get; private set; }
+        public uint FlagsWritten { get; private set; }
+
+        public void OnFlagsWritten(ulong cycle, uint set, uint clear)
+        {
+            if (inReset)
+            {
+                return;
+            }
+            MarkUsed();
+            engine.WriteFlags(cycle, set, clear);
+            DeliverFlags(cycle);
+        }
+
+        public void OnNeighbourFlags(int neighbour, ulong cycle, uint flags)
+        {
+            engine.SetNeighbourFlags(neighbour, cycle, flags);
+            if (used && (FlagsRead >> neighbour & 1) != 0)
+            {
+                DeliverFlags(cycle);
+            }
+        }
+
+        // The change is stored already. When this block is being executed, it takes the change at the end of the cycle
+        private void DeliverFlags(ulong cycle)
+        {
+            RunTo(cycle);
+            if (!Monitor.TryEnter(executionLock))
+            {
+                return;
+            }
+            try
+            {
+                if (executing)
+                {
+                    return;
+                }
+                lock (engineLock)
+                {
+                    engine.TakeFlags();
+                }
+            }
+            finally
+            {
+                Monitor.Exit(executionLock);
+            }
+            engine.SendFlags();
             UpdateInterrupts();
         }
 
@@ -365,7 +525,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 switch ((offset - MachineRegisters) % MachineStride)
                 {
                     case 0x04: // EXECCTRL
-                        jumpPins[machine] = (int)(engine.Read((uint)offset) >> 24 & 0x1f);
+                        uint control = engine.Read((uint)offset);
+                        jumpPins[machine] = (int)(control >> 24 & 0x1f);
+                        // STATUS_SEL = 2: a flag of this block, of the previous or of the next one
+                        statusFlags[machine] = version1 && (control >> 5 & 3) == 2 ? control >> 3 & 3 : 0;
                         break;
                     case 0x10: // INSTR
                         forcedInstructions[machine] = (ushort)value;
@@ -377,24 +540,71 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         return;
                 }
             }
-            else
+            else if (!version1 || offset != GpioBaseRegister)
             {
                 return;
             }
 
             uint pinsRead = 0;
+            uint flagsRead = 0;
+            uint flagsWritten = 0;
             for (int machine = 0; machine < 4; ++machine)
             {
                 pinsRead |= PinsReadBy(forcedInstructions[machine], machine);
+                FindFlags(forcedInstructions[machine], machine, ref flagsRead, ref flagsWritten);
                 if ((enabledMachines >> machine & 1) != 0)
                 {
                     foreach (ushort instruction in program)
                     {
                         pinsRead |= PinsReadBy(instruction, machine);
+                        FindFlags(instruction, machine, ref flagsRead, ref flagsWritten);
                     }
                 }
             }
-            ReadPins = pinsRead;
+            ReadPins = (ulong)pinsRead << engine.PinBase;
+            FlagsRead = flagsRead;
+            FlagsWritten = flagsWritten;
+        }
+
+        // Flags of the neighbours used by an instruction, as in IPioBlock.FlagsRead
+        private void FindFlags(ushort instruction, int machine, ref uint read, ref uint written)
+        {
+            if (!version1)
+            {
+                return;
+            }
+            int argument = instruction >> 5 & 7;
+            uint neighbour = (instruction & 8) == 0 ? 0u : (instruction & 0x10) == 0 ? 1u : 2u;
+            switch (instruction >> 13)
+            {
+                case 1: // WAIT IRQ, WAIT 1 clears the flag
+                    if ((argument & 3) == 2)
+                    {
+                        read |= neighbour;
+                        written |= (argument & 4) != 0 ? neighbour : 0;
+                    }
+                    break;
+                case 3: // OUT EXEC may be anything
+                    if (argument == 7)
+                    {
+                        read = written = 3;
+                    }
+                    break;
+                case 5: // MOV EXEC, MOV from STATUS
+                    if (argument == 4)
+                    {
+                        read = written = 3;
+                    }
+                    else if ((instruction & 7) == 5)
+                    {
+                        read |= statusFlags[machine];
+                    }
+                    break;
+                case 6: // IRQ, with WAIT it reads the flag
+                    written |= neighbour;
+                    read |= (argument & 3) == 1 ? neighbour : 0;
+                    break;
+            }
         }
 
         private uint PinsReadBy(ushort instruction, int machine)
@@ -405,8 +615,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 case 0: // JMP PIN
                     return argument == 6 ? 1u << jumpPins[machine] : 0;
-                case 1: // WAIT GPIO, WAIT PIN
-                    return (argument & 3) == 0 ? 1u << index : (argument & 3) == 1 ? 1u << (inputBases[machine] + index & 0x1f) : 0;
+                case 1: // WAIT GPIO, WAIT PIN, WAIT JMPPIN
+                    return (argument & 3) == 0 ? 1u << index
+                        : (argument & 3) == 1 ? 1u << (inputBases[machine] + index & 0x1f)
+                        : (argument & 3) == 3 && version1 ? 1u << (jumpPins[machine] + (index & 3) & 0x1f) : 0;
                 case 2: // IN PINS
                     return argument == 0 ? BitOperations.RotateLeft(index == 0 ? uint.MaxValue : (1u << index) - 1, inputBases[machine]) : 0;
                 case 3: // OUT EXEC may be anything
@@ -437,7 +649,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     RunTo(cycle.Value + 1);
                 }
-                engine.SetInputs((uint)levels, (uint)mask);
+                engine.SetInputs((uint)(levels >> engine.PinBase), (uint)(mask >> engine.PinBase));
             }
         }
 
@@ -491,7 +703,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 pins.GetSkippedPins(id, out var unwatched, out var unconnected);
                 lock (engineLock)
                 {
-                    engine.SetUnwatchedPins((uint)unwatched, (uint)unconnected);
+                    engine.SetUnwatchedPins((uint)(unwatched >> engine.PinBase), (uint)(unconnected >> engine.PinBase));
                 }
             }
             while (steps > 0)
@@ -669,6 +881,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private long frequency;
         private uint interruptLines;
         private volatile bool used; // Written since the reset?
+        private volatile bool inReset;
+        private volatile uint lostRequests; // Lines as in Connections
         private TimeSourceBase timeSource;
         private readonly object executionLock = new object();
         private volatile bool executing;
@@ -696,6 +910,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const long InstructionMemory = 0x48;
         private const long MachineRegisters = 0xc8;
         private const long MachineStride = 0x18;
+        private const long PutGetRegisters = 0x128; // these only on RP2350
+        private const long GpioBaseRegister = 0x168;
+        private readonly bool version1;
+        private readonly uint[] statusFlags = new uint[4];
         private readonly ushort[] program = new ushort[32];
         private readonly ushort[] forcedInstructions = new ushort[4];
         private readonly int[] inputBases = new int[4];

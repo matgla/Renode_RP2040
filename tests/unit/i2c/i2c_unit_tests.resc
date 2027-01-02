@@ -6,6 +6,12 @@ path add $ORIGIN/../..
 
 # Include the standard pico board setup
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
+
+# There is no firmware at all
+cpu0 IsHalted true
+cpu1 IsHalted true
 
 # Set a shorter quantum for more responsive tests
 emulation SetGlobalQuantum "0.0001"

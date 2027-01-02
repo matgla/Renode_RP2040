@@ -49,7 +49,7 @@ ${BUFFER}           0x20012000
 *** Keywords ***
 
 # Shared helpers and test bodies for the UART suites. The chip-specific .robot file defines ${SETUP}, ${UART0},
-# ${UART1}, ${IRQ0}, ${IRQ1}, ${DREQ0_TX}, ${DREQ1_TX}, ${CLOCKS_BASE}, ${XOSC_BASE}, ${GPIO_BASE}, ${DMA_INCR_WRITE},
+# ${UART1}, ${IRQ0}, ${IRQ1}, ${DREQ0_TX}, ${DREQ1_TX}, ${CLOCKS_BASE}, ${XOSC_BASE}, ${GPIO_BASE}, ${PADS_BASE}, ${DMA_INCR_WRITE},
 # ${DMA_CHAIN_TO}, ${DMA_TREQ} and ${DMA_BUSY}.
 # [HW Qn] is an answer of tests/hardware/uart_questions, measured on RP2350. RP2040 is assumed to be the same.
 
@@ -161,6 +161,9 @@ Select UART Pins
     # GPIO0 TX, GPIO1 RX, GPIO2 CTS, GPIO3 RTS
     FOR    ${pin}    IN RANGE    4
         ${offset}=    Evaluate    hex(8 * ${pin} + 4)
+        ${pad}=    Evaluate    hex(4 * ${pin} + 4)
+        # As gpio_set_function: input enabled, no isolation on RP2350
+        Write    ${PADS_BASE}    ${pad}    0x56
         Write    ${GPIO_BASE}    ${offset}    2
     END
 
@@ -305,6 +308,7 @@ Receive Interrupt Works Again After Reset
     Run For    0.0001
     UART Should Be    ${UARTMIS}    ${RXI}
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     UART Should Be    ${UARTIMSC}    0
     # The firmware writes the same values as before the reset
     Prepare Clock
@@ -320,6 +324,7 @@ Registers Have Datasheet Values After Reset
     ...    ${UARTFBRD}    0    ${UARTLCR_H}    0    ${UARTCR}    0x300    ${UARTIFLS}    0x12    ${UARTIMSC}    0    ${UARTDMACR}    0
         Write UART    ${offset}    0x1
         Execute Command    machine Reset
+        Execute Command    sysbus.resets ReleaseAll
         UART Should Be    ${offset}    ${reset}    register ${offset}
     END
 
@@ -477,11 +482,13 @@ Receive Timeout Comes After 32 Bits
 No Interrupt Is Set After Reset
     [Documentation]    U6 [HW]
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     UART Should Be    ${UARTRIS}    0
 
 Enabling The Uart Sets No Interrupt
     [Documentation]    U6 [HW Q4]
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Prepare Clock
     # RIS may be wrong after the reset, that is another test
     Write UART    ${UARTICR}    0x7ff
@@ -544,6 +551,7 @@ Short Words Lose The Upper Bits
 Integer Divisor Is Zero After Reset
     [Documentation]    U12 [DS, HW]
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     UART Should Be    ${UARTIBRD}    0
 
 Integer Divisor Waits For Line Control
@@ -590,6 +598,7 @@ Request To Send Pin Follows Control
 Modem Flags Are Set After Reset
     [Documentation]    U19 [HW] CTS, DSR, DCD and RI are 1, the inputs without a pin are low.
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     UART Should Be    ${UARTFR}    0x197
 
 Characters Wait While Transmit Is Disabled
@@ -847,6 +856,7 @@ Receive Works After Reset In A Character
     Send    3
     Run For    0.00004
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Prepare Clock
     Configure UART    ${UART0}
     Bits Should Be    ${UARTFR}    0x98    0x90

@@ -15,6 +15,7 @@ ${ROSC_BASE}         0x400e8000
 ${TIMER0_BASE}       0x400b0000
 ${TICKS_BASE}        0x40108000
 ${GPIO_BASE}         0x40028000
+${PADS_BASE}        0x40038000
 ${CLOCKS_IRQ}        30
 ${XOSC_HZ}           12000000
 ${ROSC_HZ}           11000000

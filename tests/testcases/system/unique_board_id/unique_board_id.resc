@@ -1,0 +1,5 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/system/unique_board_id/unique_board_id.elf
+
+include $ORIGIN/../../../prepare.resc
+
+showAnalyzer sysbus.uart0

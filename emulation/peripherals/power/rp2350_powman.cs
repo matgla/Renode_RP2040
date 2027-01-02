@@ -11,13 +11,15 @@ using System;
 using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Peripherals.Timers;
+using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
     // Power manager of RP2350 (datasheet 6.4). Only what the bootrom and the
     // reset reasons need is modelled: CHIP_RESET, SCRATCH0-7, BOOT0-3,
-    // BOOTDIS and WDSEL, with the 0x5afe password of protected writes. All
-    // other registers are stored with their reset values and writable bits.
+    // BOOTDIS and WDSEL, with the 0x5afe password of protected writes, and the
+    // always-on timer (RP2350AonTimer). All other registers are stored with
+    // their reset values and writable bits.
     //
     // The reset source is recorded in CHIP_RESET. The first reset is a
     // power-on reset, "machine Reset" is the RUN pin. DOUBLE_TAP survives a
@@ -30,20 +32,56 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // - RESET_POWMAN and RESET_POWMAN_ASYNC restore all other registers, also
     //   WDSEL, SCRATCH and BOOT (the datasheet says that the last two are kept)
     // - RESET_SWCORE and RESET_PSM keep everything, only BOOTDIS changes
+    // - the timer counts on with its alarm and INTE when its registers are kept
+    //   (tests/hardware/aon_questions)
     public class RP2350Powman : RP2040PeripheralBase, IWatchdogResetLevel
     {
-        public RP2350Powman(IMachine machine, ulong address, RP2040Watchdog watchdog, RP2350PSM psm) : base(machine, address)
+        public RP2350Powman(IMachine machine, ulong address, RP2350Watchdog watchdog, RP2350PSM psm, RP2350Clocks clocks) : base(machine, address)
         {
+            clockSource = machine.ClockSource;
+            TimerIRQ = new GPIO();
+            // The XOSC reaches the timer through clk_ref, also divided (measured)
+            timer = new RP2350AonTimer(machine, this, () => clocks.ReferenceClockFrequency, OnAlarmClock);
             this.watchdog = watchdog;
             this.psm = psm;
             stored = new uint[RegisterCount];
             DefineRegisters();
             Reset();
             watchdog.ResetLevel = this;
+            clocks.OnRefClockChange(_ => ChangeTimer(timer.Update));
+        }
+
+        public GPIO TimerIRQ { get; }
+
+        // Nominal value, the boards of the rig have about 28.4 kHz without calibration
+        public ulong LposcFrequency
+        {
+            get => timer.LposcFrequency;
+            set => ChangeTimer(() =>
+            {
+                timer.LposcFrequency = value;
+                timer.Update();
+            });
+        }
+
+        // Frequency in Hz of the signal on the pin selected by EXT_TIME_REF, the pin itself is not sampled. It is the
+        // tick after USE_GPIO_1KHZ and replaces LPOSC with DRIVE_LPCK
+        public ulong ExternalTickFrequency
+        {
+            get => timer.ExternalFrequency;
+            set => ChangeTimer(() =>
+            {
+                timer.ExternalFrequency = value;
+                timer.Update();
+            });
         }
 
         // A reboot by the watchdog resets the whole chip, not only the stages selected in PSM
         public bool IsChipLevel => SelectedLevels != 0;
+
+        // The raw POWMAN selection matters even when PSM does not select CLOCKS:
+        // the watchdog still reboots, but without a chip-level POWMAN effect.
+        public bool HasResetLevel => stored[WdselIndex] != 0;
 
         public override void Reset()
         {
@@ -64,6 +102,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 stored[ChipResetIndex] = HadRunLow | doubleTap;
             }
             firstReset = false;
+            TimerIRQ.Unset();
+            if ((InterruptStatus & TimerInterrupt) != 0)
+            {
+                // Still active after a reboot by the watchdog. The NVIC can be reset after this model and would lose it
+                machine.LocalTimeSource.ExecuteInNearestSyncedState(_ => UpdateInterrupt());
+            }
         }
 
         private void ResetByWatchdog()
@@ -100,6 +144,93 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private void Restore(int first, int end)
         {
             Array.Copy(ResetValues, first, stored, first, end - first);
+            Locked(() =>
+            {
+                timer.Reset();
+                ConfigureTimer();
+            });
+        }
+
+        private void OnAlarmClock()
+        {
+            ChangeTimer(timer.UpdateAlarm);
+        }
+
+        private void ChangeTimer(Action action)
+        {
+            Locked(action);
+            UpdateInterrupt();
+        }
+
+        // The clock source calls back with its own lock held, so it is always taken first
+        private void Locked(Action action)
+        {
+            clockSource.ExecuteInLock(() =>
+            {
+                lock (timer)
+                {
+                    action();
+                }
+            });
+        }
+
+        private void ConfigureTimer()
+        {
+            timer.ExternalLowPowerClock = (stored[ExtTimeRefIndex] & DriveLpck) != 0;
+            timer.LposcDivider = ((ulong)stored[LposcFreqIndex] << 16) | stored[LposcFreqIndex + 1];
+            timer.XoscDivider = ((ulong)stored[XoscFreqIndex] << 16) | stored[XoscFreqIndex + 1];
+            timer.SetTime = ReadTime(SetTimeIndex);
+            timer.AlarmTime = ReadTime(AlarmTimeIndex);
+            timer.Update();
+        }
+
+        // Four registers of 16 bits, the highest one first
+        private ulong ReadTime(int index)
+        {
+            return ((ulong)stored[index] << 48) | ((ulong)stored[index + 1] << 32) | ((ulong)stored[index + 2] << 16) | stored[index + 3];
+        }
+
+        private uint ReadRegister(int index)
+        {
+            var value = stored[index];
+            switch (index)
+            {
+                case ReadTimeIndex:
+                    Locked(() => value = (uint)(timer.Time >> 32));
+                    break;
+                case ReadTimeIndex + 1:
+                    Locked(() => value = (uint)timer.Time);
+                    break;
+                case TimerIndex:
+                    // The event of the alarm can be late by a part of a cycle
+                    ChangeTimer(timer.UpdateAlarm);
+                    value |= timer.Status;
+                    if (timer.Started && (value & RP2350AonTimer.UseGpio1HzBit) != 0)
+                    {
+                        value |= RP2350AonTimer.UsingGpio1HzBit;
+                    }
+                    break;
+                case IntrIndex:
+                    ChangeTimer(timer.UpdateAlarm);
+                    value = RawInterrupts;
+                    break;
+                case IntsIndex:
+                    ChangeTimer(timer.UpdateAlarm);
+                    value = InterruptStatus;
+                    break;
+            }
+            return value;
+        }
+
+        // INTR.TIMER is TIMER.ALARM, there is no second flag (measured)
+        private uint RawInterrupts => stored[IntrIndex] | (timer.Alarm ? TimerInterrupt : 0);
+
+        private uint InterruptStatus => (RawInterrupts & stored[IntrIndex + 1]) | stored[IntrIndex + 2];
+
+        // The other interrupts have their own line, 44, which has no source in the model
+        private void UpdateInterrupt()
+        {
+            TimerIRQ.Set((InterruptStatus & TimerInterrupt) != 0);
         }
 
         public override void WriteDoubleWordXor(long offset, uint value)
@@ -137,7 +268,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 var index = i;
                 RegistersCollection.DefineRegister(index * 4)
                     .WithValueField(0, 32,
-                        valueProviderCallback: _ => stored[index],
+                        valueProviderCallback: _ => ReadRegister(index),
                         writeCallback: (_, value) =>
                         {
                             var bits = (uint)value;
@@ -176,11 +307,27 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             stored[index] = (stored[index] & ~WritableMasks[index]) | (value & WritableMasks[index]);
             stored[index] &= ~(value & WriteClearMasks[index]);
+
+            if (index == TimerIndex)
+            {
+                ChangeTimer(() => timer.Control(value));
+            }
+            else if (index >= ExtTimeRefIndex && index < TimerIndex)
+            {
+                // Written also while the timer runs. A new frequency works at once, SET_TIME waits for RUN (measured)
+                ChangeTimer(ConfigureTimer);
+            }
+            else if (index >= IntrIndex)
+            {
+                UpdateInterrupt();
+            }
         }
 
-        private readonly RP2040Watchdog watchdog;
+        private readonly RP2350Watchdog watchdog;
         private readonly RP2350PSM psm;
         private readonly uint[] stored;
+        private readonly RP2350AonTimer timer;
+        private readonly IClockSource clockSource;
         private bool firstReset = true;
 
         private const uint Password = 0x5afe;
@@ -189,7 +336,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private const int BadPasswdIndex = 0;
         private const int ChipResetIndex = 11;
         private const int WdselIndex = 12;
+        private const int ExtTimeRefIndex = 19;
+        private const int LposcFreqIndex = 20;
+        private const int XoscFreqIndex = 22;
+        private const int SetTimeIndex = 24;
+        private const int ReadTimeIndex = 28;
+        private const int AlarmTimeIndex = 30;
+        private const int TimerIndex = 34;
         private const int BootdisIndex = 42;
+        private const int IntrIndex = 56;
+        private const int IntsIndex = 59;
+
+        private const uint DriveLpck = 0x10;
+        private const uint TimerInterrupt = 0x2;
 
         private const uint DoubleTapBit = 0x1;
         private const uint RescueFlagBit = 0x10;
@@ -226,7 +385,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000,
         };
 
-        // Self-clearing bits (TIMER) are left out, they read 0
+        // Self-clearing and read-only bits of TIMER are left out, see RP2350AonTimer
         private static readonly uint[] WritableMasks =
         {
             0x00000000, 0x0000b170, 0x00000000, 0x000001f2, 0x000001f6, 0x000001f6,

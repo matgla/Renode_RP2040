@@ -14,7 +14,9 @@ ${SPI_BASE}     0x4003c000
 ${SPI1_BASE}    0x40040000
 ${CLOCKS_BASE}  0x40008000
 ${GPIO_BASE}    0x40014000
+${PADS_BASE}    0x4001c000
 ${SIO_OE_SET}   0xd0000024
+${TI_IDLE_TX}   True
 ${SPI_IRQ}      18
 ${DREQ_TX}      16
 ${DREQ_RX}      17
@@ -67,6 +69,27 @@ Idle Levels Follow Spo And Cs Stays High
 Waveform Matches The Mode
     Waveform Should Match The Mode
 
+Ti Frame Waveform
+    Ti Frame Waveform
+
+Microwire Frame Waveform
+    Microwire Frame Waveform
+
+Reserved Frame Format
+    Reserved Frame Format
+
+Idle Sck Ignores Spo Outside Motorola
+    Idle Sck Should Ignore Spo Outside Motorola
+
+Ti Keeps The Last Bit
+    Ti Should Keep The Last Bit
+
+Ti Slave Keeps The Last Bit
+    Ti Slave Should Keep The Last Bit
+
+Microwire Changes Tx On Falling Edges
+    Microwire Should Change Tx On Falling Edges
+
 Timing Does Not Depend On Pins Or Phase
     Timing Should Not Depend On Pins Or Phase
 
@@ -118,6 +141,14 @@ Slave Raises The Interrupt Without A Register Access
 Master And Slave Exchange Frames In All Modes
     Master And Slave Exchange Frames In All Modes
 
+Ti Controllers Exchange
+    Connect Controllers
+    Two Controllers In One Machine    0x17
+
+Microwire Controllers Exchange
+    Connect Controllers
+    Two Controllers In One Machine    0x27
+
 Status Register Follows The Fifos
     Status Register Follows The Fifos
 
@@ -136,6 +167,7 @@ Frame After The Fifo Ran Dry
 Tx Is Always Driven
     Master Output Enable    False
     Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
     Slave Output Enable    False
 
 Chip Select Pin Ends The Transmission
@@ -143,6 +175,15 @@ Chip Select Pin Ends The Transmission
 
 Sixteen Bit Device Frames
     Sixteen Bit Device Frames
+
+Nine Bit Device Frames
+    Nine Bit Device Frames
+
+Ti Device Frame
+    Ti Device Frame
+
+Microwire Device Frame
+    Microwire Device Frame
 
 Finish Transmission Comes Once Per Selection
     Finish Transmission Comes Once Per Selection
@@ -152,6 +193,12 @@ Multiplexer Connects Two Devices
 
 Dma Transfers On Both Controllers
     Dma Transfers On Both Controllers
+
+Ti Long Exchange
+    Long Format Exchange    0x17
+
+Microwire Long Exchange
+    Long Format Exchange    0x27
 
 Slave Takes A Word When It Is Selected
     Slave Takes A Word When It Is Selected

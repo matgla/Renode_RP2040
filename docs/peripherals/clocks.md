@@ -2,6 +2,10 @@
 
 The clock tree is `RpClocksBase` (`emulation/peripherals/clocks/rp_clocks_base.cs`) with the tables of sources in `RP2040Clocks` and `RP2350Clocks`. Frequencies are calculated from the registers, so a wrong configuration gives a wrong frequency as on the chip.
 
+XOSC uses `RpXoscBase` with `RP2040XOSC` and `RP2350XOSC`; PLL uses `RpPllBase`
+with `RP2040PLL` and `RP2350PLL`. Their chip-specific register layouts are supplied
+by the concrete classes, not by `.repl` parameters.
+
 ## Compatibility
 
 | | RP2040 | RP2350 |

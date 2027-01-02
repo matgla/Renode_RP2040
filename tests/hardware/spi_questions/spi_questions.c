@@ -7,7 +7,7 @@
  */
 
 // Measures SPI behaviour that the datasheets do not settle: gaps between frames, the receive timeout, SSE cleared in a frame,
-// CPSR = 0, idle levels, narrow writes and aliases of DR, and the slave mode.
+// CPSR = 0, idle levels, narrow writes and aliases of DR, the slave mode, and TI/Microwire formats.
 // Uses SPI0 on GPIO16-19 with the pads isolated and their outputs disabled, so nothing outside of the chip is driven. Levels are
 // read from GPIOx_STATUS, inputs of the slave are set with INOVER. The same file runs on RP2040 and RP2350, with and without the SDK.
 
@@ -169,6 +169,25 @@ static void trace_frames(volatile struct spi_trace *t, uint32_t cr0, uint32_t fr
     }
     CR1 = LBM | SSE;
     trace(t, 70 * BIT_PERIOD, 0, 0);
+}
+
+// TI and Microwire master with RX forced high. The trace shows the control/sync and data
+// phases without driving anything outside of the chip; drain reads the received words.
+static uint32_t format_frames(uint32_t cr0, uint32_t frames, volatile struct spi_trace *t, uint32_t *last)
+{
+    if (last)
+    {
+        *last = ~0u;
+    }
+    start(cr0, 0);
+    input(RX_PIN, 1);
+    for (uint32_t i = 0; i < frames; ++i)
+    {
+        DR = i & 1 ? 0x5 : 0xa;
+    }
+    CR1 = SSE;
+    trace(t, 100 * BIT_PERIOD, 0, 0);
+    return drain(last);
 }
 
 static void read_word(void)
@@ -345,6 +364,125 @@ static void slave_pick(uint32_t phase, volatile uint32_t *result)
     }
 }
 
+// A TI slave sees one FSS/SCK pulse before the data bits. clock_bits with phase = 1
+// drives the data phase: RX is changed before the rising edge and TX is sampled after it.
+static uint32_t ti_slave(uint32_t cr0, int write_tx, volatile uint32_t *idle, volatile uint32_t *oe,
+                         volatile uint32_t *rx_count, volatile uint32_t *rx)
+{
+    *rx = ~0u;
+    start(cr0, 0);
+    input(SCK_PIN, 0);
+    input(RX_PIN, 0);
+    input(CS_PIN, 0);
+    CR1 = MS;
+    CR1 = MS | SSE;
+    wait(BIT_PERIOD);
+    *idle = pins();
+    if (write_tx)
+    {
+        DR = 0x96;
+    }
+    wait(BIT_PERIOD);
+    input(CS_PIN, 1);
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    input(CS_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    *oe = pins();
+    uint32_t sent = clock_bits(0xa5, 8, 1);
+    wait(BIT_PERIOD);
+    *rx_count = drain(rx);
+    return sent;
+}
+
+static uint32_t tx_state(void)
+{
+    uint32_t value = pins();
+    return ((value >> 2) & 1) | ((value >> 6) & 1) << 1;
+}
+
+// TX of a TI slave around the last bit, one hex digit for each step. With frames = 2 the FSS
+// pulse of the next frame is high during the last bit, as the master sends it.
+static uint32_t ti_slave_last_bit(uint32_t first, uint32_t second, uint32_t frames)
+{
+    start(7 | 1u << 4, 0);
+    input(SCK_PIN, 0);
+    input(RX_PIN, 0);
+    input(CS_PIN, 0);
+    CR1 = MS;
+    CR1 = MS | SSE;
+    wait(BIT_PERIOD);
+    DR = first;
+    if (frames == 2)
+    {
+        DR = second;
+    }
+    wait(BIT_PERIOD);
+    input(CS_PIN, 1);
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    input(CS_PIN, 0);
+    (void)clock_bits(0, 7, 1);
+    input(CS_PIN, frames == 2);
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    uint32_t result = tx_state() << 12;
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    result |= tx_state() << 8;
+    if (frames == 2)
+    {
+        input(CS_PIN, 0);
+        input(SCK_PIN, 1);
+        wait(BIT_PERIOD / 2);
+        result |= tx_state() << 4;
+        input(SCK_PIN, 0);
+        wait(BIT_PERIOD / 2);
+        result |= tx_state();
+    }
+    else
+    {
+        wait(BIT_PERIOD);
+        result |= tx_state() << 4;
+    }
+    return result;
+}
+
+// Microwire slave: receive 8 control bits, insert one wait clock, then send the TX word.
+static uint32_t mwire_slave(uint32_t cr0, volatile uint32_t *control_oe, volatile uint32_t *data_oe,
+                            volatile uint32_t *rx_count, volatile uint32_t *rx)
+{
+    *rx = ~0u;
+    start(cr0, 0);
+    input(SCK_PIN, 0);
+    input(RX_PIN, 0);
+    input(CS_PIN, 1);
+    CR1 = MS;
+    CR1 = MS | SSE;
+    wait(BIT_PERIOD);
+    DR = 0x96;
+    wait(BIT_PERIOD);
+    select_slave(1);
+    // Control RX is sampled on the rising edge, so phase = 0 changes it before that edge.
+    // During data, phase = 1 samples TX after the rising edge that the slave uses to drive it.
+    (void)clock_bits(0xa5, 8, 0);
+    *control_oe = pins();
+    input(SCK_PIN, 1);
+    wait(BIT_PERIOD / 2);
+    input(SCK_PIN, 0);
+    wait(BIT_PERIOD / 2);
+    *data_oe = pins();
+    uint32_t sent = clock_bits(0, 8, 1);
+    wait(BIT_PERIOD);
+    select_slave(0);
+    *rx_count = drain(rx);
+    return sent;
+}
+
 void spi_measure(volatile struct spi_results *r)
 {
     r->done = 0;
@@ -514,6 +652,23 @@ void spi_measure(volatile struct spi_results *r)
     slave_pick(0, &r->pick0_full);
     slave_pick(1, &r->pick1_full);
 
+    {
+        uint32_t rx, count, idle, oe;
+        r->ti_slave_sent = ti_slave(7 | 1u << 4, 1, &idle, &oe, &count, &rx);
+        r->ti_slave_idle = idle;
+        r->ti_slave_oe = oe;
+        r->ti_slave_rx_count = count;
+        r->ti_slave_rx = rx;
+        uint32_t empty_sent = ti_slave(7 | 1u << 4, 0, &idle, &oe, &count, &rx);
+        r->ti_slave_empty_sent = empty_sent;
+        r->mwire_slave_sent = mwire_slave(7 | 2u << 4, &r->mwire_slave_control_oe,
+                                          &r->mwire_slave_data_oe, &r->mwire_slave_rx_count,
+                                          &r->mwire_slave_rx);
+        r->ti_slave_end = ti_slave_last_bit(0x01, 0, 1);
+        r->ti_slave_back10 = ti_slave_last_bit(0x01, 0x00, 2);
+        r->ti_slave_back01 = ti_slave_last_bit(0x00, 0x80, 2);
+    }
+
     trace_frames(&r->trace[0], 3, 1);
     trace_frames(&r->trace[1], 3 | SPH, 1);
     trace_frames(&r->trace[2], 3 | SPO, 1);
@@ -549,6 +704,23 @@ void spi_measure(volatile struct spi_results *r)
         DR = 0xa;
         trace(&r->trace[12 + i], 90 * BIT_PERIOD, (i ? 16 : 40) * BIT_PERIOD, read_word);
     }
+
+    uint32_t last = ~0u;
+    r->ti_rx_count = format_frames(7 | 1u << 4, 1, &r->trace[14], &last);
+    r->ti_rx = last;
+    (void)format_frames(7 | 1u << 4 | SPO, 1, &r->trace[15], &last);
+    (void)format_frames(7 | 1u << 4 | SPH, 1, &r->trace[16], &last);
+    r->ti_rx_phase_count = format_frames(7 | 1u << 4 | SPO | SPH, 1, &r->trace[17], &last);
+    r->ti_rx_phase = last;
+    (void)format_frames(7 | 1u << 4, 3, &r->trace[18], &last);
+    (void)format_frames(7 | 1u << 4 | SPO | SPH, 3, &r->trace[19], &last);
+    r->mwire_rx_count = format_frames(7 | 2u << 4, 1, &r->trace[20], &last);
+    r->mwire_rx = last;
+    r->mwire_back_rx_count = format_frames(7 | 2u << 4, 3, &r->trace[21], &last);
+    r->mwire_rx16_count = format_frames(15 | 2u << 4, 1, &r->trace[22], &last);
+    r->mwire_rx16 = last;
+    (void)format_frames(7 | 2u << 4 | SPO | SPH, 1, &r->trace[23], &last);
+    (void)format_frames(7 | 1u << 4, 2, &r->trace[24], &last);
 
     REG(resets + SET) = spi_reset;
     r->done = SPI_QUESTIONS_DONE;

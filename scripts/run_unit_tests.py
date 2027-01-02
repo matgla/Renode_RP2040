@@ -34,6 +34,7 @@ from datetime import datetime
 from typing import List, Tuple, Optional
 from xml.etree import ElementTree
 
+import renode_temp
 import repo_lock
 
 
@@ -100,7 +101,8 @@ class TestRunner:
         cmd: List[str], 
         description: str, 
         timeout: int = 300,
-        cwd: Optional[Path] = None
+        cwd: Optional[Path] = None,
+        env: Optional[dict] = None
     ) -> Tuple[bool, str]:
         """Run a command and return success status and output."""
         if self.args.verbose:
@@ -112,7 +114,8 @@ class TestRunner:
                 capture_output=True,
                 text=True,
                 timeout=timeout,
-                cwd=cwd or self.repo_dir
+                cwd=cwd or self.repo_dir,
+                env=env
             )
             
             output = result.stdout + result.stderr
@@ -283,7 +286,8 @@ class TestRunner:
             test_cmd,
             f"Running {name} tests",
             timeout=900,  # only against a hang: 3-6 minutes in CI, depends on the speed of the runner
-            cwd=results_dir
+            cwd=results_dir,
+            env=renode_temp.environment()
         )
         
         test_log.write_text(output, encoding="utf-8")

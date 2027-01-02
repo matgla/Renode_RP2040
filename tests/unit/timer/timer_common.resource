@@ -13,6 +13,8 @@ ${TIMEHR}           0x08
 ${TIMELR}           0x0c
 ${TIMERAWH}         0x24
 ${TIMERAWL}         0x28
+${DBGPAUSE}         0x2c
+${PAUSE}            0x30
 
 *** Keywords ***
 
@@ -392,3 +394,170 @@ Cancel And Rearm Near Wrap
     Run For    0.000020
     Timer Register Should Be    ${INTR}    0x1
     Timer Register Should Be    ${ARMED}    0
+
+# --- PLAN_unique_id_timer_latch.txt ---
+# Expected values were measured on RP2350 with tests/hardware/id_questions.
+
+Latched Time Keeps The High Half
+    # Q6: TIMELR keeps the high half for TIMEHR, also over a wrap and a write of the counter
+    Set Counter    5    0xfffffff0
+    Timer Register Should Be    ${TIMEHR}    0
+    Timer Register Should Be    ${TIMELR}    0xfffffff0
+    Run For    0.0002
+    Timer Register Should Be    ${TIMERAWH}    6
+    Timer Register Should Be    ${TIMEHR}    5
+    Timer Register Should Be    ${TIMEHR}    5
+    Read Register    ${TIMER_BASE}    ${TIMELR}
+    Timer Register Should Be    ${TIMEHR}    6
+    Set Counter    9    0
+    Timer Register Should Be    ${TIMEHR}    6
+    Reset Timer
+    Timer Register Should Be    ${TIMEHR}    0
+
+Latch Is Shared By Both Cores
+    # There is one latch: TIMELR on core 1 replaces the value that core 0 has latched
+    Set Counter    5    0xfffffff0
+    Execute Command    sysbus ReadDoubleWord ${{ hex(int($TIMER_BASE, 0) + 0x0c) }} sysbus.cpu0
+    Run For    0.0002
+    Execute Command    sysbus ReadDoubleWord ${{ hex(int($TIMER_BASE, 0) + 0x0c) }} sysbus.cpu1
+    ${high}=    Execute Command    sysbus ReadDoubleWord ${{ hex(int($TIMER_BASE, 0) + 0x08) }} sysbus.cpu0
+    Should Be Equal As Integers    ${high.strip()}    6
+
+Paused Counter Does Not Move
+    # Q7: PAUSE has one bit. TIMELR and TIMERAWL stop, INTF works
+    Run For    0.0002
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0xffffffff
+    Timer Register Should Be    ${PAUSE}    1
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Run For    0.0005
+    Timer Register Should Be    ${TIMERAWL}    ${before}
+    Timer Register Should Be    ${TIMELR}    ${before}
+    Write Register    ${TIMER_BASE}    ${INTF}    2
+    Timer Register Should Be    ${INTS}    2
+    Timer Irq Should Be    1    True
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0
+    Run For    0.0005
+    Timer Register Should Be    ${TIMERAWL}    ${{ int($before, 0) + 500 }}
+
+Paused Alarm Fires After The Pause
+    # Q7: an alarm armed before the pause, and one armed in the pause
+    Arm Alarm Relative    ${ALARM0}    50
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Arm Alarm Relative    ${ALARM1}    100
+    Run For    0.0005
+    Timer Register Should Be    ${INTR}    0
+    Timer Register Should Be    ${ARMED}    3
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0
+    Run For    0.00007
+    Timer Register Should Be    ${INTR}    1
+    Timer Register Should Be    ${ARMED}    2
+    Run For    0.00005
+    Timer Register Should Be    ${INTR}    3
+    Timer Register Should Be    ${ARMED}    0
+
+Counter Written To The Target Fires In The Pause
+    # Q7
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x5000
+    Timer Register Should Be    ${INTR}    0
+    Set Counter    0    0x5000
+    Timer Register Should Be    ${INTR}    1
+
+Pause Across The Wrap
+    Set Counter    5    0xfffffff0
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x20
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Run For    0.0005
+    Timer Register Should Be    ${TIMERAWH}    5
+    Timer Register Should Be    ${INTR}    0
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0
+    Run For    0.00003
+    Timer Register Should Be    ${TIMERAWH}    6
+    Timer Register Should Be    ${INTR}    0
+    Run For    0.00003
+    Timer Register Should Be    ${INTR}    1
+
+Tick Change In The Pause Does Not Start The Counter
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Stop Timer Tick
+    Configure Timer Tick
+    Run For    0.0005
+    Timer Register Should Be    ${TIMERAWL}    ${before}
+
+Debug Pause After Reset
+    # Q7: bit 0 has no function but is there, too
+    Timer Register Should Be    ${DBGPAUSE}    0x7
+    Write Register    ${TIMER_BASE}    ${DBGPAUSE}    0
+    Timer Register Should Be    ${DBGPAUSE}    0
+    Write Register    ${TIMER_BASE}    ${DBGPAUSE}    0xffffffff
+    Timer Register Should Be    ${DBGPAUSE}    0x7
+
+Debugger Stops The Counter
+    # Q7: a core stopped by the debugger pauses the counter when its bit is set. DBG1 is the datasheet
+    Run Cores In A Loop
+    Run For    0.001
+    Counter Should Move With A Stopped Core    0    0x7    False
+    Counter Should Move With A Stopped Core    0    0x2    False
+    Counter Should Move With A Stopped Core    0    0x5    True
+    Counter Should Move With A Stopped Core    1    0x4    False
+    Counter Should Move With A Stopped Core    1    0x3    True
+
+Counter Should Move With A Stopped Core
+    [Arguments]    ${core}    ${pause}    ${moves}
+    Write Register    ${TIMER_BASE}    ${DBGPAUSE}    ${pause}
+    Execute Command    emulation SingleStepBlocking false
+    Execute Command    sysbus.cpu${core} DebuggerConnected True
+    Execute Command    sysbus.cpu${core} ExecutionMode SingleStep
+    Run For    0.001
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Run For    0.001
+    ${after}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Should Be Equal    ${{ $after != $before }}    ${{ $moves == "True" }}    core ${core}, DBGPAUSE ${pause}
+    Execute Command    sysbus.cpu${core} ExecutionMode Continuous
+    Execute Command    sysbus.cpu${core} DebuggerConnected False
+    Run For    0.001
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Run For    0.001
+    ${after}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Should Be Equal As Integers    ${{ int($after, 0) - int($before, 0) }}    1000    core ${core} runs again
+
+# Renode reports a stop by the debugger only for a core that runs
+Run Cores In A Loop
+    Execute Command    sysbus WriteDoubleWord 0x20010000 0xe7fee7fe
+    FOR    ${core}    IN    0    1
+        Execute Command    cpu${core} PC 0x20010000
+        Execute Command    cpu${core} IsHalted false
+    END
+
+Snapshot Keeps Latch And Pause
+    Set Counter    5    0x100
+    Read Register    ${TIMER_BASE}    ${TIMELR}
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Write Register    ${TIMER_BASE}    ${DBGPAUSE}    2
+    Set Counter    6    0x200
+    ${path}=    Allocate Temporary File
+    Execute Command    Save @${path}
+    Execute Command    Clear
+    Execute Command    Load @${path}
+    Execute Command    mach set 0
+    Timer Register Should Be    ${TIMEHR}    5
+    Timer Register Should Be    ${PAUSE}    1
+    Timer Register Should Be    ${DBGPAUSE}    2
+    Run For    0.0005
+    Timer Register Should Be    ${TIMERAWL}    0x200
+    Timer Register Should Be    ${TIMERAWH}    6
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0
+    Run For    0.0001
+    Timer Register Should Be    ${TIMERAWL}    ${{ 0x200 + 100 }}
+
+Machine Reset Clears Latch And Pause
+    Set Counter    5    0
+    Read Register    ${TIMER_BASE}    ${TIMELR}
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Write Register    ${TIMER_BASE}    ${DBGPAUSE}    0
+    Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
+    Timer Register Should Be    ${TIMEHR}    0
+    Timer Register Should Be    ${PAUSE}    0
+    Timer Register Should Be    ${DBGPAUSE}    0x7

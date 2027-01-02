@@ -15,6 +15,7 @@ ${ADC_BASE}          0x4004c000
 ${TIMER_BASE}        0x40054000
 ${WATCHDOG_BASE}     0x40058000
 ${GPIO_BASE}         0x40014000
+${PADS_BASE}        0x4001c000
 ${CLOCKS_IRQ}        17
 ${XOSC_HZ}           12000000
 ${ROSC_HZ}           0x5fbe9b

@@ -84,8 +84,6 @@ sysbus.uart0 SendBreakToReceiver
 - Characters sent in loopback do not reach the terminals of Renode
 - `DMAONERR`: a channel that already waits does not get the character with
   the error, on RP2350 it does
-- Reset by RESETS. `uart_init` resets the block, the model keeps its
-  state (`docs/todo.md`)
 
 ## Tests
 

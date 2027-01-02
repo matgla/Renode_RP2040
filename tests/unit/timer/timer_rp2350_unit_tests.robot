@@ -23,6 +23,8 @@ ${INTR}             0x3c
 ${INTE}             0x40
 ${INTF}             0x44
 ${INTS}             0x48
+${LOCKED}           0x34
+${SOURCE}           0x38
 
 *** Keywords ***
 Configure Timer Tick
@@ -136,3 +138,147 @@ Timer1 Irqs Reach Nvic
         ${bit}=    Evaluate    (int("${pending.strip()}", 0) >> (4 + ${irq})) & 1
         Should Be Equal As Integers    ${bit}    1    timer1 IRQ ${irq} reaches NVIC ${4 + ${irq}}
     END
+
+Latched Time Keeps The High Half
+    [Tags]    T1    Q6    robot:skip-on-failure
+    Latched Time Keeps The High Half
+
+Latch Is Shared By Both Cores
+    [Tags]    T1    DS    robot:skip-on-failure
+    Latch Is Shared By Both Cores
+
+Paused Counter Does Not Move
+    [Tags]    T2    Q7    robot:skip-on-failure
+    Paused Counter Does Not Move
+
+Paused Alarm Fires After The Pause
+    [Tags]    T2    Q7    robot:skip-on-failure
+    Paused Alarm Fires After The Pause
+
+Counter Written To The Target Fires In The Pause
+    [Tags]    T2    Q7
+    Counter Written To The Target Fires In The Pause
+
+Pause Across The Wrap
+    [Tags]    T2    robot:skip-on-failure
+    Pause Across The Wrap
+
+Tick Change In The Pause Does Not Start The Counter
+    [Tags]    T2    robot:skip-on-failure
+    Tick Change In The Pause Does Not Start The Counter
+
+Debug Pause After Reset
+    [Tags]    T3    Q7    robot:skip-on-failure
+    Debug Pause After Reset
+
+Debugger Stops The Counter
+    [Tags]    T3    Q7    robot:skip-on-failure
+    Debugger Stops The Counter
+
+Snapshot Keeps Latch And Pause
+    [Tags]    T1    T2    robot:skip-on-failure
+    Snapshot Keeps Latch And Pause
+
+Machine Reset Clears Latch And Pause
+    [Tags]    T1    T2    robot:skip-on-failure
+    Machine Reset Clears Latch And Pause
+
+Locked Timer Ignores Writes Of The Time
+    [Tags]    T4    Q8    robot:skip-on-failure
+    Set Counter    5    0x100
+    Write Register    ${TIMER_BASE}    ${LOCKED}    1
+    Timer Register Should Be    ${LOCKED}    1
+    Set Counter    9    0
+    Timer Register Should Be    ${TIMERAWH}    5
+    FOR    ${alias}    IN    0x1000    0x2000    0x3000
+        Write Register    ${TIMER_BASE}    ${alias}    9
+        Timer Register Should Be    ${TIMERAWH}    5
+    END
+    # Only a reset clears the bit
+    Write Register    ${TIMER_BASE}    ${LOCKED}    0
+    Write Register    ${TIMER_BASE}    0x3034    1
+    Write Register    ${TIMER_BASE}    0x1034    1
+    Timer Register Should Be    ${LOCKED}    1
+    Reset Timer
+    Timer Register Should Be    ${LOCKED}    0
+    Set Counter    9    0
+    Timer Register Should Be    ${TIMERAWH}    9
+
+Lock Does Not Protect Other Registers
+    # The datasheet says that the bit disables write access to the timer. Measured: only to the time
+    [Tags]    T4    Q8    robot:skip-on-failure
+    Set Counter    5    0
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x40000000
+    Arm Alarm Relative    ${ALARM2}    0
+    Write Register    ${TIMER_BASE}    ${LOCKED}    1
+    Timer Register Should Be    ${LOCKED}    1
+    Write Register    ${TIMER_BASE}    ${ALARM0}    0x50000000
+    Timer Register Should Be    ${ALARM0}    0x50000000
+    Write Register    ${TIMER_BASE}    ${ALARM1}    0x50000000
+    Timer Register Should Be    ${ARMED}    3
+    Write Register    ${TIMER_BASE}    ${ARMED}    1
+    Timer Register Should Be    ${ARMED}    2
+    Timer Register Should Be    ${INTR}    4
+    Write Register    ${TIMER_BASE}    ${INTR}    4
+    Timer Register Should Be    ${INTR}    0
+    FOR    ${register}    ${value}    IN    ${INTE}    5    ${INTF}    8    ${DBGPAUSE}    0    ${SOURCE}    1    ${PAUSE}    1
+        Write Register    ${TIMER_BASE}    ${register}    ${value}
+        Timer Register Should Be    ${register}    ${value}
+    END
+
+Timer Counts System Clock
+    # Q9: clk_sys = clk_ref = 12 MHz gives 12 counts per us, with CLK_SYS_DIV = 2 there are 6
+    [Tags]    T5    Q9    robot:skip-on-failure
+    Write Register    ${TIMER_BASE}    ${SOURCE}    0xffffffff
+    Timer Register Should Be    ${SOURCE}    1
+    Counts Per Millisecond Should Be    12000
+    Write Register    ${CLOCKS_BASE}    0x40    0x20000
+    Counts Per Millisecond Should Be    6000
+    # Without the tick, too
+    Stop Timer Tick
+    Counts Per Millisecond Should Be    6000
+    Write Register    ${TIMER_BASE}    ${PAUSE}    1
+    Counts Per Millisecond Should Be    0
+    Write Register    ${TIMER_BASE}    ${PAUSE}    0
+    Write Register    ${TIMER_BASE}    ${SOURCE}    0
+    Counts Per Millisecond Should Be    0
+    Configure Timer Tick
+    Counts Per Millisecond Should Be    1000
+
+Source Change Keeps Counter And Alarm
+    # Q9: no jump of the counter, an armed alarm follows the new speed
+    [Tags]    T5    Q9    robot:skip-on-failure
+    Run For    0.0002
+    Arm Alarm Relative    ${ALARM0}    20000
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Write Register    ${TIMER_BASE}    ${SOURCE}    1
+    Timer Register Should Be    ${TIMERAWL}    ${before}
+    Run For    0.0016
+    Timer Register Should Be    ${INTR}    0
+    Run For    0.0001
+    Timer Register Should Be    ${INTR}    1
+
+Lock And Source Survive A Snapshot
+    [Tags]    T4    T5    robot:skip-on-failure
+    Write Register    ${TIMER_BASE}    ${SOURCE}    1
+    Write Register    ${TIMER_BASE}    ${LOCKED}    1
+    ${path}=    Allocate Temporary File
+    Execute Command    Save @${path}
+    Execute Command    Clear
+    Execute Command    Load @${path}
+    Execute Command    mach set 0
+    Timer Register Should Be    ${LOCKED}    1
+    Timer Register Should Be    ${SOURCE}    1
+    Counts Per Millisecond Should Be    12000
+    Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
+    Timer Register Should Be    ${LOCKED}    0
+    Timer Register Should Be    ${SOURCE}    0
+
+*** Keywords ***
+Counts Per Millisecond Should Be
+    [Arguments]    ${expected}
+    ${before}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Run For    0.001
+    ${after}=    Read Register    ${TIMER_BASE}    ${TIMERAWL}
+    Should Be Equal As Integers    ${{ int($after, 0) - int($before, 0) }}    ${expected}

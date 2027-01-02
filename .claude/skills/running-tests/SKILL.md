@@ -43,6 +43,9 @@ added to `emulation/Peripherals.csproj` and `cores/initialize_peripherals_source
 - Everything the tests write goes to `output/` (ignored by git). Do not run `renode-test` directly
   from the repository root: it writes `log.html`, `robot_output.xml`, `logs/` and `snapshots/` to the
   current directory. `renode_test.sh` runs it in `output/renode-test`.
+- Temporary files of Renode go to `tmp/renode` (`scripts/renode_temp.py`), not to `/tmp`, which is a small
+  tmpfs: one test run can write gigabytes. Start `renode` or `renode-test` by hand with
+  `python3 scripts/renode_temp.py renode ...`. Files of a killed Renode are removed before the next start.
 - `tests/unit/boot` loads `hello_serial` of both chips. In a fresh clone build it first:
   `./scripts/build_pico_examples.sh && ./scripts/build_pico_examples.sh pico2`.
 - All Robot unit tests together have a 900 s limit, set in `run_unit_tests.py`.

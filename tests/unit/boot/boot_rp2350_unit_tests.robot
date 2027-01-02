@@ -13,6 +13,7 @@ ${POWMAN_BASE}       0x40100000
 ${PSM_WDSEL_OF_SDK}  0x01fffff3
 ${PROC1}             24
 ${PSM_DONE}          0x01ffffff
+${TICKS_BASE}       0x40108000
 ${OTP_BASE}          0x40120000
 ${VECTOR_CODE}       0x10100000
 ${SRAM_CODE}         0x20010000
@@ -112,8 +113,10 @@ Bootrom Should Wait For Usb
         Should Be Equal As Integers    ${faults}    0    fault in ${register}: ${faults}
     END
     # The bootrom counts pages whose lock reads back as written, hardware stops if it is not 64
-    Register Should Be    ${OTP_BASE}    0x00    0xc
-    Register Should Be    ${OTP_BASE}    0xfc    0xc
+    # Bits 1:0 come from LOCK_BL, which is "read only" for pages 0 and 63 of every chip
+    Register Should Be    ${OTP_BASE}    0x00    0xd
+    Register Should Be    ${OTP_BASE}    0x04    0xc
+    Register Should Be    ${OTP_BASE}    0xfc    0xd
     Should Not Be In Log    rcp_panic
 
 Start Loop In Sram
@@ -641,25 +644,10 @@ PSM Wdsel Survives Only A Watchdog Reboot
     Execute Command    machine Reset
     Register Should Be    ${PSM_BASE}    0x08    0
 
-OTP Software Locks Only Advance
-    Prepare Boot
-    Execute Command    cpu0 IsHalted true
-    Execute Command    cpu1 IsHalted true
-    Register Should Be    ${OTP_BASE}    0x04    0
-    Write Register     ${OTP_BASE}    0x04    0x04040404
-    Register Should Be    ${OTP_BASE}    0x04    0x4
-    Write Register     ${OTP_BASE}    0x04    0x1
-    Register Should Be    ${OTP_BASE}    0x04    0x5
-    # The CLEAR alias can not release a lock, other pages do not change
-    Write Register     ${OTP_BASE}    0x3004    0xf
-    Register Should Be    ${OTP_BASE}    0x04    0x5
-    Register Should Be    ${OTP_BASE}    0x08    0
-    Execute Command    machine Reset
-    Register Should Be    ${OTP_BASE}    0x04    0
-
 Reset Restores The Bootrom
     Prepare Boot
     Bootrom Should Be Restored By    Execute Command    machine Reset
+    Write Register    ${PSM_BASE}    0x08    ${PSM_WDSEL_OF_SDK}
     Bootrom Should Be Restored By    Reboot By Watchdog
 
 BT20 Loaded Emulation Boots After Machine Reset
@@ -941,11 +929,12 @@ POWMAN Aliases Of Protected Registers
 
 POWMAN Timer Self-Clearing Bits Read Zero
     # RUN and ALARM_ENAB stay, CLEAR, USE_LPOSC, USE_XOSC and USE_GPIO_1KHZ do not
+    # The time of the alarm (0) has passed, so ALARM is set. The last source, USING_GPIO_1KHZ, is used
     Prepare Boot
     Execute Command    cpu0 IsHalted true
     Execute Command    cpu1 IsHalted true
     Write Register     ${POWMAN_BASE}    0x88    0x5afe0716
-    Register Should Be    ${POWMAN_BASE}    0x88    0x12
+    Register Should Be    ${POWMAN_BASE}    0x88    0x40052
 
 POWMAN Bootdis Next Blocks The Vector After A Chip Level Reset
     Prepare Boot

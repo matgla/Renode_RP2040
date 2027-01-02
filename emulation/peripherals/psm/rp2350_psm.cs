@@ -20,10 +20,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     // tests/hardware/reset_questions.
     public class RP2350PSM : RpPsmBase
     {
-        public RP2350PSM(IMachine machine, ulong address, CortexM cpu0, CortexM cpu1, RP2040Watchdog watchdog)
+        public RP2350PSM(IMachine machine, ulong address, CortexM cpu0, CortexM cpu1, RP2350Watchdog watchdog)
             : base(machine, address, 23, 24, 25, cpu0, cpu1)
         {
             this.watchdog = watchdog;
+            watchdog.ResetSelection = this;
             Reset();
         }
 
@@ -37,6 +38,6 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Stages reset by the watchdog
         public uint Wdsel => (uint)wdsel.Value;
 
-        private readonly RP2040Watchdog watchdog;
+        private readonly RP2350Watchdog watchdog;
     }
 }

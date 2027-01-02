@@ -14,7 +14,7 @@ Transfer requests (DREQ):
 
 | Request | RP2040 | RP2350 |
 | :--- | :--- | :--- |
-| PIO | ✅ 0-15 | ❌, no PIO |
+| PIO | ✅ 0-15 | ✅ 0-23 |
 | UART | ✅ 20-23 | ✅ 28-31 |
 | ADC | ✅ 36 | ✅ 48 |
 | SSI | ✅ 38, 39 | — |
@@ -22,7 +22,8 @@ Transfer requests (DREQ):
 | Permanent (`0x3f`) | ✅ | ✅ |
 | PWM wrap | ✅ 24-31 | ✅ 32-43 |
 | SPI | ✅ 16-19 | ✅ 24-27 |
-| I2C, XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
+| I2C | ✅ 32-35 | ✅ 44-47 |
+| XIP stream and others | ❌, the transfer never ends | ❌, the transfer never ends |
 
 ## What works
 
@@ -33,7 +34,8 @@ Transfer requests (DREQ):
 - `INTR`, `INTE`, `INTF` and `INTS`, interrupts of both cores
 - Abort of a channel. The interrupt flag is set on RP2040 and not on RP2350, `CHAIN_TO` starts the next channel only after at least one transfer
 - Checksums (`SNIFF`) of the selected channel: CRC-32, CRC-16, sum and parity, with all options
-- Bus errors at addresses without memory or peripherals
+- Bus errors at addresses without memory or peripherals, at the SIO and above it. The registers show where it failed as on the chip: after a write error RP2040 is one transfer further than RP2350. A channel started with an error flag waits until the flag is cleared
+- `HIGH_PRIORITY`, in the measured order. RP2040 follows the datasheet. On RP2350 the channels without it wait longer: nothing of them moves while the last channel with `HIGH_PRIORITY` is channel 0 or directly follows another one, for example channels 1 and 2
 
 ## Limitations
 
@@ -45,10 +47,9 @@ Transfer requests (DREQ):
 **Differ from the hardware**
 
 - When transfers don't lower the level of the FIFO that requests them, 1024 of them are done at once and the next ones wait for that time
-- A transfer takes one clock, there is no bus contention. Transfers without a request are done up to 1024 clocks ahead, so addresses and `TRANS_COUNT` may be ahead of the chip. The end comes at the right time, or at once if it is at most 128 clocks away
+- A transfer takes one clock, on the APB 3 for a read, 4 for a write and 7 for both. There is no bus contention, also not between reads and writes of the same bank of the SRAM. Transfers without a request are done up to 1024 clocks ahead, so addresses and `TRANS_COUNT` may be ahead of the chip. The end comes at the right time, or at once if it is at most 128 clocks away
 - An abort takes effect at once: `BUSY` and `CHAN_ABORT` read 0 right after it
-- Channels take turns after every word, `HIGH_PRIORITY` is only stored
-- Peripherals that have no model are accessed with a warning instead of a bus error
+- Peripherals that have no model are accessed with a warning instead of a bus error. POWMAN of RP2350 can be read, the chip reports a bus error
 
 ## Requests of a new peripheral
 
@@ -58,5 +59,6 @@ If the peripheral has a FIFO, implement `IDataRequestSource` (`pio_interfaces.cs
 ## Tests
 
 - `tests/unit/dma`, `tests/unit/uart`, `tests/unit/pio/pio_dma_streams.robot`, `tests/unit/pio/pio_dma_time.robot`
-- `tests/hardware/dma_questions`, a program that measures the real chip
+- `emulation/tests/peripherals/dma`, order, bus errors and clocks
+- `tests/hardware/dma_questions` and `tests/hardware/dma_bus_questions`, programs that measure the real chip
 - `tests/testcases/dma`, `tests/testcases/rp2350/dma`

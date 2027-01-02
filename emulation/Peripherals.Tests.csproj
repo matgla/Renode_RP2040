@@ -32,11 +32,20 @@
     <Compile Include="tests\peripherals\i2c\I2CFifoTests.cs" />
     <Compile Include="tests\peripherals\i2c\I2CInterruptTests.cs" />
     <Compile Include="tests\peripherals\i2c\I2CProtocolTests.cs" />
+    <Compile Include="tests\peripherals\i2c\I2CTwoControllersTests.cs" />
     <Compile Include="tests\peripherals\i2c\SSD1306Tests.cs" />
     <Compile Include="tests\peripherals\i2c\ExternalsTests.cs" />
+    <!-- CPU Test files -->
+    <Compile Include="tests\peripherals\cpu\RP2350DoubleCoprocessorTests.cs" />
+    <!-- PIO Test files -->
+    <Compile Include="tests\peripherals\pio\PioTurnsTests.cs" />
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />
     <Compile Include="tests\peripherals\spi\SPIRegisterTests.cs" />
+    <!-- OTP Test files -->
+    <Compile Include="tests\peripherals\otp\OtpEccTests.cs" />
+    <!-- DMA Test files -->
+    <Compile Include="tests\peripherals\dma\DmaBusTests.cs" />
   </ItemGroup>
 
 </Project>

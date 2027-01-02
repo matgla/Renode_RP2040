@@ -45,6 +45,10 @@ from aiohttp import WSMsgType, web
 
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
+sys.path.insert(0, str(REPO / "scripts"))
+
+import renode_temp  # noqa: E402
+
 PERIPHERALS = REPO / "emulation" / "bin" / "Release" / "Peripherals.dll"
 
 FLASH_BASE = 0x10000000
@@ -402,7 +406,7 @@ class Bench:
             self.process = await asyncio.create_subprocess_exec(
                 self.renode, "--disable-xwt", "--console", "--plain", str(script),
                 stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
-                cwd=self.dir, start_new_session=True, limit=1 << 20,
+                cwd=self.dir, env=renode_temp.environment(), start_new_session=True, limit=1 << 20,
             )
             self.spawn(self.watch(self.process))
 

@@ -64,6 +64,14 @@ start
 
 Use `loadFirmware` and not `sysbus LoadELF`, which damages the block the bootrom looks for. The bootrom rejects firmware without an IMAGE_DEF. Enter `bootFromFlash true` after `loadFirmware` to start core 0 directly from the vector table in flash. Boot info and the flash functions of the bootrom do not work then.
 
+## Peripherals without firmware
+
+All peripherals behind [RESETS](peripherals/resets.md) are in reset after loading and after `machine Reset`, and can not be read or written. Firmware releases what it needs. In a script that accesses them without firmware release them first:
+
+```
+sysbus.resets ReleaseAll
+```
+
 ## Accuracy
 
 Renode executes many instructions of one core at once. If your firmware depends on exact timing between cores or devices, use a smaller quantum. The simulation gets slower:

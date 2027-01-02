@@ -19,6 +19,7 @@ ${DREQ1_TX}         30
 ${CLOCKS_BASE}      0x40010000
 ${XOSC_BASE}        0x40048000
 ${GPIO_BASE}        0x40028000
+${PADS_BASE}        0x40038000
 ${DMA_INCR_WRITE}   6
 ${DMA_CHAIN_TO}     13
 ${DMA_TREQ}         17

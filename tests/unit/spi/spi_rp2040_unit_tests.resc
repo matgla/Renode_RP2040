@@ -1,10 +1,12 @@
 # SPI Unit Test Setup for Renode (RP2040)
-# Drives the PL022 directly from the monitor, with the cores halted so firmware does not touch it.
+# Drives the RP2040SPI directly from the monitor, with the cores halted so firmware does not touch it.
 
 $machine_name="spi_rp2040_unit_tests"
 path add $ORIGIN/../..
 
 include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
 
 cpu0 IsHalted true
 cpu1 IsHalted true

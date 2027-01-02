@@ -97,6 +97,17 @@ Spinlock Should Be
 
 Select Pin Function
     [Arguments]    ${ctrl_address}    ${funcsel}
+    # RP2350 bank 0: like gpio_set_function, IE = 1 and ISO = 0 before the
+    # function, otherwise the input stays 0. Other banks already have IE = 1.
+    ${ctrl}=    Evaluate    int("${ctrl_address}", 0)
+    IF    $ctrl >= 0x40028004 and $ctrl < 0x40028004 + 8 * 48
+        ${pin}=    Evaluate    (${ctrl} - 0x40028004) // 8
+        ${pad}=    Evaluate    hex(0x40038000 + 4 + 4 * ${pin})
+        ${pad_value}=    Execute Command    sysbus ReadDoubleWord ${pad}
+        ${pad_value}=    Set Variable    ${pad_value.strip()}
+        ${pad_value}=    Evaluate    hex((int("${pad_value}", 0) | 0x40) & ~0x100)
+        Execute Command    sysbus WriteDoubleWord ${pad} ${pad_value}
+    END
     Execute Command    sysbus WriteDoubleWord ${ctrl_address} ${funcsel}
 
 Gpio Ctrl Should Be
@@ -792,6 +803,10 @@ Reset Clears Level Of Sio Pins
     Gpio In Bits Should Be    0x20    0
 
 Pins Changed By Two Threads Are Not Lost
+    # Pins 5 and 6 have to see their pad: IE = 1, pull-down, as gpio_set_function does
+    ${pad6}=    Evaluate    hex(int("${PAD_5}", 0) + 4)
+    Execute Command    sysbus WriteDoubleWord ${PAD_5} 0x54
+    Execute Command    sysbus WriteDoubleWord ${pad6} 0x54
     Execute Command    include @${CURDIR}/gpio_race.py
     ${result}=    Execute Command    gpio_race
     Should Be Equal    ${result.strip()}    lost 0

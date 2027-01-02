@@ -73,7 +73,6 @@ uart1:
 sysbus:
     init:
         ApplySVD @https://dl.antmicro.com/projects/renode/svd/RP2040.svd.gz
-        Tag <0x4000C008 4> "RESET_DONE" 0xFFFFFFFF
         Tag <0x40024004 4> "XOSC_STATUS" 0xFFFFFFFF
         Tag <0x40028000 4> "PLL_SYS_CS" 0xFFFFFFFF
         Tag <0x4002C000 4> "PLL_USB_CS" 0xFFFFFFFF
@@ -129,11 +128,14 @@ gpio:
     IRQ1 -> nvic1@13
 
     
-gpio_qspi: GPIOPort.RP2040GPIO @ sysbus 0x40018000 {
-    numberOfPins: 6;
+gpio_qspi: GPIOPort.RP2040QspiGPIO @ sysbus 0x40018000 {
     numberOfCores: 2;
     address: 0x40018000
 }
+
+gpio_qspi:
+    IRQ0 -> nvic0@14
+    IRQ1 -> nvic1@14
     
 poweron: Miscellaneous.PowerOnInput @ sysbus 
 
@@ -146,7 +148,7 @@ sio:
     Core0IRQ -> nvic0@15 | nvic1@15
     Core1IRQ -> nvic0@16 | nvic1@16
 
-spi0: SPI.PL022 @ sysbus 0x4003c000 {
+spi0: SPI.RP2040SPI @ sysbus 0x4003c000 {
     gpio: gpio;
     id: 0;
     clocks: clocks;
@@ -158,7 +160,7 @@ spi0:
     DMATransmitRequest -> dma@16
     DMAReceiveRequest -> dma@17
 
-spi1: SPI.PL022 @ sysbus 0x40040000 {
+spi1: SPI.RP2040SPI @ sysbus 0x40040000 {
     gpio: gpio;
     id: 1;
     clocks: clocks;
@@ -223,20 +225,26 @@ dma:
 i2c0: I2C.RP2040I2C @ sysbus 0x40044000 {
     gpio: gpio;
     id: 0;
-    clocks: clocks
+    clocks: clocks;
+    address: 0x40044000
 }
 
 i2c0:
-    IRQ -> nvic0@23
+    IRQ -> nvic0@23 | nvic1@23
+    DMATransmitRequest -> dma@32
+    DMAReceiveRequest -> dma@33
 
 i2c1: I2C.RP2040I2C @ sysbus 0x40048000 {
     gpio: gpio;
     id: 1;
-    clocks: clocks
+    clocks: clocks;
+    address: 0x40048000
 }
 
 i2c1:
-    IRQ -> nvic0@24
+    IRQ -> nvic0@24 | nvic1@24
+    DMATransmitRequest -> dma@34
+    DMAReceiveRequest -> dma@35
 
 pwm: Miscellaneous.RP2040PWM @ sysbus 0x40050000 {
     address: 0x40050000;
@@ -247,10 +255,35 @@ pwm:
     IRQ -> nvic0@4 | nvic1@4
     [0-7] -> dma@[24-31]
 
+resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
+    address: 0x4000c000;
+    clocks: clocks;
+    watchdog: watchdog;
+    adc: adc;
+    dma: dma;
+    i2c0: i2c0;
+    i2c1: i2c1;
+    ioBank0: gpio;
+    ioQspi: gpio_qspi;
+    padsBank0: pads;
+    padsQspi: qspi_pads;
+    pio0: pio0;
+    pio1: pio1;
+    pllSys: pll;
+    pllUsb: pll_usb;
+    pwm: pwm;
+    spi0: spi0;
+    spi1: spi1;
+    timer: timer;
+    uart0: uart0;
+    uart1: uart1
+}
+
 psm: Miscellaneous.PSM @ sysbus 0x40010000 {
     address: 0x40010000;
     cpu0: cpu0;
-    cpu1: cpu1
+    cpu1: cpu1;
+    watchdog: watchdog
 }
 
 pio0: Miscellaneous.RP2040ManagedPio @ sysbus 0x50200000
@@ -269,6 +302,6 @@ pio1: Miscellaneous.RP2040ManagedPio @ sysbus 0x50300000
     IRQ1 -> nvic0@10 | nvic1@10
     [0-7] -> dma@[8-15]
 
-pioPins: Miscellaneous.RP2040PioPins @ none
+pioPins: Miscellaneous.RpPioPins @ none
     gpio: gpio
     clocks: clocks

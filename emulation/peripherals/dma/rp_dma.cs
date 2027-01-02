@@ -13,7 +13,8 @@
 // measurements on a Pico H and a Pico 2 H.
 //
 // Simplified timing:
-// - A transfer takes one clock, a start of a channel too. Bus contention and the overlap of read and write are not simulated.
+// - A transfer takes one clock, a start of a channel too. Reads from the APB peripherals take 3 clocks, writes 4. Bus contention is not
+//   simulated.
 // - Transfers without a request (TREQ 0x3f) are done up to BatchCycles clocks ahead. Addresses and the count seem to be ahead of the
 //   chip for that time. The end (BUSY, interrupt, CHAIN_TO) comes at the time of the last word, or at once if it is at most
 //   ImmediateCycles clocks away.
@@ -21,7 +22,7 @@
 //   the channel doesn't access the peripheral that requests, BatchCycles of them are done and the next ones wait for that time.
 // - Transfers paced by a timer of the DMA are grouped in steps of at least PacedInterval clocks (BatchCycles between memories). Slower
 //   ones are done one by one at the right time. An access to the registers brings them up to date.
-// - Channels that can run at the same time take turns after every word. HIGH_PRIORITY is only stored.
+// - Channels that can run at the same time take turns after every word, see Select for HIGH_PRIORITY.
 //
 // The checksum (SNIFF) is calculated for every transfer, so transfers of the sniffed channel are not grouped.
 // Not modelled: effects of the security and MPU registers of RP2350 (stored with a warning), FIFO_LEVELS (always 0).
@@ -44,7 +45,7 @@ using Antmicro.Renode.Time;
 
 namespace Antmicro.Renode.Peripherals.DMA
 {
-    public class RpDma : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput,
+    public class RpDma : IBlockResettable, IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IGPIOReceiver, INumberedGPIOOutput,
         IProvidesRegisterCollection<DoubleWordRegisterCollection>
     {
         public enum Chip
@@ -100,10 +101,20 @@ namespace Antmicro.Renode.Peripherals.DMA
                 sniffControl = sniffData = 0;
                 busyMask = 0;
                 busFreeAt = now;
+                servedHigh = 0;
+                lastLow = -1;
                 wakeTimer.Enabled = false;
                 wakeAt = ulong.MaxValue;
                 UpdateInterrupts();
             }
+        }
+
+        // By RESETS, while transfers run: what was due before the reset is done
+        public void ResetBlock()
+        {
+            Synchronize();
+            CatchUp();
+            Reset();
         }
 
         public uint ReadDoubleWord(long offset)
@@ -676,6 +687,7 @@ namespace Antmicro.Renode.Peripherals.DMA
                         // An error stops the channel and raises the interrupt even with IRQ_QUIET (AHB_ERROR in CTRL)
                         channel.ReadError |= result == Result.ReadError;
                         channel.WriteError |= result == Result.WriteError;
+                        SetErrorPosition(channel, ref job, result);
                         var live = channel.Live;
                         Stop(channel);
                         channel.Live = live;
@@ -686,6 +698,23 @@ namespace Antmicro.Renode.Peripherals.DMA
                         Drain(channel);
                     }
                 }
+            }
+        }
+
+        // Measured: after a read error the registers still show the bad transfer, after a write error RP2350 is one transfer ahead of it
+        // and RP2040 two
+        private void SetErrorPosition(Channel channel, ref Job job, Result result)
+        {
+            if(result == Result.ReadError)
+            {
+                channel.ReadAddress = job.Before.ReadAddress;
+                channel.WriteAddress = job.Before.WriteAddress;
+                channel.Live = job.Before.Live;
+            }
+            else if(layout.WriteErrorAdvancesTwice && GetRemaining(channel) != 0)
+            {
+                GetTransfer(channel, out _, out var readStep, out var writeStep, out var readRing, out var writeRing, out _);
+                Skip(channel, 1, readStep, writeStep, readRing, writeRing);
             }
         }
 
@@ -736,34 +765,63 @@ namespace Antmicro.Renode.Peripherals.DMA
             }
             while(finished);
 
-            Channel selected = null;
-            var alone = true;
-            for(var i = 1; i <= channels.Length && busyMask != 0; i++)
+            if(busyMask == 0)
             {
-                var channel = channels[(lastServed + i) % channels.Length];
-                if((busyMask >> channel.Index & 1) == 0 || !IsReady(channel))
-                {
-                    continue;
-                }
-                if(selected != null)
-                {
-                    alone = false;
-                    break;
-                }
-                selected = channel;
+                // The chips begin with the lowest channel after a pause
+                servedHigh = 0;
+                lastLow = -1;
+                return false;
             }
-            if(selected == null)
+            var ready = 0u;
+            var high = 0u;
+            for(var mask = busyMask; mask != 0; mask &= mask - 1)
+            {
+                var channel = channels[LowestBit(mask)];
+                if(IsReady(channel))
+                {
+                    ready |= 1u << channel.Index;
+                    high |= channel.HighPriority ? 1u << channel.Index : 0;
+                }
+            }
+            if(ready == 0)
             {
                 return false;
             }
-            lastServed = selected.Index;
-            job = Issue(selected, alone);
+            job = Issue(channels[Select(high, ready & ~high)], (ready & ready - 1) == 0);
             return true;
+        }
+
+        // The channel of the next transfer. In a round every channel with HIGH_PRIORITY has one turn, in the order of the numbers, then a
+        // single one of the others. On RP2350 that one is left out if the last channel of the round is channel 0 or follows directly
+        // after another one of the round: with HIGH_PRIORITY in channels 1 and 2 the others wait until both have finished.
+        // Not in the datasheet, measured with all combinations of four channels on both chips (tests/hardware/dma_bus_questions)
+        private int Select(uint high, uint low)
+        {
+            if(high != 0)
+            {
+                // Above the last one that had its turn
+                var waiting = servedHigh == 0 ? high : high & ~(uint)((2UL << HighestBit(servedHigh)) - 1);
+                if(waiting == 0 && (low == 0 || layout.SkipsLowPriority && (servedHigh & (servedHigh << 1 | 1) & 1u << HighestBit(servedHigh)) != 0))
+                {
+                    servedHigh = 0;
+                    waiting = high;
+                }
+                if(waiting != 0)
+                {
+                    servedHigh |= 1u << LowestBit(waiting);
+                    return LowestBit(waiting);
+                }
+            }
+            servedHigh = 0;
+            var next = low & ~(uint)((2UL << lastLow) - 1);
+            lastLow = LowestBit(lastLow < 0 || next == 0 ? low : next);
+            return lastLow;
         }
 
         private bool IsReady(Channel channel)
         {
-            if(channel.Draining || !channel.Enabled || now < channel.HeldUntil)
+            // A channel started with an error flag waits until it is cleared, BUSY is set
+            if(channel.Draining || !channel.Enabled || channel.ReadError || channel.WriteError || now < channel.HeldUntil)
             {
                 return false;
             }
@@ -797,6 +855,7 @@ namespace Antmicro.Renode.Peripherals.DMA
             Resolve(ref channel.Source, source);
             Resolve(ref channel.Destination, destination);
 
+            var before = new Position { ReadAddress = channel.ReadAddress, WriteAddress = channel.WriteAddress, Live = channel.Live };
             var count = 1u;
             // The result of a block copy is the same only between memories that don't overlap, with both addresses going up
             if(alone && !IsSniffed(channel) && channel.IsMemoryToMemory && !swap && readStep == size && writeStep == size && channel.Request >= FirstTimerRequest)
@@ -817,14 +876,24 @@ namespace Antmicro.Renode.Peripherals.DMA
             {
                 pulses[channel.Request].Level--;
             }
-            busFreeAt += count;
+            busFreeAt += count * GetClocks(source, destination);
 
             return new Job
             {
+                Before = before,
                 Channel = channel, Sequence = channel.Sequence, ReadFrom = channel.Source, WriteTo = channel.Destination,
                 Source = source, Destination = destination, Size = size, Count = count, Swap = swap,
             };
         }
+
+        // The read and the write overlap on AHB. The same bank of the SRAM for both is not simulated
+        private static uint GetClocks(uint source, uint destination)
+        {
+            var clocks = (IsApb(source) ? ApbReadClocks : 0) + (IsApb(destination) ? ApbWriteClocks : 0);
+            return clocks == 0 ? 1 : clocks;
+        }
+
+        private static bool IsApb(uint address) => address >= PeripheralsStart && address < AhbPeripheralsStart;
 
         protected void GetTransfer(Channel channel, out uint size, out uint readStep, out uint writeStep, out uint readRing, out uint writeRing,
             out bool swap)
@@ -880,6 +949,12 @@ namespace Antmicro.Renode.Peripherals.DMA
         {
             if(region.Kind != RegionKind.None && address >= region.Start && address < region.End)
             {
+                return;
+            }
+            // SIO belongs to the processors
+            if(address >= PeripheralsEnd || layout.IsUnused(address))
+            {
+                region = default(Region);
                 return;
             }
             var target = bus.WhatIsAt(address);
@@ -1200,6 +1275,7 @@ namespace Antmicro.Renode.Peripherals.DMA
         }
 
         protected static int LowestBit(uint mask) => System.Numerics.BitOperations.TrailingZeroCount(mask);
+        private static int HighestBit(uint mask) => 31 - System.Numerics.BitOperations.LeadingZeroCount(mask);
 
         protected readonly object sync = new object();
         private readonly IMachine machine;
@@ -1219,7 +1295,8 @@ namespace Antmicro.Renode.Peripherals.DMA
         private uint sniffControl;
         private uint sniffData;
         protected uint busyMask;
-        private int lastServed;
+        private uint servedHigh; // Channels with HIGH_PRIORITY that had their turn in this round
+        private int lastLow = -1;
         private int pending;
         private ulong frequency;
         private ulong now; // In clocks
@@ -1246,7 +1323,10 @@ namespace Antmicro.Renode.Peripherals.DMA
         private const ulong NanosecondsPerSecond = 1000000000;
         // Peripherals without a model are accessed like by a core, with a warning of the bus. Other addresses without anything are errors
         private const uint PeripheralsStart = 0x40000000;
+        private const uint AhbPeripheralsStart = 0x50000000;
         private const uint PeripheralsEnd = 0x60000000;
+        private const uint ApbReadClocks = 3;
+        private const uint ApbWriteClocks = 4;
         private const ulong BatchCycles = 1024;
         private const ulong ImmediateCycles = 128;
         private const ulong PacedInterval = 128;
@@ -1282,8 +1362,16 @@ namespace Antmicro.Renode.Peripherals.DMA
             public ulong Total;
         }
 
+        private struct Position
+        {
+            public uint ReadAddress;
+            public uint WriteAddress;
+            public uint Live;
+        }
+
         private struct Job
         {
+            public Position Before;
             public Channel Channel;
             public uint Sequence;
             public Region ReadFrom;
@@ -1314,6 +1402,8 @@ namespace Antmicro.Renode.Peripherals.DMA
             }
 
             public bool Enabled => (Control & 1) != 0;
+
+            public bool HighPriority => (Control & 2) != 0;
 
             public bool IsMemoryToMemory => Source.Kind == RegionKind.Memory && Destination.Kind == RegionKind.Memory;
 
@@ -1401,6 +1491,9 @@ namespace Antmicro.Renode.Peripherals.DMA
 
             public uint GetCount(uint count) => CountBits == 32 ? count : count & ((1u << CountBits) - 1);
 
+            // Nothing answers between the peripherals, the accesses end with a bus error (measured)
+            public bool IsUnused(uint address) => Unused.Any(x => address >= x.Start && address < x.End);
+
             public int Channels;
             public int Interrupts;
             public long TimerOffset;
@@ -1409,6 +1502,9 @@ namespace Antmicro.Renode.Peripherals.DMA
             public uint Writable; // Bits of CTRL that read back as written
             public uint Busy;
             public bool AbortRaisesInterrupt;
+            public bool SkipsLowPriority;
+            public bool WriteErrorAdvancesTwice;
+            public Region[] Unused;
             public Field DataSize;
             public Field IncrementRead;
             public Field ReverseRead;
@@ -1425,7 +1521,8 @@ namespace Antmicro.Renode.Peripherals.DMA
             public static readonly Layout RP2040 = new Layout
             {
                 Channels = 12, Interrupts = 2, TimerOffset = 0x420, CommonOffset = 0x430, CountBits = 32,
-                Writable = 0x00FFFFFF, Busy = 1u << 24, AbortRaisesInterrupt = true,
+                Writable = 0x00FFFFFF, Busy = 1u << 24, AbortRaisesInterrupt = true, WriteErrorAdvancesTwice = true,
+                Unused = new[] { new Region { Start = 0x40070000, End = 0x50000000 }, new Region { Start = 0x50500000, End = 0x60000000 } },
                 DataSize = new Field(2, 2), IncrementRead = new Field(4, 1), IncrementWrite = new Field(5, 1),
                 RingSize = new Field(6, 4), RingOnWrite = new Field(10, 1), ChainTo = new Field(11, 4),
                 Request = new Field(15, 6), IrqQuiet = new Field(21, 1), ByteSwap = new Field(22, 1), SniffEnable = new Field(23, 1),
@@ -1434,7 +1531,12 @@ namespace Antmicro.Renode.Peripherals.DMA
             public static readonly Layout RP2350 = new Layout
             {
                 Channels = 16, Interrupts = 4, TimerOffset = 0x440, CommonOffset = 0x450, CountBits = 28,
-                Writable = 0x03FFFFFF, Busy = 1u << 26,
+                Writable = 0x03FFFFFF, Busy = 1u << 26, SkipsLowPriority = true,
+                Unused = new[]
+                {
+                    new Region { Start = 0x40110000, End = 0x40120000 }, new Region { Start = 0x40168000, End = 0x50000000 },
+                    new Region { Start = 0x50800000, End = 0x60000000 },
+                },
                 DataSize = new Field(2, 2), IncrementRead = new Field(4, 1), ReverseRead = new Field(5, 1),
                 IncrementWrite = new Field(6, 1), ReverseWrite = new Field(7, 1),
                 RingSize = new Field(8, 4), RingOnWrite = new Field(12, 1), ChainTo = new Field(13, 4),

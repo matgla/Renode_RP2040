@@ -1,0 +1,12 @@
+# OTP Unit Test Setup for Renode (RP2350)
+# The cores are halted. Tests that need the bootrom start core 0 themselves.
+
+$machine_name="otp_rp2350_unit_tests"
+path add $ORIGIN/../../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico2.resc
+
+emulation SetGlobalQuantum "0.00001"
+
+cpu0 IsHalted true
+cpu1 IsHalted true
