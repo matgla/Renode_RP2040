@@ -166,86 +166,94 @@ static void speed_questions(report_t out)
     out("speed_ram_to_dma", speed(SOURCE, SNIFF_DATA, WORD | INCR_READ));
 }
 
-// Channels 0-3 copy the counter at the same time. The times tell the order of the reads
+// Four channels copy the counter at the same time. The times tell the order of the reads
+static uint32_t order(const uint8_t *channels, uint32_t high, uint32_t before, uint32_t skip)
+{
+    // The last channel that worked before
+    setup(before, SOURCE, DESTINATION, 1, WORD, before);
+    TRIGGER = 1u << before;
+    rest();
+
+    uint32_t mask = 0;
+    for (uint32_t n = 0; n < 4u; ++n)
+    {
+        setup(channels[n], PWM_COUNTER, STAMPS + 0x100u * n, 32, WORD | INCR_WRITE | ((high >> n & 1u) != 0 ? HIGH_PRIORITY : 0), channels[n]);
+        mask |= 1u << channels[n];
+    }
+    TRIGGER = mask;
+    rest();
+
+    uint32_t start = REG(STAMPS);
+    for (uint32_t n = 1; n < 4u; ++n)
+    {
+        uint32_t first = REG(STAMPS + 0x100u * n);
+        start = ((first - start) & 0x8000u) != 0 ? first : start;
+    }
+    uint32_t next = 0; // 8 bits for each channel
+    uint32_t result = 0;
+    for (uint32_t position = 0; position < skip + 16u; ++position)
+    {
+        uint32_t selected = 0;
+        uint32_t time = 0x10000u;
+        for (uint32_t n = 0; n < 4u; ++n)
+        {
+            uint32_t index = next >> 8u * n & 0xffu;
+            uint32_t stamp = (REG(STAMPS + 0x100u * n + 4u * index) - start) & 0xffffu;
+            if (index < 32u && stamp < time)
+            {
+                time = stamp;
+                selected = n;
+            }
+        }
+        next += 1u << 8u * selected;
+        result = result << 2 | selected; // The first one is in the upper bits
+    }
+    return result;
+}
+
+static void order_row(report_t out, const uint8_t *channels, uint32_t high, uint32_t before, uint32_t skip, char kind)
+{
+    char name[16];
+    static const char text[] = "order_x_0000_00";
+    for (uint32_t i = 0; i < sizeof(text); ++i)
+    {
+        ((volatile char *)name)[i] = text[i];
+    }
+    name[6] = kind;
+    for (uint32_t n = 0; n < 4u; ++n)
+    {
+        name[11u - n] = (high >> n & 1u) != 0 ? '1' : '0';
+    }
+    name[13] = before >= 10u ? '1' : '0';
+    name[14] = (char)('0' + (before >= 10u ? before - 10u : before));
+    out(name, order(channels, high, before, skip));
+}
+
+// Rows order_<channels>_<HIGH_PRIORITY, the first channel on the right>_<channel that worked before>
 static void order_questions(report_t out)
 {
-    static const uint8_t high[] = {0x0, 0x1, 0x4, 0x3, 0x9, 0x7, 0xf};
-    static const char *const names[][4] = {
-        {"order_0000_first", "order_0000_second", "order_0000_last", "order_0000_clocks"},
-        {"order_0001_first", "order_0001_second", "order_0001_last", "order_0001_clocks"},
-        {"order_0100_first", "order_0100_second", "order_0100_last", "order_0100_clocks"},
-        {"order_0011_first", "order_0011_second", "order_0011_last", "order_0011_clocks"},
-        {"order_1001_first", "order_1001_second", "order_1001_last", "order_1001_clocks"},
-        {"order_0111_first", "order_0111_second", "order_0111_last", "order_0111_clocks"},
-        {"order_1111_first", "order_1111_second", "order_1111_last", "order_1111_clocks"},
-    };
-    for (uint32_t i = 0; i < ELEMENTS(high); ++i)
+    static const uint8_t first[] = {0, 1, 2, 3};
+#if defined(PICO_RP2350) || defined(CHIP_RP2350)
+    static const uint8_t spread[] = {0, 5, 10, 15};
+#else
+    static const uint8_t spread[] = {0, 3, 7, 11};
+#endif
+    static const uint8_t upper[] = {4, 5, 6, 7};
+    for (uint32_t high = 0; high < 16u; ++high)
     {
-        for (uint32_t n = 0; n < 4u; ++n)
-        {
-            setup(n, PWM_COUNTER, STAMPS + 0x100u * n, 32, WORD | INCR_WRITE | ((high[i] >> n & 1u) != 0 ? HIGH_PRIORITY : 0), n);
-        }
-        TRIGGER = 0xf;
-        rest();
-
-        uint32_t next[4];
-        uint32_t order[3];
-        for (uint32_t n = 0; n < 4u; ++n)
-        {
-            next[n] = 0;
-            order[n % 3u] = 0;
-        }
-        uint32_t start = REG(STAMPS);
-        for (uint32_t n = 1; n < 4u; ++n)
-        {
-            uint32_t first = REG(STAMPS + 0x100u * n);
-            start = ((first - start) & 0x8000u) != 0 ? first : start;
-        }
-        uint32_t last = 0;
-        uint32_t shortest = 0xffffu;
-        uint32_t longest = 0;
-        for (uint32_t position = 0; position < 128u; ++position)
-        {
-            uint32_t selected = 0;
-            uint32_t time = 0x10000u;
-            for (uint32_t n = 0; n < 4u; ++n)
-            {
-                if (next[n] < 32u)
-                {
-                    uint32_t stamp = (REG(STAMPS + 0x100u * n + 4u * next[n]) - start) & 0xffffu;
-                    if (stamp < time)
-                    {
-                        time = stamp;
-                        selected = n;
-                    }
-                }
-            }
-            ++next[selected];
-            // The first read is in the upper bits
-            uint32_t group = position < 32u ? position / 16u : 2u;
-            if (position < 32u || position >= 112u)
-            {
-                order[group] = order[group] << 2 | selected;
-            }
-            if (position != 0)
-            {
-                shortest = time - last < shortest ? time - last : shortest;
-                longest = time - last > longest ? time - last : longest;
-            }
-            last = time;
-        }
-        out(names[i][0], order[0]);
-        out(names[i][1], order[1]);
-        out(names[i][2], order[2]);
-        out(names[i][3], longest << 24 | shortest << 16 | last);
+        order_row(out, first, high, 0, 0, 'a');
+        order_row(out, first, high, 3, 0, 'a');
+        order_row(out, first, high, 9, 16, 'b'); // Reads 17-32
+        order_row(out, upper, high, 0, 0, 'c');
+        order_row(out, spread, high, 3, 0, 'd');
     }
 }
 
 // Channel 0 copies 64 words, channels 1-3 copy 200. What have they done when channel 0 is ready?
 static void share_questions(report_t out)
 {
-    static const uint8_t high[] = {0x0, 0x1, 0x3, 0x2, 0xe};
-    static const char *const names[] = {"share_0000", "share_0001", "share_0011", "share_0010", "share_1110"};
+    static const uint8_t high[] = {0x0, 0x1, 0x3, 0x2, 0xe, 0x5, 0x6};
+    static const char *const names[] = {"share_0000", "share_0001", "share_0011", "share_0010", "share_1110", "share_0101", "share_0110"};
     for (uint32_t i = 0; i < ELEMENTS(high); ++i)
     {
         for (uint32_t n = 0; n < 4u; ++n)
@@ -335,10 +343,10 @@ static void clear_errors(void)
     rest();
 }
 
-static uint32_t count_words(uint32_t address, uint32_t value)
+static uint32_t count_words(uint32_t address, uint32_t words, uint32_t value)
 {
     uint32_t count = 0;
-    for (uint32_t i = 0; i < 8u; ++i)
+    for (uint32_t i = 0; i < words; ++i)
     {
         count += REG(address + 4u * i) == value + i ? 1u : 0;
     }
@@ -424,7 +432,7 @@ static void error_questions(report_t out)
         REG(DESTINATION + 4u * i) = 0;
     }
     transfer(SRAM_END - 20u, DESTINATION);
-    out("words_before_read_error", count_words(DESTINATION, 0x100u));
+    out("words_before_read_error", count_words(DESTINATION, 8, 0x100u));
 
     // A start without and with clearing the flags
     REG(STAMPS) = 0;
@@ -448,7 +456,7 @@ static void error_questions(report_t out)
         REG(SRAM_END - 32u + 4u * i) = 0;
     }
     transfer(SOURCE, SRAM_END - 20u);
-    out("words_before_write_error", count_words(SRAM_END - 20u, 0x200u));
+    out("words_before_write_error", count_words(SRAM_END - 20u, 5, 0x200u));
     clear_errors();
 
     // A peripheral in reset
