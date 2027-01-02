@@ -82,7 +82,6 @@
 #define SOURCE 0x20010000u
 #define DESTINATION 0x20018000u
 #define STAMPS 0x20020000u
-#define RESULTS 0x20024000u // Number of results, then pointer to the name and value of each
 
 #define SYST_CSR REG(0xe000e010u)
 #define SYST_RVR REG(0xe000e014u)
@@ -95,18 +94,11 @@
 
 typedef void (*report_t)(const char *name, uint32_t value);
 
-// Interrupts are masked during the measurements, so the results are reported after all of them
-static void keep(const char *name, uint32_t value)
-{
-    uint32_t count = REG(RESULTS);
-    REG(RESULTS + 4u + 8u * count) = (uint32_t)(uintptr_t)name;
-    REG(RESULTS + 8u + 8u * count) = value;
-    REG(RESULTS) = count + 1u;
-}
-
 // 12000 clocks are more than any question needs. The interrupt is pending but masked, it only ends the sleep
 static void rest(void)
 {
+    uint32_t masked;
+    __asm volatile("mrs %0, primask\n cpsid i" : "=r"(masked));
     SYST_RVR = 12000u;
     SYST_CVR = 0;
     ICSR = PENDSTCLR;
@@ -117,6 +109,10 @@ static void rest(void)
     }
     SYST_CSR = 4;
     ICSR = PENDSTCLR;
+    if (masked == 0)
+    {
+        __asm volatile("cpsie i");
+    }
 }
 
 static void setup(uint32_t n, uint32_t from, uint32_t to, uint32_t count, uint32_t control, uint32_t next)
@@ -470,8 +466,7 @@ static void error_questions(report_t out)
 
 void dma_bus_measure(void (*report)(const char *name, uint32_t value))
 {
-    uint32_t masked;
-    __asm volatile("mrs %0, primask\n cpsid i" : "=r"(masked));
+    report("begin", 0);
     REG(RESETS + SET) = 1u << 2;
     REG(RESETS + CLEAR) = RESET_MASK;
     while ((~REG(RESETS + 8u) & RESET_MASK) != 0)
@@ -490,30 +485,21 @@ void dma_bus_measure(void (*report)(const char *name, uint32_t value))
         REG(SCRATCH + 4u * i) = 0;
     }
 
-    REG(RESULTS) = 0;
-    speed_questions(keep);
-    order_questions(keep);
-    share_questions(keep);
-    level_questions(keep);
+    speed_questions(report);
+    order_questions(report);
+    share_questions(report);
+    level_questions(report);
 
     // The stack of the SDK begins at the end of the SRAM
     for (uint32_t i = 0; i < 8u; ++i)
     {
         REG(STAMPS + 0x1000u + 4u * i) = REG(SRAM_END - 32u + 4u * i);
     }
-    error_questions(keep);
+    error_questions(report);
     for (uint32_t i = 0; i < 8u; ++i)
     {
         REG(SRAM_END - 32u + 4u * i) = REG(STAMPS + 0x1000u + 4u * i);
     }
 
     REG(PWM) = 0;
-    if (masked == 0)
-    {
-        __asm volatile("cpsie i");
-    }
-    for (uint32_t i = 0; i < REG(RESULTS); ++i)
-    {
-        report((const char *)(uintptr_t)REG(RESULTS + 4u + 8u * i), REG(RESULTS + 8u + 8u * i));
-    }
 }
