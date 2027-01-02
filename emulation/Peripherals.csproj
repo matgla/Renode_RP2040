@@ -129,6 +129,18 @@
     <Compile Include="peripherals/resets/rp_resets_base.cs" />
     <Compile Include="peripherals/resets/rp2040_resets.cs" />
     <Compile Include="peripherals/resets/rp2350_resets.cs" />
+
+    <!-- SYSINFO, SYSCFG, TBMAN, BUSCTRL, VREG_AND_CHIP_RESET -->
+    <Compile Include="peripherals/system/rp_system_block.cs" />
+    <Compile Include="peripherals/system/rp_sysinfo.cs" />
+    <Compile Include="peripherals/system/rp_tbman.cs" />
+    <Compile Include="peripherals/system/rp_syscfg_base.cs" />
+    <Compile Include="peripherals/system/rp2040_syscfg.cs" />
+    <Compile Include="peripherals/system/rp2350_syscfg.cs" />
+    <Compile Include="peripherals/system/rp2040_vreg_chip_reset.cs" />
+    <Compile Include="peripherals/system/rp_busctrl_base.cs" />
+    <Compile Include="peripherals/system/rp2040_busctrl.cs" />
+    <Compile Include="peripherals/system/rp2350_busctrl.cs" />
     
     <!-- External devices -->
     <Compile Include="externals/w25q16.cs" />

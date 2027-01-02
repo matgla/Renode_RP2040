@@ -18,6 +18,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Resets](resets.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Blocks without a model have only their bits |
 | **[PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Resets cores, other stages are only stored |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers, always-on timer with its alarm. No power states |
+| **[System blocks](system.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040. Counters without contention and instruction fetches, NMI masks only stored |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No signals on the pins, errors, loopback or flow control. RP2040: only `uart0` |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |
@@ -26,7 +27,6 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Coprocessors](coprocessors.md)** | — | $${\color{yellow}✓}$$ | GPIO works, checks of the RCP always pass, no double precision arithmetic |
 | **[PWM](pwm.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no pins of slices 8-11 |
 | **USB** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
-| **SysInfo, SysConfig** | $${\color{red}✗}$$ | $${\color{red}✗}$$ |  |
 | **RTC** | $${\color{red}✗}$$ | — | RP2350 has no RTC |
 | **RISC-V cores (Hazard3)** | — | $${\color{red}✗}$$ | Only the Cortex-M33 cores are simulated |
 | **[OTP](otp.md)** | — | $${\color{yellow}✓}$$ | Factory rows, ECC, programming through the bootrom, locks and keys. No effects of the debug and security flags, no switch to RISC-V |

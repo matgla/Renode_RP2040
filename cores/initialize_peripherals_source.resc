@@ -94,6 +94,7 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350PWM"
 include $ORIGIN/../emulation/peripherals/dma/dma_stream.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.IDmaStream"
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.IDmaWithStreams"
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.DMA.IDmaTransferObserver"
 include $ORIGIN/../emulation/peripherals/pio/pio_interfaces.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IPioPins"
 include $ORIGIN/../emulation/peripherals/pio/pio_block.cs
@@ -174,6 +175,19 @@ include $ORIGIN/../emulation/peripherals/psm/rp_psm_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpPsmBase"
 include $ORIGIN/../emulation/peripherals/psm/rp2040_psm.cs
 include $ORIGIN/../emulation/peripherals/psm/rp2350_psm.cs
+include $ORIGIN/../emulation/peripherals/system/rp_system_block.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpSystemBlock"
+include $ORIGIN/../emulation/peripherals/system/rp_sysinfo.cs
+include $ORIGIN/../emulation/peripherals/system/rp_tbman.cs
+include $ORIGIN/../emulation/peripherals/system/rp_syscfg_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpSysCfgBase"
+include $ORIGIN/../emulation/peripherals/system/rp2040_syscfg.cs
+include $ORIGIN/../emulation/peripherals/system/rp2350_syscfg.cs
+include $ORIGIN/../emulation/peripherals/system/rp2040_vreg_chip_reset.cs
+include $ORIGIN/../emulation/peripherals/system/rp_busctrl_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpBusCtrlBase"
+include $ORIGIN/../emulation/peripherals/system/rp2040_busctrl.cs
+include $ORIGIN/../emulation/peripherals/system/rp2350_busctrl.cs
 include $ORIGIN/../emulation/peripherals/resets/rp_resets_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpResetsBase"
 include $ORIGIN/../emulation/peripherals/resets/rp2040_resets.cs

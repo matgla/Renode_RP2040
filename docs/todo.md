@@ -10,7 +10,7 @@ not aliases; an old `.repl` that uses them does not load.
 
 | Missing on | Peripherals |
 | :--- | :--- |
-| Both chips | USB, SysInfo, SysConfig, interpolators of the SIO |
+| Both chips | USB, interpolators of the SIO |
 | RP2040 | RTC |
 | RP2350 | nine inputs of the [ADC](peripherals/adc.md) of RP2350B, HSTX, TRNG, SHA-256, partition tables and secure boot, power states of [POWMAN](peripherals/powman.md), RISC-V cores, GPIO30-47 |
 

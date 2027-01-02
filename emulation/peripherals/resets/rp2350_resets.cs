@@ -11,19 +11,21 @@ using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    // Without a model: BUSCTRL (1), HSTX (3), JTAG (8), SHA256 (17),
-    // SYSCFG (20), SYSINFO (21), TBMAN (22), TRNG (25), USBCTRL (28)
+    // Without a model: HSTX (3), JTAG (8), SHA256 (17), TRNG (25), USBCTRL (28). A reset of SYSINFO (21) and TBMAN (22)
+    // changes nothing (Q8 of tests/hardware/sysblocks_questions)
     public class RP2350Resets : RpResetsBase
     {
         public RP2350Resets(IMachine machine, ulong address, IRPClocks clocks, RP2350Watchdog watchdog = null,
-            IPeripheral adc = null, IPeripheral dma = null, IPeripheral i2c0 = null, IPeripheral i2c1 = null, IPeripheral ioBank0 = null, IPeripheral ioQspi = null, IPeripheral padsBank0 = null, IPeripheral padsQspi = null,
+            IPeripheral adc = null, IPeripheral busctrl = null, IPeripheral dma = null, IPeripheral i2c0 = null, IPeripheral i2c1 = null, IPeripheral ioBank0 = null, IPeripheral ioQspi = null, IPeripheral padsBank0 = null, IPeripheral padsQspi = null,
             IPeripheral pio0 = null, IPeripheral pio1 = null, IPeripheral pio2 = null, IPeripheral pllSys = null,
             IPeripheral pllUsb = null, IPeripheral pwm = null, IPeripheral spi0 = null, IPeripheral spi1 = null,
-            IPeripheral timer0 = null, IPeripheral timer1 = null, IPeripheral uart0 = null, IPeripheral uart1 = null)
+            IPeripheral syscfg = null, IPeripheral timer0 = null, IPeripheral timer1 = null, IPeripheral uart0 = null, IPeripheral uart1 = null)
             : base(machine, address, 29, 22, watchdog)
         {
             AddBlock(2, dma);
             AddBlock(0, adc, () => clocks.AdcClockFrequency);
+            AddBlock(1, busctrl);
+            AddBlock(20, syscfg);
             AddBlock(4, i2c0);
             AddBlock(5, i2c1);
             AddBlock(11, pio0);

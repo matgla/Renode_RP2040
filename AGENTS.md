@@ -21,8 +21,10 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **XOSC** | 🟢 Full | 🟢 Full | Shared `RpXoscBase` with `RP2040XOSC`/`RP2350XOSC`: crystal oscillator; `STABLE`/`LOCK` set at once, DORMANT writes only warn |
 | **ROSC** | 🟢 Full | 🟢 Full | Shared `RpRoscBase`; range/divider/drive-strength (popcount) follow the datasheets, absolute frequency is a model (RP2040 0x5fbe9b, RP2350 11 MHz at reset) |
 | **PLL** | 🟢 Full | 🟢 Full | Shared `RpPllBase` with `RP2040PLL`/`RP2350PLL`: system and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
-| **SysConfig** | 🔴 None | 🔴 None |  |
-| **SysInfo** | 🔴 None | 🔴 None |  |
+| **SYSCFG** | 🟡 Partial | 🟡 Partial | `RpSysCfgBase`: `PROC_CONFIG` halted flags (debugger halt = `IsHalted`, not PSM), the rest is only stored, also the NMI masks of RP2040 |
+| **SYSINFO, TBMAN** | 🟢 Full | 🟢 Full | Constants from the `.repl`: RP2040 B2, RP2350 A4 (`chipId`) RP2350A (`packageSel`). The rig has A2 |
+| **BUSCTRL** | 🟡 Partial | 🟡 Partial | `RpBusCtrlBase`: counters of core and DMA accesses (`tests/hardware/sysblocks_questions`), APB stalls. CPU memory hook only while an event is counted, `CountCoreAccesses false` turns it off. No contention or instruction fetches |
+| **VREG_AND_CHIP_RESET** | 🟡 Partial | — | Reset reasons in `CHIP_RESET` (`PressRun`, `RescueReset`), `VREG`/`BOD` only stored. RP2350 has POWMAN |
 | **PIO** | 🟡 Partial | 🟡 Partial | Shared `RpManagedPioBase`: IRQ, DMA and `OUT_STICKY` supported. RP2350: three blocks with flags of the neighbours, no GPIO30-47. Measured with `tests/hardware/pio_rp2350_questions`, `pio_exec_questions` and `pio_sticky_questions` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟡 Partial | 🟡 Partial | Shared `RpUartBase` with `RP2040Uart`/`RP2350Uart`: PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
@@ -83,6 +85,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 │   │   ├── pio/              # PIO integration
 │   │   ├── spi/              # SPI controllers
 │   │   ├── resets/           # RESETS
+│   │   ├── system/           # SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040
 │   │   ├── timer/            # Timers and watchdog
 │   │   ├── uart/             # UART
 │   │   └── ...

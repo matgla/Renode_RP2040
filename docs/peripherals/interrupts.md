@@ -32,6 +32,7 @@ For GPIO `INTR`, plain, XOR and CLEAR writes clear only the named edge events; S
 
 - XIP and SSI on RP2040
 - Everything that has no model: USB, RTC, power states of POWMAN (44)
+- NMI: the masks in [SYSCFG](system.md) of RP2040 are only stored
 
 **Differ from the hardware**
 
