@@ -39,6 +39,9 @@ ${UART0_BASE}       0x40034000
 ${UART0_BIT}        22
 ${SIO_BASE}         0xd0000000
 ${PIO0_BASE}        0x50200000
+${PIO0_TXF0}        0x50200010
+${PIO0_BIT}         10
+${IO_IRQ}           13
 ${I2C0_BASE}        0x40044000
 
 # The model has no SCHMITT, DRIVE and IE after a reset
@@ -217,6 +220,14 @@ Dma Paced By A Block In Reset
     [Tags]    Q6
     Dma Waits For A Block In Reset
 
+Dma Paced By A Pio In Reset
+    [Tags]    Q12
+    Dma Does Not Write To A Pio In Reset
+
+Dma Started After The Reset Of A Pio
+    [Tags]    Q12
+    Dma Fills A Pio After Its Reset
+
 Dma And Its Target In One Write
     [Tags]    R5
     Dma And Its Target Are Reset Together
@@ -224,6 +235,18 @@ Dma And Its Target In One Write
 Io Bank Alone
     [Tags]    R3    R4    Q9
     Io Bank Is Reset Alone
+
+Io Bank With A Level Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x1000
+
+Io Bank With An Edge Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x4000
+
+Edge Of A Pin Is Pending
+    [Tags]    Q14
+    Gpio Interrupt Is Seen By The Nvic
 
 Pads Alone
     [Tags]    R3    Q8
@@ -260,6 +283,10 @@ Watchdog Without Its Tick
 Watchdog Reboot Clears Wdsel
     [Tags]    Q10
     Watchdog Reboot Of The Machine Clears Wdsel
+
+Done And The Other Core
+    [Tags]    R1    Q2
+    Done Is Set When The Block Can Be Used
 
 Two Cores Use The Aliases
     [Tags]    R1

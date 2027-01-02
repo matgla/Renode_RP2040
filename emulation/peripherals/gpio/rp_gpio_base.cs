@@ -106,6 +106,9 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         // told that they lost their pins. OUT and OE of SIO stay, measured on RP2350.
         public void ResetBlock()
         {
+            // The pins change their levels below. With the interrupts still enabled the NVIC would keep one that the chip does
+            // not raise (tests/hardware/resets_questions, Q14)
+            ClearInterrupts();
             for (int i = 0; i < NumberOfPins; ++i)
             {
                 WriteControl(i, FunctionSelectNull);
@@ -114,6 +117,15 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             {
                 // INOVER, IRQOVER and DORMANT_WAKE are only stored
                 registers.Reset();
+                // The edges made by the reset
+                ClearInterrupts();
+            }
+        }
+
+        private void ClearInterrupts()
+        {
+            lock (State)
+            {
                 for (int i = 0; i < NumberOfPins; ++i)
                 {
                     edgeLowState[i] = false;

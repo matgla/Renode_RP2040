@@ -29,10 +29,15 @@ namespace Antmicro.Renode.Peripherals
         void ResetBlock();
     }
 
-    // A model whose registers can be reached while RESETS holds it in reset. It decides itself which writes are lost
-    public interface IAccessibleInReset
+    // A model that has to know that RESETS holds it in reset, because it is not used only through its registers
+    public interface IInformedOfReset
     {
         bool InReset { get; set; }
+    }
+
+    // A model whose registers can be reached while RESETS holds it in reset. It decides itself which writes are lost
+    public interface IAccessibleInReset : IInformedOfReset
+    {
     }
 
     public abstract class RP2040PeripheralBase : BasicDoubleWordPeripheral, IBytePeripheral, IWordPeripheral, IRP2040Peripheral

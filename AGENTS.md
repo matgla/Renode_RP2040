@@ -23,7 +23,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **PLL** | 🟢 Full | 🟢 Full | Shared `RpPllBase` with `RP2040PLL`/`RP2350PLL`: system and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
 | **SysConfig** | 🔴 None | 🔴 None |  |
 | **SysInfo** | 🔴 None | 🔴 None |  |
-| **PIO** | 🟡 Partial | 🟡 Partial | Shared `RpManagedPioBase`: IRQ and DMA supported, no `OUT_STICKY`. RP2350: three blocks with flags of the neighbours, no GPIO30-47. Measured with `tests/hardware/pio_rp2350_questions` |
+| **PIO** | 🟡 Partial | 🟡 Partial | Shared `RpManagedPioBase`: IRQ, DMA and `OUT_STICKY` supported. RP2350: three blocks with flags of the neighbours, no GPIO30-47. Measured with `tests/hardware/pio_rp2350_questions`, `pio_exec_questions` and `pio_sticky_questions` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟡 Partial | 🟡 Partial | Shared `RpUartBase` with `RP2040Uart`/`RP2350Uart`: PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
 | **SPI** | 🟡 Partial | 🟡 Partial | Shared `RpSpiBase` with `RP2040SPI`/`RP2350SPI`: master and slave in 4 modes with the times measured on RP2350 (`tests/hardware/spi_questions`), DMA, `ISPIPeripheral` devices (several through `SPIMultiplexer`). TI/Microwire frames are included; FRF = 3 keeps the Motorola-with-warning default. `fifoLock` is a leaf lock: the slave runs in `LevelChanged` with the lock of the pins held |

@@ -112,6 +112,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             lock (engineLock)
             {
                 used = false;
+                lostRequests = 0;
                 Array.Clear(program);
                 Array.Clear(forcedInstructions);
                 Array.Clear(inputBases);
@@ -146,7 +147,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 {
                     RunTo(ScheduledCycle);
                 }
+                uint waiting = FindWaitingRequests();
                 Reset();
+                lostRequests = waiting;
             }
             finally
             {
@@ -155,6 +158,31 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     Monitor.Exit(executionLock);
                 }
             }
+        }
+
+        // Held by RESETS. The bus stops the accesses to the registers, but the neighbours and the DMA do not use the bus
+        public bool InReset
+        {
+            get => inReset;
+            set => inReset = value;
+        }
+
+        // A DMA channel that waits for this PIO during its reset gets no more requests, measured on RP2350 with
+        // tests/hardware/resets_questions (Q12). There it has to be started again, here the first write to the PIO is enough
+        public bool HasNoRequests(int line) => inReset || (lostRequests >> line & 1) != 0;
+
+        private uint FindWaitingRequests()
+        {
+            uint waiting = 0;
+            for (int line = 0; line < 8; ++line)
+            {
+                var request = requests[line];
+                if (request.Dma != null && (request.Dma.AwaitedRequests >> request.Number & 1) != 0)
+                {
+                    waiting |= 1u << line;
+                }
+            }
+            return waiting;
         }
 
         private void LoadPins()
@@ -182,6 +210,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (!used)
             {
                 used = true;
+                lostRequests = 0;
                 FindRequests();
                 LoadInputs();
             }
@@ -411,6 +440,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void ControlMachines(ulong cycle, uint enable, uint disable, uint restartDividers)
         {
+            if (inReset)
+            {
+                return; // Measured on RP2350, tests/hardware/resets_questions (Q13)
+            }
             MarkUsed();
             RunTo(cycle);
             lock (engineLock)
@@ -428,6 +461,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void OnFlagsWritten(ulong cycle, uint set, uint clear)
         {
+            if (inReset)
+            {
+                return;
+            }
             MarkUsed();
             engine.WriteFlags(cycle, set, clear);
             DeliverFlags(cycle);
@@ -844,6 +881,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         private long frequency;
         private uint interruptLines;
         private volatile bool used; // Written since the reset?
+        private volatile bool inReset;
+        private volatile uint lostRequests; // Lines as in Connections
         private TimeSourceBase timeSource;
         private readonly object executionLock = new object();
         private volatile bool executing;

@@ -405,6 +405,33 @@ def mc_written_instruction_ignores_divider():
     _show(*result)
 
 
+MOV_EXEC_X, OUT_EXEC = 0xa081, 0x60e0
+
+
+def mc_stalled_exec():
+    """PULL and PULL [3] with an empty FIFO: in the program, by MOV EXEC and by OUT EXEC. EXEC_STALLED, then the cycles of the divider
+    from the word to the PUSH two instructions later, compared with the first PULL"""
+    result = []
+    times = []
+    for instruction, word in ((PULL, 0), (PULL | 3 << 8, 0), (MOV_EXEC_X, PULL), (MOV_EXEC_X, PULL | 3 << 8), (OUT_EXEC, PULL), (OUT_EXEC, PULL | 3 << 8)):
+        _reset()
+        # pull / mov x, osr or nop / instruction / mov isr, null / push / jmp 5
+        _load(0, [PULL, NOP if instruction == OUT_EXEC else 0xa027, instruction, 0xa0c3, PUSH, 0x0005], divider=1000)
+        _write(0, TXF, word)
+        _write(0, CTRL, 1)
+        _wait(160)
+        stalled = _read(0, EXECCTRL) >> 31
+        _write(0, CTRL, 0x101)                               # the divider starts again
+        _write(0, TXF, 5)
+        time = 0
+        while _read(0, FSTAT) & 1 << 8 and time < 100:
+            _wait(1)
+            time += 1
+        times.append(time)
+        result.append("%d:%d" % (stalled, round((time - times[0]) / 8.0)))
+    _show(*result)
+
+
 def mc_resume_after_irq_wait(threshold, drain):
     """Error handling of pio_i2c of pico-examples: ADDR during IRQ WAIT, after the TX FIFO is drained and after a jump to 8 is written.
     Then the flag is cleared, 0x99 is written to the FIFO and OUT X, 32 at address 8 takes a word"""

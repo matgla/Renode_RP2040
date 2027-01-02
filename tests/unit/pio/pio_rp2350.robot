@@ -112,6 +112,10 @@ Stalled Written Instruction Does Not Wait For The Divider
     [Documentation]             Stalled before and right after the event, for WAIT IRQ, PULL and OUT
     Command Should Print        written_instruction_ignores_divider  0x1 0x0 0x1 0x0 0x1 0x0
 
+Stalled EXEC Instruction Waits For The Divider
+    [Documentation]             Like an instruction of the program, with its delay and without EXEC_STALLED. tests/hardware/pio_exec_questions
+    Command Should Print        stalled_exec  0:0 0:3 0:0 0:3 0:0 0:3
+
 Program Is Resumed After IRQ WAIT
     [Documentation]             Addresses and the word that is taken, measured on a Pico 2 H
     Command Should Print        resume_after_irq_wait 32 1  0x2 0x2 0x8 0x3
