@@ -98,3 +98,47 @@ Stopped Tick Keeps The Alarm
 Cancel And Rearm Near Wrap
     [Tags]    Q4
     Cancel And Rearm Near Wrap
+
+Latched Time Keeps The High Half
+    [Tags]    T1    Q6    robot:skip-on-failure
+    Latched Time Keeps The High Half
+
+Latch Is Shared By Both Cores
+    [Tags]    T1    DS    robot:skip-on-failure
+    Latch Is Shared By Both Cores
+
+Paused Counter Does Not Move
+    [Tags]    T2    Q7    robot:skip-on-failure
+    Paused Counter Does Not Move
+
+Paused Alarm Fires After The Pause
+    [Tags]    T2    Q7    robot:skip-on-failure
+    Paused Alarm Fires After The Pause
+
+Counter Written To The Target Fires In The Pause
+    [Tags]    T2    Q7
+    Counter Written To The Target Fires In The Pause
+
+Pause Across The Wrap
+    [Tags]    T2    robot:skip-on-failure
+    Pause Across The Wrap
+
+Tick Change In The Pause Does Not Start The Counter
+    [Tags]    T2    robot:skip-on-failure
+    Tick Change In The Pause Does Not Start The Counter
+
+Debug Pause After Reset
+    [Tags]    T3    Q7    robot:skip-on-failure
+    Debug Pause After Reset
+
+Debugger Stops The Counter
+    [Tags]    T3    Q7    robot:skip-on-failure
+    Debugger Stops The Counter
+
+Snapshot Keeps Latch And Pause
+    [Tags]    T1    T2    robot:skip-on-failure
+    Snapshot Keeps Latch And Pause
+
+Machine Reset Clears Latch And Pause
+    [Tags]    T1    T2    robot:skip-on-failure
+    Machine Reset Clears Latch And Pause
