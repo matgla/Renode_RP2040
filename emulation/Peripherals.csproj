@@ -41,6 +41,7 @@
 
     <!-- Power -->
     <Compile Include="peripherals/power/power.cs" />
+    <Compile Include="peripherals/power/rp2350_aon_timer.cs" />
     <Compile Include="peripherals/power/rp2350_powman.cs" />
     
     <!-- GPIO -->

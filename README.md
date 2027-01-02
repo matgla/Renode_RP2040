@@ -30,7 +30,8 @@ Simulation of the Raspberry Pi RP2040 and RP2350 microcontrollers for [Renode](h
 | ADC | ✅ | ✅ |
 | Flash programming | ✅ | ✅ |
 | PWM | ✅ | ✅ |
-| USB, RTC | ❌ | ❌ |
+| Time of day with an alarm (`pico_aon_timer`) | ❌ | ✅ |
+| USB | ❌ | ❌ |
 
 Many of them have limits. Every model has [its own page](docs/peripherals/README.md) with what works on each chip and what does not.
 

@@ -178,5 +178,7 @@ include $ORIGIN/../emulation/peripherals/resets/rp_resets_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RpResetsBase"
 include $ORIGIN/../emulation/peripherals/resets/rp2040_resets.cs
 include $ORIGIN/../emulation/peripherals/resets/rp2350_resets.cs
+include $ORIGIN/../emulation/peripherals/power/rp2350_aon_timer.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350AonTimer"
 include $ORIGIN/../emulation/peripherals/power/rp2350_powman.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350Powman"

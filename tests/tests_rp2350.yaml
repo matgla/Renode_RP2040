@@ -28,6 +28,7 @@
 - testcases/rp2350/otp/hello_otp/hello_otp.robot
 - testcases/rp2350/system/boot_info/boot_info.robot
 - testcases/rp2350/system/unique_board_id/unique_board_id.robot
+- testcases/rp2350/timer/hello_aon_timer/hello_aon_timer.robot
 - testcases/rp2350/timer/hello_timer/hello_timer.robot
 - testcases/rp2350/timer/timer_lowlevel/timer_lowlevel.robot
 - testcases/rp2350/timer/periodic_sampler/periodic_sampler.robot
