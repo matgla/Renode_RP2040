@@ -78,7 +78,9 @@
     <Compile Include="peripherals/adc/rp2040_adc.cs" />
     
     <!-- UART -->
+    <Compile Include="peripherals/uart/rp_uart_base.cs" />
     <Compile Include="peripherals/uart/rp2040_uart.cs" />
+    <Compile Include="peripherals/uart/rp2350_uart.cs" />
     
     <!-- DMA -->
     <Compile Include="peripherals/dma/dma_stream.cs" />

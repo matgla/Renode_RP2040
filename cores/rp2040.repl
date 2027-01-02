@@ -44,19 +44,27 @@ nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
     systickFrequency: 125000000
     -> cpu1@0
 
-uart0: UART.RP2040Uart @ sysbus 0x40034000 
-    address: 0x40034000
+uart0: UART.RP2040Uart @ sysbus 0x40034000 {
+    address: 0x40034000;
+    gpio: gpio;
+    id: 0;
+    clocks: clocks
+}
 
 uart0:
-    IRQ ->nvic0@20
+    IRQ -> nvic0@20 | nvic1@20
     DMATransmitRequest -> dma@20
     DMAReceiveRequest -> dma@21
 
-uart1: UART.RP2040Uart @ sysbus 0x40038000
-    address: 0x40038000
+uart1: UART.RP2040Uart @ sysbus 0x40038000 {
+    address: 0x40038000;
+    gpio: gpio;
+    id: 1;
+    clocks: clocks
+}
 
 uart1:
-    IRQ -> nvic0@21
+    IRQ -> nvic0@21 | nvic1@21
     DMATransmitRequest -> dma@22
     DMAReceiveRequest -> dma@23
 

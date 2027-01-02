@@ -166,19 +166,27 @@ pwm:
     IRQ1 -> nvic0@9 | nvic1@9
     [0-11] -> dma@[32-43]
 
-uart0: UART.RP2040Uart @ sysbus 0x40070000
-    address: 0x40070000
+uart0: UART.RP2350Uart @ sysbus 0x40070000 {
+    address: 0x40070000;
+    gpio: gpio;
+    id: 0;
+    clocks: clocks
+}
 
 uart0:
-    IRQ -> nvic0@33
+    IRQ -> nvic0@33 | nvic1@33
     DMATransmitRequest -> dma@28
     DMAReceiveRequest -> dma@29
 
-uart1: UART.RP2040Uart @ sysbus 0x40078000
-    address: 0x40078000
+uart1: UART.RP2350Uart @ sysbus 0x40078000 {
+    address: 0x40078000;
+    gpio: gpio;
+    id: 1;
+    clocks: clocks
+}
 
 uart1:
-    IRQ -> nvic0@34
+    IRQ -> nvic0@34 | nvic1@34
     DMATransmitRequest -> dma@30
     DMAReceiveRequest -> dma@31
 

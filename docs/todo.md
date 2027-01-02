@@ -17,7 +17,6 @@ Found while the pages of the models were written, checked in Renode:
 | Model | Bug |
 | :--- | :--- |
 | [ADC](peripherals/adc.md) | The FIFO interrupt stops the whole Renode with an exception, its output is never created |
-| [UART](peripherals/uart.md) | The fractional part of the baud rate and `clk_peri` are ignored |
 
 ## pico-examples without a test
 

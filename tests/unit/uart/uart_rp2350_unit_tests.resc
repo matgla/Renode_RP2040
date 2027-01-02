@@ -1,0 +1,13 @@
+# UART Unit Test Setup for Renode (RP2350)
+# Drives the PL011 directly from the monitor, with the cores halted so firmware does not touch it.
+
+$machine_name="uart_rp2350_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico2.resc
+# There is no firmware that would release the peripherals
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.00001"
