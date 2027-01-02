@@ -17,9 +17,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
     {
         public RP2350Resets(IMachine machine, ulong address, IRPClocks clocks, RP2350Watchdog watchdog = null,
             IPeripheral adc = null, IPeripheral dma = null, IPeripheral ioBank0 = null, IPeripheral padsBank0 = null,
-            IPeripheral pio0 = null, IPeripheral pio1 = null, IPeripheral pio2 = null, IPeripheral pllSys = null, IPeripheral pllUsb = null, IPeripheral pwm = null, IPeripheral spi0 = null,
-            IPeripheral spi1 = null, IPeripheral timer0 = null, IPeripheral timer1 = null, IPeripheral uart0 = null,
-            IPeripheral uart1 = null)
+            IPeripheral pio0 = null, IPeripheral pio1 = null, IPeripheral pio2 = null, IPeripheral pllSys = null,
+            IPeripheral pllUsb = null, IPeripheral pwm = null, IPeripheral spi0 = null, IPeripheral spi1 = null,
+            IPeripheral timer0 = null, IPeripheral timer1 = null, IPeripheral uart0 = null, IPeripheral uart1 = null)
             : base(machine, address, 29, 22, watchdog)
         {
             AddBlock(2, dma);
