@@ -11,7 +11,8 @@ using Antmicro.Renode.Peripherals.Bus;
 
 namespace Antmicro.Renode.Peripherals.IRQControllers
 {
-    // NVIC of Renode with the MPU and SAU registers as narrow as in the Cortex-M33 of RP2350.
+    // Cortex-M33: 52 lines, 46-51 are not connected, and 4 priority bits. The MPU and SAU
+    // registers are as narrow as in the chip.
     //
     // Since stepping A3 the bootrom writes ones to the reserved bits of MPU_RNR, MPU_RLAR
     // and SAU_RBAR and checks that they read back as zeros. Renode keeps them. The check of
@@ -28,10 +29,10 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
     // - the MPU of the Non-secure state is not enabled. Renode also checks it for calls to the
     //   Secure gateways, where the chip runs the USB code of the bootrom without a fault
     [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
-    public class RP2350NVIC : NVIC, IDoubleWordPeripheral
+    public class RP2350NVIC : RpNvicBase, IDoubleWordPeripheral
     {
-        public RP2350NVIC(IMachine machine, ulong systickFrequency = 50 * 0x800000, byte priorityMask = 0xFF, bool haltSystickOnDeepSleep = true)
-            : base(machine, systickFrequency, priorityMask, haltSystickOnDeepSleep)
+        public RP2350NVIC(IMachine machine, ulong systickFrequency = 50 * 0x800000, byte priorityMask = 0xF0, bool haltSystickOnDeepSleep = true)
+            : base(machine, systickFrequency, priorityMask, haltSystickOnDeepSleep, 52)
         {
         }
 
@@ -89,7 +90,7 @@ namespace Antmicro.Renode.Peripherals.IRQControllers
                 value &= ~MpuEnable;
                 break;
             }
-            base.WriteDoubleWordNonSecureAlias(offset, value);
+            base.WriteDoubleWordNonSecureAlias(offset, WithoutMissingBits(offset, value));
         }
 
         [ConnectionRegion("NonSecureAlias")]

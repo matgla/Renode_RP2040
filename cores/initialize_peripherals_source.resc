@@ -130,8 +130,12 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.RP2350SIO"
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_dcp.cs
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_cortex_m.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.CPU.RP2350CortexM"
+include $ORIGIN/../emulation/peripherals/cpu/rp_nvic_base.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRQControllers.RpNvicBase"
+include $ORIGIN/../emulation/peripherals/cpu/rp2040_nvic.cs
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_nvic.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.IRQControllers.RP2350NVIC"
+include $ORIGIN/../emulation/peripherals/cpu/rp2350_eppb.cs
 include $ORIGIN/../emulation/peripherals/cpu/rp2350_coprocessors.cs
 
 include $ORIGIN/../emulation/peripherals/adc/rp_adc_base.cs

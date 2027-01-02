@@ -30,14 +30,14 @@ cpu1: CPU.CortexM @ sysbus
     init:
         IsHalted false 
 
-nvic0: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic0: IRQControllers.RP2040NVIC @ sysbus new Bus.BusPointRegistration {
         address: 0xe000e000;
         cpu: cpu0
     }
     systickFrequency: 125000000
     -> cpu0@0
 
-nvic1: IRQControllers.NVIC @ sysbus new Bus.BusPointRegistration {
+nvic1: IRQControllers.RP2040NVIC @ sysbus new Bus.BusPointRegistration {
     address: 0xe000e000;
     cpu: cpu1
     }
@@ -87,10 +87,10 @@ watchdog: Timers.RP2040Watchdog @ sysbus 0x40058000 {
 timer: Timers.RP2040Timer @  sysbus 0x40054000
     address: 0x40054000
     watchdog: watchdog
-    IRQ0 -> nvic0@0
-    IRQ1 -> nvic0@1
-    IRQ2 -> nvic0@2
-    IRQ3 -> nvic0@3
+    IRQ0 -> nvic0@0 | nvic1@0
+    IRQ1 -> nvic0@1 | nvic1@1
+    IRQ2 -> nvic0@2 | nvic1@2
+    IRQ3 -> nvic0@3 | nvic1@3
 
 pll: Miscellaneous.RP2040PLL @ sysbus 0x40028000 {
     address: 0x40028000

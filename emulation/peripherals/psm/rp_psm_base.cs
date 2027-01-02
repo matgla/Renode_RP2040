@@ -10,6 +10,7 @@ using Antmicro.Renode.Core;
 using Antmicro.Renode.Core.Structure.Registers;
 using Antmicro.Renode.Logging;
 using Antmicro.Renode.Peripherals.CPU;
+using Antmicro.Renode.Peripherals.IRQControllers;
 using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
@@ -94,7 +95,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             {
                 this.Log(LogLevel.Debug, "Resetting {0}", cpu.GetName());
                 cpu.VectorTableOffset = 0;
-                cpu.NVIC.Reset();
+                if (cpu.NVIC is RpNvicBase nvic)
+                {
+                    nvic.ResetWithCore();
+                }
+                else
+                {
+                    cpu.NVIC.Reset();
+                }
                 cpu.Reset();
                 // It can be forced off again before this point
                 coreOff[core] = (frceOff.Value & bit) != 0;

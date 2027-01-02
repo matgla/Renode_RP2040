@@ -33,6 +33,7 @@ It changes only the identification, not the number of pins.
 ## What works
 
 - `PROC_CONFIG` of SYSCFG shows a halted core: `cpu1 IsHalted true` is the same as a halt by a debugger. A core in reset by the [PSM](watchdog.md) or sleeping is not halted
+- NMI masks of RP2040, see [Interrupts](interrupts.md#nmi)
 - `BUS_PRIORITY` is stored, `BUS_PRIORITY_ACK` is always 1
 - [Performance counters](#performance-counters) of BUSCTRL
 - `CHIP_RESET` of RP2040:
@@ -73,7 +74,6 @@ The hook is set only while an event is selected and, on RP2350, `PERFCTR_EN` is 
 
 **Do not work**
 
-- NMI masks of RP2040 are only stored, with a warning
 - Input synchronisers, `DBGFORCE`, `AUXCTRL`, bus priority, voltage and brownout are only stored
 - Contested accesses, and stalls other than those of the APB, count 0: there is no contention in the model
 

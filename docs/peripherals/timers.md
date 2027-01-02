@@ -11,7 +11,7 @@ RP2350 has `sysbus.timer0` and `sysbus.timer1`, with independent tick generators
 | | RP2040 | RP2350 |
 | :--- | :--- | :--- |
 | Timers | `sysbus.timer` at `0x40054000` | `sysbus.timer0` at `0x400b0000`, `sysbus.timer1` at `0x400b8000` |
-| Interrupts, only core 0 | 0-3 | 0-3 and 4-7 |
+| Interrupts, both cores | 0-3 | 0-3 and 4-7 |
 | Tick source | `TICK` register of the [watchdog](watchdog.md) | `sysbus.ticks` at `0x40108000` |
 | `LOCKED`, `SOURCE` | not in the chip | ✅ |
 
@@ -28,12 +28,6 @@ RP2350 has `sysbus.timer0` and `sysbus.timer1`, with independent tick generators
 - `PAUSE` stops the counter, armed alarms keep their remaining time
 - `DBGPAUSE`: the counter stops while a core with its bit set is stopped by GDB, as the [watchdog](watchdog.md). By default Renode stops the time of the whole machine then, with `emulation SingleStepBlocking false` the other core runs on. The timer notices within 100 us that the core runs again
 - RP2350: `SOURCE` counts `clk_sys` instead of the tick, `LOCKED` protects the time until the timer is reset
-
-## Limitations
-
-**Do not work**
-
-- Alarm interrupts on core 1, see [Interrupts](interrupts.md)
 
 ## Measured on hardware
 

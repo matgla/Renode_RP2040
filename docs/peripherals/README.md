@@ -7,7 +7,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | Peripheral | RP2040 | RP2350 | Main limitations |
 | :--- | :---: | :---: | :--- |
 | **[Boot, cores and memory](boot.md)** | $${\color{green}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no partition tables, OTP boot or secure boot. No USB boot. No cache or wait states, constant speed of the cores |
-| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Timers reach only core 0 |
+| **[Interrupts](interrupts.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | All lines of the modelled blocks, NMI, priority bits of the chip. No Non-secure lines |
 | **[SIO](sio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | No interpolators. RP2350: no TMDS, no pins above GPIO29 |
 | **[GPIO and pads](gpio.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | All overrides, the bus keeper and `ReleasePin` are supported. RP2350: only GPIO0-29 |
 | **[DMA](dma.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | RP2350: no effect of the security registers |
@@ -18,7 +18,7 @@ $${\color{green}✓}$$ supported, $${\color{yellow}✓}$$ partially supported, $
 | **[Resets](resets.md)** | $${\color{green}✓}$$ | $${\color{green}✓}$$ | Blocks without a model have only their bits |
 | **[PSM](watchdog.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Resets cores, other stages are only stored |
 | **[POWMAN](powman.md)** | — | $${\color{yellow}✓}$$ | Reset reasons, scratch and boot registers, always-on timer with its alarm. No power states |
-| **[System blocks](system.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040. Counters count accesses of the cores only on request, without contention and instruction fetches, NMI masks only stored |
+| **[System blocks](system.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | SYSINFO, SYSCFG, BUSCTRL, TBMAN, regulator of RP2040. Counters count accesses of the cores only on request, without contention and instruction fetches |
 | **[UART](uart.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Characters from the RX pin may come one quantum late. No IrDA |
 | **[SPI](spi.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | FRF = 3 is reserved; exact 9–15-bit device models are not provided |
 | **[I2C](i2c.md)** | $${\color{yellow}✓}$$ | $${\color{yellow}✓}$$ | Whole bytes, no activity on the pins |

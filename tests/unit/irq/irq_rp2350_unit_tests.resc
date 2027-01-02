@@ -1,0 +1,12 @@
+# Interrupt Unit Test Setup for Renode (RP2350)
+# Forces interrupts from the monitor. The cores are halted until a test starts a program on them.
+
+$machine_name="irq_rp2350_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico2.resc
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.000001"
