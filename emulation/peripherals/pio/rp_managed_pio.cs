@@ -26,7 +26,7 @@ using Antmicro.Renode.Peripherals.CPU;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    public abstract class RpManagedPioBase : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource, IBlockResettable, IDisposable
+    public abstract class RpManagedPioBase : IDoubleWordPeripheral, IWordPeripheral, IBytePeripheral, IKnownSize, IDataRequestSource, IBlockResettable, IInformedOfReset, IDisposable
     {
         // version: 0 on RP2040, 1 on RP2350
         protected RpManagedPioBase(IMachine machine, ulong address, int id, IPioPins pins, int version, long frequency)
@@ -47,6 +47,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Reset() => block.Reset();
         public void ResetBlock() => block.ResetBlock();
+        public bool InReset
+        {
+            get => block.InReset;
+            set => block.InReset = value;
+        }
 
         public void Dispose()
         {
@@ -102,7 +107,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // 0-3: TX DREQ, 4-7: RX DREQ
         public IReadOnlyDictionary<int, IGPIO> Connections => block.Connections;
 
-        public int GetRequestLevel(int line) => engine.GetRequestLevel(line);
+        public int GetRequestLevel(int line) => block.HasNoRequests(line) ? 0 : engine.GetRequestLevel(line);
         public ulong GetRequestTotal(int line) => engine.GetRequestTotal(line);
 
         private void OnMachineStateChanged(IMachine source, MachineStateChangedEventArgs state)

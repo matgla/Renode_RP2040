@@ -382,6 +382,39 @@ Dma Waits For A Block In Reset
     ${later}=    Read    ${DMA_BASE}    0x08
     Should Be True    int("${later}", 0) < int("${count}", 0)
 
+Dma Does Not Write To A Pio In Reset
+    # Q12: 4 words fill the FIFO of a stopped state machine, 196 are left. The channel stays busy, also after the release and
+    # when software uses the DMA for something else
+    Write    ${PIO0_BASE}    0xc8    0x20000
+    Write    ${DMA_BASE}    0x00    0x20010000
+    Write    ${DMA_BASE}    0x04    ${PIO0_TXF0}
+    Write    ${DMA_BASE}    0x08    200
+    # EN, words, TREQ 0, fixed addresses
+    Write    ${DMA_BASE}    0x0c    0x9
+    Run For    0.00002
+    Should Read    ${DMA_BASE}    0x08    196
+    Hold    ${PIO0_BIT}
+    Write    ${DMA_BASE}    0x40    0x20000000
+    Run For    0.001
+    Should Read    ${DMA_BASE}    0x08    196    in reset
+    Release    ${PIO0_BIT}
+    Write    ${DMA_BASE}    0x40    0x20000000
+    Run For    0.001
+    Should Read    ${DMA_BASE}    0x08    196    after the release
+    ${control}=    Read    ${DMA_BASE}    0x10
+    Should Be True    int("${control}", 0) & ${DMA_BUSY}
+
+Dma Fills A Pio After Its Reset
+    # A channel that did not wait for the PIO during the reset gets its requests, also before the PIO is set up
+    Write    ${PIO0_BASE}    0xc8    0x20000
+    Pulse    ${PIO0_BIT}
+    Write    ${DMA_BASE}    0x00    0x20010000
+    Write    ${DMA_BASE}    0x04    ${PIO0_TXF0}
+    Write    ${DMA_BASE}    0x08    200
+    Write    ${DMA_BASE}    0x0c    0x9
+    Run For    0.00002
+    Should Read    ${DMA_BASE}    0x08    196
+
 Dma And Its Target Are Reset Together
     Write    ${DMA_BASE}    ${DMA_TIMER0}    0x10001
     Execute Command    sysbus WriteDoubleWord 0x20010000 0x1234

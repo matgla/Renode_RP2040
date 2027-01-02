@@ -279,11 +279,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     {
                         continue;
                     }
-                    if (block.Peripheral is IAccessibleInReset accessible)
+                    if (block.Peripheral is IInformedOfReset informed)
                     {
-                        accessible.InReset = (block.Bit & blocked) != 0;
+                        informed.InReset = (block.Bit & blocked) != 0;
                     }
-                    else
+                    if (!(block.Peripheral is IAccessibleInReset))
                     {
                         sysbus.SetPeripheralEnabled(block.Peripheral, (block.Bit & blocked) == 0);
                     }

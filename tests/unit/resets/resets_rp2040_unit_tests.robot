@@ -220,6 +220,14 @@ Dma Paced By A Block In Reset
     [Tags]    Q6
     Dma Waits For A Block In Reset
 
+Dma Paced By A Pio In Reset
+    [Tags]    Q12
+    Dma Does Not Write To A Pio In Reset
+
+Dma Started After The Reset Of A Pio
+    [Tags]    Q12
+    Dma Fills A Pio After Its Reset
+
 Dma And Its Target In One Write
     [Tags]    R5
     Dma And Its Target Are Reset Together
