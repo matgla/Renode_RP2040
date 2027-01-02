@@ -571,6 +571,12 @@ namespace Antmicro.Renode.Peripherals.DMA
             var next = layout.ChainTo.Get(channel.Control);
             if(next != channel.Index && next < channels.Length)
             {
+                // Its words were moved ahead of time and before those of this channel, so it has ended already and must not lose the
+                // trigger: a control channel whose control block is done at once (dma/control_blocks)
+                if(channels[next].Draining)
+                {
+                    Finish(channels[next]);
+                }
                 Start(channels[next]);
             }
         }
