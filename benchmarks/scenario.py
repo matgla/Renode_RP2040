@@ -21,6 +21,7 @@ machine = list(EmulationManager.Instance.CurrentEmulation.Machines)[0]
 
 PIO = 0x50200000
 DMA = 0x50000000
+RESETS = 0x4000c000
 SYSTEM_CLOCK = 150000000
 # Slow models need fewer samples, in seconds
 MAX_HOST_TIME = 5
@@ -50,6 +51,8 @@ def set_pio_clock():
 def halt_cores():
     execute("sysbus.cpu0 IsHalted true")
     execute("sysbus.cpu1 IsHalted true")
+    # Without firmware nothing releases the peripherals. ReleaseAll is missing in older trees to compare with
+    write(RESETS, 0)
     set_pio_clock()
     run_for(0.0002)
 
