@@ -47,11 +47,14 @@
     <Compile Include="peripherals/gpio/rp_gpio_function.cs" />
     <Compile Include="peripherals/gpio/rp_gpio_base.cs" />
     <Compile Include="peripherals/gpio/rp2040_gpio.cs" />
+    <Compile Include="peripherals/gpio/rp2040_qspi_gpio.cs" />
     <Compile Include="peripherals/gpio/rp2350_gpio.cs" />
+    <Compile Include="peripherals/gpio/rp2350_qspi_gpio.cs" />
     <Compile Include="peripherals/gpio/rp_pads_base.cs" />
     <Compile Include="peripherals/gpio/rp2040_pads.cs" />
     <Compile Include="peripherals/gpio/rp2350_pads.cs" />
     <Compile Include="peripherals/gpio/rp2040_qspi_pads.cs" />
+    <Compile Include="peripherals/gpio/rp2350_qspi_pads.cs" />
     
     <!-- Timer -->
     <Compile Include="peripherals/timer/rp_timer_base.cs" />

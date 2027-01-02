@@ -120,11 +120,14 @@ gpio:
     IRQ1 -> nvic1@13
 
     
-gpio_qspi: GPIOPort.RP2040GPIO @ sysbus 0x40018000 {
-    numberOfPins: 6;
+gpio_qspi: GPIOPort.RP2040QspiGPIO @ sysbus 0x40018000 {
     numberOfCores: 2;
     address: 0x40018000
 }
+
+gpio_qspi:
+    IRQ0 -> nvic0@14
+    IRQ1 -> nvic1@14
     
 poweron: Miscellaneous.PowerOnInput @ sysbus 
 

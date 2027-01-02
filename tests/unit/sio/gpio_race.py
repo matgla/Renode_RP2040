@@ -17,6 +17,8 @@ def mc_gpio_race():
                 lost[0] += 1
 
     def peripheral():
+        # A pin with the NULL function has no output enable after reset (Q10), enable it as a peripheral would
+        gpio.SetPinOutput(6, True)
         for i in range(100000):
             gpio.WritePin(6, i % 2 == 0)
             if bit(6) != (i + 1) % 2:

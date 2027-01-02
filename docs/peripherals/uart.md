@@ -43,9 +43,11 @@ sysbus.uart0 WriteChar 0x41
 - The receive FIFO has 1 place for `RXFF` and the interrupt level instead of 32. No character is lost when it is full
 - The baud rate is calculated from 24 MHz and not from `clk_peri`, and without the fractional divider. It matters only for the speed of DMA transfers and for `BaudRate` in the console
 - Words of 5 and 6 bits are sent as 8 bits with a warning
+- No break is received when the UART is enabled before a pin has the RX function. On RP2350 the RX input is low then, so the firmware gets one character `0x500` (break and framing error), measured with `tests/hardware/uart_questions`. This is left out on purpose: `WriteChar` and the terminals of Renode work without configured pins, and the break would put an extra character in front of their input
 
 ## Tests
 
-- `tests/unit/uart`: receiving, DMA requests, reset, UART1
+- `tests/unit/uart`: receiving, DMA requests, reset, UART1, on both chips. Tests with the tag `robot:skip-on-failure` show the differences from the hardware
+- `tests/hardware/uart_questions`: the behaviour measured on RP2350
 - `tests/testcases/hello_world/serial`, `tests/testcases/rp2350/hello_world/serial`
 - Most of the other tests read the output of the UART

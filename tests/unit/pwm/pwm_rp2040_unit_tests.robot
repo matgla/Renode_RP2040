@@ -15,6 +15,7 @@ ${PWM_BASE}         0x40050000
 ${XOSC_BASE}        0x40024000
 ${CLOCKS_BASE}      0x40008000
 ${GPIO_BASE}        0x40014000
+${PADS_BASE}        0x4001c000
 ${SYS_DIV_TWO}      0x200
 
 # DREQ_PWM_WRAP0 and the position of TREQ_SEL in the CTRL of a DMA channel
@@ -186,6 +187,10 @@ Fall Mode Counts Falling Edges
 B Input Is The Or Of Its Pins
     [Tags]    P5
     B Input Should Be The Or Of Its Pins
+
+B Input Follows Inover
+    [Tags]    P5
+    B Input Follows Inover
 
 Slice Measures Duty Cycle Of Another Slice
     [Tags]    P5

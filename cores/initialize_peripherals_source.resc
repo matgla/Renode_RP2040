@@ -43,7 +43,11 @@ include $ORIGIN/../emulation/peripherals/gpio/rp_gpio_base.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RpGpioBase"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_gpio.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040GPIO"
+include $ORIGIN/../emulation/peripherals/gpio/rp2040_qspi_gpio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040QspiGPIO"
 include $ORIGIN/../emulation/peripherals/gpio/rp2350_gpio.cs
+include $ORIGIN/../emulation/peripherals/gpio/rp2350_qspi_gpio.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2350QspiGPIO"
 include $ORIGIN/../emulation/peripherals/clocks/rp_clocks.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.Miscellaneous.IRPClocks"
 include $ORIGIN/../emulation/peripherals/clocks/rp_clocks_base.cs
@@ -75,6 +79,9 @@ EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040Pads"
 include $ORIGIN/../emulation/peripherals/gpio/rp2350_pads.cs
 EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2350Pads"
 include $ORIGIN/../emulation/peripherals/gpio/rp2040_qspi_pads.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2040QspiPads"
+include $ORIGIN/../emulation/peripherals/gpio/rp2350_qspi_pads.cs
+EnsureTypeIsLoaded "Antmicro.Renode.Peripherals.GPIOPort.RP2350QspiPads"
 
 
 include $ORIGIN/../emulation/peripherals/pwm/rp_pwm_base.cs

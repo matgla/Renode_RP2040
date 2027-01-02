@@ -26,6 +26,7 @@ TABLES = [
     ("Rp2040", "rp2040", "io_bank0.h", "parse"),
     ("Rp2350", "rp2350", "io_bank0.h", "parse"),
     ("Rp2040Qspi", "rp2040", "io_qspi.h", "parse_qspi"),
+    ("Rp2350Qspi", "rp2350", "io_qspi.h", "parse_qspi"),
 ]
 
 FUNCSEL_NULL = 0x1F
@@ -54,10 +55,11 @@ DEFINE = re.compile(
     r"#define IO_BANK0_GPIO(\d+)_CTRL_FUNCSEL_VALUE_(\w+)\s+_u\(0x([0-9a-f]+)\)"
 )
 
-# IO_QSPI names the pins (SCLK, SS, SD0, SD1, SD2, SD3) instead of numbering
-# them, so pin order is the order of first appearance in the header.
+# IO_QSPI names the pins (SCLK, SS, SD0, SD1, SD2, SD3, and USBPHY DP/DM on
+# RP2350) instead of numbering them, so pin order is the order of first
+# appearance in the header.
 QSPI_DEFINE = re.compile(
-    r"#define IO_QSPI_GPIO_QSPI_(\w+)_CTRL_FUNCSEL_VALUE_(\w+)\s+_u\(0x([0-9a-f]+)\)"
+    r"#define IO_QSPI_(?:GPIO_QSPI_(\w+)|USBPHY_(\w+))_CTRL_FUNCSEL_VALUE_(\w+)\s+_u\(0x([0-9a-f]+)\)"
 )
 
 
@@ -90,7 +92,7 @@ def parse_qspi(header):
             match = QSPI_DEFINE.match(line)
             if not match:
                 continue
-            pin_name, name, funcsel = match[1], match[2], int(match[3], 16)
+            pin_name, name, funcsel = match[1] or match[2], match[3], int(match[4], 16)
             if funcsel == FUNCSEL_NULL:
                 continue
             if pin_name not in order:

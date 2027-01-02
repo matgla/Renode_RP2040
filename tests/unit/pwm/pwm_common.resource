@@ -76,6 +76,13 @@ Set Quantum
 
 Select PWM On Pin
     [Arguments]    ${pin}
+    # Like gpio_set_function: IE = 1, ISO = 0, keeping the pulls, before the function
+    ${pad_offset}=    Evaluate    4 * ${pin} + 4
+    ${pad_address}=    Evaluate    hex(int("${PADS_BASE}", 0) + ${pad_offset})
+    ${pad_value}=    Execute Command    sysbus ReadDoubleWord ${pad_address}
+    ${pad_value}=    Set Variable    ${pad_value.strip()}
+    ${pad_value}=    Evaluate    hex((int("${pad_value}", 0) | 0x40) & ~0x100)
+    Write    ${PADS_BASE}    ${pad_offset}    ${pad_value}
     ${offset}=    Evaluate    8 * ${pin} + 4
     Write    ${GPIO_BASE}    ${offset}    4
 
@@ -595,6 +602,26 @@ B Input Should Be The Or Of Its Pins
     Drive Pin    1    false
     Run For    0.00001
     Drive Pin    1    true
+    Run For    0.00001
+    PWM Should Be    ${CTR}    2
+
+B Input Follows Inover
+    # Q3: INOVER reaches the B input without a change in pwm/. Rise mode (0x21),
+    # the pad stays low, INOVER = 1 inverts it: one rising edge.
+    Select PWM On Pin    1
+    Write PWM    ${CSR}    0x21
+    Drive Pin    1    false
+    Run For    0.00001
+    PWM Should Be    ${CTR}    0
+    # FUNCSEL = 4, INOVER = 1 (bit 16), pad low: the input goes high
+    Write    ${GPIO_BASE}    0x0c    0x10004
+    Run For    0.00001
+    PWM Should Be    ${CTR}    1
+    # INOVER = 2 forces the input low, then 3 forces it high again
+    Write    ${GPIO_BASE}    0x0c    0x20004
+    Run For    0.00001
+    PWM Should Be    ${CTR}    1
+    Write    ${GPIO_BASE}    0x0c    0x30004
     Run For    0.00001
     PWM Should Be    ${CTR}    2
 

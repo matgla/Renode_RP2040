@@ -44,8 +44,8 @@ ${PIO0_TXF0}        0x50200010
 ${PIO0_BIT}         11
 ${IO_IRQ}           21
 
-# The model has no SCHMITT, DRIVE and IE after a reset
-${PAD_RESET}        0x04
+# Q8: a pad reset by RESETS with ISO = 0
+${PAD_RESET}        0x16
 ${IO_INTR}          0x230
 ${IO_INTE}          0x248
 ${SIO_OUT}          0x10
@@ -257,24 +257,24 @@ Pads Reset Keeps Isolation
     [Tags]    Q8
     Write    ${PADS_BASE}    0x10    0x1b8
     Pulse    ${PADS_BIT}
-    Should Read    ${PADS_BASE}    0x10    0x104
+    Should Read    ${PADS_BASE}    0x10    0x116
     Write    ${PADS_BASE}    0x10    0xb8
     Pulse    ${PADS_BIT}
-    Should Read    ${PADS_BASE}    0x10    0x04
+    Should Read    ${PADS_BASE}    0x10    0x16
 
 Isolation Can Be Written In Reset
     # The bootrom isolates all pads this way. Nothing else can be written
     [Tags]    R6    Q8
     Hold    ${PADS_BIT}
     Write    ${PADS_BASE}    0x2010    0x138
-    Should Read    ${PADS_BASE}    0x10    0x104
+    Should Read    ${PADS_BASE}    0x10    0x116
     Release    ${PADS_BIT}
-    Should Read    ${PADS_BASE}    0x10    0x104
+    Should Read    ${PADS_BASE}    0x10    0x116
     Hold    ${PADS_BIT}
     Write    ${PADS_BASE}    0x3010    0x100
-    Should Read    ${PADS_BASE}    0x10    0x04
+    Should Read    ${PADS_BASE}    0x10    0x16
     Release    ${PADS_BIT}
-    Should Read    ${PADS_BASE}    0x10    0x04
+    Should Read    ${PADS_BASE}    0x10    0x16
 
 I2c Is Reset In A Transfer
     [Documentation]    The device has got the bytes. The next START begins a new transfer with an address of a cell
@@ -314,3 +314,16 @@ Neighbour Does Not Reach A Pio In Reset
     Use The Next Pio
     Should Read    0x50300000    0x00    1
     Should Read    0x50300000    0x30    4
+
+Qspi Blocks
+    # Assumed like IO_BANK0 and PADS_BANK0 (Q8, Q9): tests/hardware/resets_questions never resets the QSPI blocks
+    Execute Command    sysbus.sio BootselPressed true
+    Write    0x4003001c    0    5
+    Pulse    7
+    Should Read    0x4003001c    0    0x1f
+    ${level}=    Execute Command    sysbus.gpio_qspi GetGpioState 3
+    Should Be Equal As Strings    ${level.strip()}    False
+    # ISO = 0 is kept, the rest gets the reset value of SS [SDK pads_qspi.h]
+    Write    0x40040018    0    0x34
+    Pulse    10
+    Should Read    0x40040018    0    0x5a

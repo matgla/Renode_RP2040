@@ -80,6 +80,12 @@ Set Quantum
 
 Select Pin Function
     [Arguments]    ${pin}    ${funcsel}
+    # Like gpio_set_function: IE = 1, ISO = 0, keeping the pulls, before the function
+    ${pad_address}=    Evaluate    hex(int("${PADS_BASE}", 0) + 4 + 4 * ${pin})
+    ${pad_value}=    Execute Command    sysbus ReadDoubleWord ${pad_address}
+    ${pad_value}=    Set Variable    ${pad_value.strip()}
+    ${pad_value}=    Evaluate    hex((int("${pad_value}", 0) | 0x40) & ~0x100)
+    Execute Command    sysbus WriteDoubleWord ${pad_address} ${pad_value}
     ${address}=    Evaluate    hex(int("${GPIO_BASE}", 0) + 4 + 8 * ${pin})
     Execute Command    sysbus WriteDoubleWord ${address} ${funcsel}
 
