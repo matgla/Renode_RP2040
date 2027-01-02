@@ -26,6 +26,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             this.clocks = clocks;
             gpio.LevelsChanging += OnLevelsChanging;
             gpio.LevelChanged += OnLevelChanged;
+            gpio.PinSimulators.Add(Simulate);
+            gpio.PinReaders.Add(FindReadPins);
         }
 
         public void Reset()
@@ -91,6 +93,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             source.Enables = enables;
             // The PIO blocks get all changes made by this write, also those made by devices that respond to it, in one call
             var outerWrite = currentWrite;
+            var outerChange = RpGpioBase.BeginChange(source.Block, cycle);
             currentWrite = source;
             try
             {
@@ -106,6 +109,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             finally
             {
                 currentWrite = outerWrite;
+                RpGpioBase.EndChange(outerChange);
                 if(outerWrite != source && source.ChangedMask != 0)
                 {
                     var changedPins = source.ChangedMask;
@@ -121,6 +125,11 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
         public void Run(IPioBlock block, TimeInterval now)
         {
+            // Another thread drives edges of the past and brings the blocks with it
+            if(!gpio.DriveEdges(now.TotalNanoseconds))
+            {
+                return;
+            }
             block.Schedule(now);
             if(!ConnectBlocks || !IsDependent(block))
             {
@@ -161,6 +170,28 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
                 next.Run(limit);
             }
+        }
+
+        private bool Simulate(ulong time)
+        {
+            var now = TimeInterval.FromNanoseconds(time);
+            var reached = true;
+            foreach(var block in blocks)
+            {
+                Run(block, now);
+                reached &= block.SimulatedCycle >= block.ScheduledCycle;
+            }
+            return reached;
+        }
+
+        private ulong FindReadPins()
+        {
+            var pins = 0ul;
+            foreach(var block in blocks)
+            {
+                pins |= block.ReadPins;
+            }
+            return pins;
         }
 
         private bool IsDependent(IPioBlock block)
@@ -296,9 +327,17 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         {
             if(currentWrite == null || currentWrite.Owner != this)
             {
+                var time = RpGpioBase.ChangeTime;
                 foreach(var block in blocks)
                 {
-                    block.OnPinsChanging();
+                    if(time.HasValue)
+                    {
+                        block.OnPinsChanging(TimeInterval.FromNanoseconds(time.Value));
+                    }
+                    else
+                    {
+                        block.OnPinsChanging();
+                    }
                 }
             }
         }

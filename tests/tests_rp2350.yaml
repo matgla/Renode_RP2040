@@ -24,6 +24,10 @@
 - testcases/rp2350/multicore/multicore_runner/multicore_runner.robot
 - testcases/rp2350/multicore/multicore_runner_queue/multicore_runner_queue.robot
 - testcases/rp2350/pio/examples/examples.robot
+- testcases/rp2350/pio/uart_rx/uart_rx.robot
+- testcases/rp2350/pio/uart_tx/uart_tx.robot
+- testcases/rp2350/uart/hello_uart/hello_uart.robot
+- testcases/rp2350/uart/uart_advanced/uart_advanced.robot
 - testcases/rp2350/reset/hello_reset/hello_reset.robot
 - testcases/rp2350/otp/hello_otp/hello_otp.robot
 - testcases/rp2350/system/boot_info/boot_info.robot

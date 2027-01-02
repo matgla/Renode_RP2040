@@ -25,7 +25,7 @@ Times are in bits. "Trigger" is the level selected in `IFLS`.
 | Q6 Timeout | 32 after the last character is stored, or after `RTIM` is set. A new character restarts it. A read that leaves characters and an `ICR` before it do not |
 | Q6 After it | `ICR` clears it and it comes again after 32. The read of the last character clears it, other reads do not. `UARTEN` = 0 stops it |
 | Q7 Overrun | the 33rd character is lost when it is complete. `OERIS` and `RSR` show it at once. `OE` in `DR` is only in the next stored character, also after a write of `RSR` |
-| Q7 `RSR.OE` | stays until `RSR` is written. Reads of `DR` do not clear it |
+| Q7 `RSR.OE` | stays until `RSR` is written. Reads of `DR` do not clear it. The write leaves `OERIS` in `RIS` |
 | Q8 Aliases of `DR` | take one character and send one, calculated from the received one. A read at an alias and an 8-bit read of `DR` + 1 take one too |
 | Q8 Aliases of `ICR` | XOR and SET clear the named bit, CLEAR does nothing |
 | Q8 Aliases of `RSR` | all clear it |

@@ -61,6 +61,8 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [pio/manchester_encoding](https://github.com/raspberrypi/pico-examples/tree/master/pio/manchester_encoding) | ✅ | ✅ |  |
 | [pio/pio_blink](https://github.com/raspberrypi/pico-examples/tree/master/pio/pio_blink) | ✅ | ✅ |  |
 | [pio/spi](https://github.com/raspberrypi/pico-examples/tree/master/pio/spi) | ✅ | ✅ | loopback only |
+| [pio/uart_rx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_rx) | ✅ | ✅ |  |
+| [pio/uart_tx](https://github.com/raspberrypi/pico-examples/tree/master/pio/uart_tx) | ✅ | ✅ | received by UART1 |
 | [pwm/hello_pwm](https://github.com/raspberrypi/pico-examples/tree/master/pwm/hello_pwm) | ✅ | ✅ | |
 | [pwm/led_fade](https://github.com/raspberrypi/pico-examples/tree/master/pwm/led_fade) | ✅ | ✅ | |
 | [pwm/measure_duty_cycle](https://github.com/raspberrypi/pico-examples/tree/master/pwm/measure_duty_cycle) | ✅ | ✅ | GPIO2 connected to GPIO5 |
@@ -73,6 +75,8 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
 | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | ✅ | ✅ |  |
+| [uart/hello_uart](https://github.com/raspberrypi/pico-examples/tree/master/uart/hello_uart) | ✅ | ✅ |  |
+| [uart/uart_advanced](https://github.com/raspberrypi/pico-examples/tree/master/uart/uart_advanced) | ✅ | ✅ |  |
 | [watchdog/hello_watchdog](https://github.com/raspberrypi/pico-examples/tree/master/watchdog/hello_watchdog) | ✅ | ✅ |  |
 
 The RP2350 ADC examples use `tests/pico_examples_patches/0007-adc-print-integer-values-on-rp2350.patch` where needed, which prints integers instead of floating-point values.

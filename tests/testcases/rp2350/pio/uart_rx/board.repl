@@ -1,0 +1,4 @@
+using "../../../../../boards/raspberry_pico2.repl"
+
+gpio:
+    4 -> gpio@3

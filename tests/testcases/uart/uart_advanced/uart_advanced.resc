@@ -1,0 +1,2 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/uart/uart_advanced/uart_advanced.elf
+include $ORIGIN/../../../prepare.resc

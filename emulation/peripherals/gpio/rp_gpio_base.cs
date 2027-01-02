@@ -18,6 +18,25 @@ using Antmicro.Renode.Core.Structure.Registers;
 
 namespace Antmicro.Renode.Peripherals.GPIOPort
 {
+    // Converts the cycles of a device that counts them to the virtual time in nanoseconds
+    public interface IPinClock
+    {
+        ulong TimeOf(ulong cycle);
+    }
+
+    // A device that knows the times of its output edges and drives them only when somebody is about to look at the pins.
+    // The members are called without the lock of the pins, by one thread at a time
+    public interface IPinEdgeSource
+    {
+        // Cheap check before the others, may be called from any thread
+        bool HasEdges { get; }
+
+        // Time of the first edge that is not driven yet, in nanoseconds. False when there is none up to the limit
+        bool FindEdge(ulong limit, out ulong time);
+
+        // Drives the edge that FindEdge has found, with DrivePinAt
+        void DriveEdge();
+    }
 
     // Common IO_BANK implementation for RP2040 and RP2350, chip specific parts
     // (function select table, register differences) are provided by derived classes.
@@ -130,6 +149,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 RebuildFunctionBitmasks();
             }
             resetting = true;
+            Interlocked.Exchange(ref observedTime, 0);
             try
             {
                 foreach (var callback in resetCallbacks)
@@ -1517,6 +1537,147 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             }
         }
 
+        // The same for an edge that belongs to an earlier moment of the virtual time, in nanoseconds
+        public void DrivePinAt(ulong time, int pin, bool level, bool enable, RpGpioFunction function)
+        {
+            var outer = BeginChange(null, time);
+            try
+            {
+                DrivePin(pin, level, enable, function);
+            }
+            finally
+            {
+                EndChange(outer);
+            }
+        }
+
+        // Levels changed by this thread until EndChange belong to this time, a cycle of the clock or nanoseconds without one
+        public static PinChange BeginChange(IPinClock clock, ulong value)
+        {
+            var outer = currentChange;
+            currentChange = new PinChange { Known = true, Clock = clock, Value = value };
+            return outer;
+        }
+
+        public static void EndChange(PinChange outer)
+        {
+            currentChange = outer;
+        }
+
+        // Time of the change in progress, null when it happens now
+        public static ulong? ChangeTime => !currentChange.Known ? null
+            : currentChange.Clock?.TimeOf(currentChange.Value) ?? currentChange.Value;
+
+        public struct PinChange
+        {
+            public bool Known;
+            public IPinClock Clock;
+            public ulong Value;
+        }
+
+        public void AddEdgeSource(IPinEdgeSource source)
+        {
+            edgeSources.Add(source);
+        }
+
+        // Drives the edges of all sources up to the given time, in the order of their times. Never waits: returns false when
+        // another thread is doing it, the caller must not go on to this time then
+        public bool DriveEdges(ulong time)
+        {
+            if (!edgeSources.Exists(source => source.HasEdges))
+            {
+                MarkObserved(time);
+                return true;
+            }
+            if (!Monitor.TryEnter(edgeLock))
+            {
+                return false;
+            }
+            try
+            {
+                if (drivingEdges)
+                {
+                    return true;
+                }
+                drivingEdges = true;
+                try
+                {
+                    while (true)
+                    {
+                        IPinEdgeSource first = null;
+                        var firstTime = ulong.MaxValue;
+                        foreach (var source in edgeSources)
+                        {
+                            if (source.HasEdges && source.FindEdge(time, out var edge) && (first == null || edge < firstTime))
+                            {
+                                first = source;
+                                firstTime = edge;
+                            }
+                        }
+                        if (first == null)
+                        {
+                            MarkObserved(time);
+                            return true;
+                        }
+                        first.DriveEdge();
+                    }
+                }
+                finally
+                {
+                    drivingEdges = false;
+                }
+            }
+            finally
+            {
+                Monitor.Exit(edgeLock);
+            }
+        }
+
+        // Devices have already seen the pins up to this time. A core may be ahead of the other one within a quantum, so an
+        // output that the other core starts now has to begin here, its edges would be lost in the past
+        public ulong ObservedTime => Interlocked.Read(ref observedTime);
+
+        private void MarkObserved(ulong time)
+        {
+            var before = Interlocked.Read(ref observedTime);
+            while (time > before)
+            {
+                var seen = Interlocked.CompareExchange(ref observedTime, time, before);
+                if (seen == before)
+                {
+                    return;
+                }
+                before = seen;
+            }
+        }
+
+        // Brings every device that drives pins from behind to the given time. Returns false when one of them is not there yet,
+        // because it is being executed right now, maybe by the caller
+        public bool SimulatePins(ulong time)
+        {
+            if (Monitor.IsEntered(edgeLock) || Monitor.IsEntered(State) || !DriveEdges(time))
+            {
+                return false;
+            }
+            var reached = true;
+            foreach (var simulator in PinSimulators)
+            {
+                reached &= simulator(time);
+            }
+            return reached;
+        }
+
+        // Called by SimulatePins, they return true when they have reached the time
+        public List<Func<ulong, bool>> PinSimulators { get; } = new List<Func<ulong, bool>>();
+
+        // Masks of pins read by devices that have to see every edge, used by IsPinRead
+        public List<Func<ulong>> PinReaders { get; } = new List<Func<ulong>>();
+
+        public bool IsPinRead(int pin)
+        {
+            return PinReaders.Exists(reader => (reader() >> pin & 1) != 0);
+        }
+
         private void PrepareLevelChange()
         {
             if (LevelsChanging != null && !Monitor.IsEntered(State))
@@ -1852,6 +2013,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         private ulong pullUpdateLevel;
         // Reset pad callbacks establish levels without creating interrupt edges.
         private bool resetting;
+        private readonly List<IPinEdgeSource> edgeSources = new List<IPinEdgeSource>();
+        private readonly object edgeLock = new object();
+        private bool drivingEdges;
+        private ulong observedTime;
+
+        [ThreadStatic]
+        private static PinChange currentChange;
         // Level at the pad, and the levels seen by input and interrupt logic.
         private ulong padLevel;
         private ulong inputLevel;

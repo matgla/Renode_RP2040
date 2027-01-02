@@ -105,6 +105,7 @@ namespace Antmicro.Renode.Tests.Peripherals.Pio
             public void Schedule(TimeInterval now) { }
             public void RunAhead(uint steps) { }
             public void OnPinsChanging() { }
+            public ulong TimeOf(ulong cycle) => 0;
             public void OnPinsChanged(ulong levels, ulong mask, ulong? cycle) { }
         }
     }

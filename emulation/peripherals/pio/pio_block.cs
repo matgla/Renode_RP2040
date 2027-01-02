@@ -284,6 +284,21 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
         }
 
+        // Virtual time of the beginning of a cycle, in nanoseconds
+        public ulong TimeOf(ulong cycle)
+        {
+            lock (scheduleLock)
+            {
+                if (frequency == 0)
+                {
+                    return scheduledTime.TotalNanoseconds;
+                }
+                var distance = ((Int128)scheduledCycle - cycle) * TicksPerSecond + scheduleRemainder;
+                var time = (Int128)scheduledTime.TotalNanoseconds - distance / frequency;
+                return time > 0 ? (ulong)time : 0;
+            }
+        }
+
         public ulong SimulatedCycle => engine.Cycle;
 
         public bool Executing => executing;
@@ -635,6 +650,14 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             if (used && ReadPins != 0)
             {
                 Synchronize();
+            }
+        }
+
+        public void OnPinsChanging(TimeInterval time)
+        {
+            if (used && ReadPins != 0)
+            {
+                Synchronize(time);
             }
         }
 
