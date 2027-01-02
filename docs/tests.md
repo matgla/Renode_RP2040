@@ -69,7 +69,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [spi/spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash) | ✅ | ✅ | with the model `W25QXX` |
 | [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) | ✅ | ✅ | two boards |
 | [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
-| [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) | — | ✅ |  |
+| [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) | ✅ | ✅ | the ID comes from the model of the flash (RP2040) or the OTP (RP2350) |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
 | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | ✅ | ✅ |  |

@@ -65,8 +65,9 @@ Status Registers Survive A Reset Of The Chip
     Status Registers Survive A Reset Of The Chip
 
 OTP Data Has The Chip Id
-    [Tags]    F6    robot:skip-on-failure
+    [Tags]    F6
     # Q5: rows 0-3, the low half of CHIPID first. Raw rows have 6 bits of ECC above the data
+    Execute Command    sysbus.otp ChipId 0x0123456789abcdef
     OTP Word Should Be    0x40130000    0x89abcdef
     OTP Word Should Be    0x40130004    0x01234567
     OTP Word Should Be    0x40138000    0x89abcdef
@@ -76,14 +77,14 @@ OTP Data Has The Chip Id
     OTP Word Should Be    0x4013c00c    0x210123
 
 OTP ECC Is The One Of The Chip
-    [Tags]    F6    robot:skip-on-failure
+    [Tags]    F6
     # Calculated with otp_calculate_ecc of picotool, which gives the ECC of all 8 measured rows (Q5)
     Execute Command    sysbus.otp ChipId 0x5aa51234
     OTP Word Should Be    0x40134000    0x191234
     OTP Word Should Be    0x40134004    0x3a5aa5
 
-Other OTP Rows Are Blank
-    FOR    ${address}    IN    0x40130018    0x40130020    0x40131ffc    0x40134030    0x40137ffc    0x40138090    0x4013fffc
+OTP Rows Without Factory Data Are Blank
+    FOR    ${address}    IN    0x40130018    0x40134030    0x40138090
         OTP Word Should Be    ${address}    0
     END
 

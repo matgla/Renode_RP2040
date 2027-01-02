@@ -54,7 +54,7 @@ xip_flash:
 
 or in the monitor before the firmware starts: `sysbus.xip_ssi.xip_flash UniqueId 0xe661a4c1234567aa` (`sysbus.qmi.xip_flash` on RP2350).
 
-On RP2040 this is also the ID of `pico_get_unique_board_id`. RP2350 takes that one from the OTP.
+On RP2040 this is also the ID of `pico_get_unique_board_id`. RP2350 takes that one from the OTP, parameter `chipId` of [`sysbus.otp`](otp.md). In the monitor `sysbus.otp ChipId 0x...` changes it. The bootrom copies it to boot RAM when it boots, so set it before the firmware starts. With `bootFromFlash true` the bootrom does not run and the ID is 0.
 
 ## Measured on hardware
 

@@ -43,6 +43,7 @@ Commands:
 
 - `sysbus.otp LoadRows @file` loads rows and resets the block, so the locks and flags of the file work at once. Rows that are not in the file do not change
 - `sysbus.otp SaveRows @file` saves all rows that are not 0
+- `sysbus.otp ChipId 0xfedcba9876543210` programs another `CHIPID` and its `INFO_CRC`. The bootrom copies it to boot RAM when it boots, so set it before the firmware starts
 - `sysbus.otp GetRow 0x400` returns a row without checking the locks
 
 A line of the file is `row value` with 24 bits, or `row ecc value` with 16 bits that are encoded. `#` starts a comment:
