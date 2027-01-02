@@ -31,23 +31,23 @@ Flash Command
 
 *** Test Cases ***
 Flash Returns Its Unique Id
-    [Tags]    F1    robot:skip-on-failure
+    [Tags]    F1
     Flash Returns Its Unique Id
 
 Flash Returns The SFDP Signature
-    [Tags]    F2    robot:skip-on-failure
+    [Tags]    F2
     Flash Returns The SFDP Signature
 
 Flash Returns The SFDP Parameters
-    [Tags]    F2    robot:skip-on-failure
+    [Tags]    F2
     Flash Returns The SFDP Parameters
 
 Status Register 2 Is Separate
-    [Tags]    F3    robot:skip-on-failure
+    [Tags]    F3
     Status Register 2 Is Separate
 
 Manufacturer And Device Id
-    [Tags]    F5    robot:skip-on-failure
+    [Tags]    F5
     Manufacturer And Device Id
 
 JEDEC Id
@@ -58,15 +58,15 @@ Write Enable Is Visible In Status Register 1
     Write Enable Is Visible In Status Register 1
 
 Status Registers Are Written After Write Enable
-    [Tags]    F3    robot:skip-on-failure
+    [Tags]    F3
     Status Registers Are Written After Write Enable
 
 Status Register 1 With Two Bytes Writes Register 2
-    [Tags]    F3    robot:skip-on-failure
+    [Tags]    F3
     Status Register 1 With Two Bytes Writes Register 2
 
 Volatile Write Of A Status Register
-    [Tags]    F3    robot:skip-on-failure
+    [Tags]    F3
     Volatile Write Of A Status Register
 
 Status Registers Survive A Reset Of The Chip

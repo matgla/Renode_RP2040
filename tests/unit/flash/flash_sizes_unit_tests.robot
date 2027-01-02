@@ -19,20 +19,20 @@ Flash Command
 
 *** Test Cases ***
 SFDP Of Each Capacity
-    [Tags]    F2    robot:skip-on-failure
+    [Tags]    F2
     [Template]    Density And Erase Types Should Be
     0x200000     ff ff ff 00
     0x400000     ff ff ff 01
     0x1000000    ff ff ff 07
 
 Unique Id Is A Parameter
-    [Tags]    F1    robot:skip-on-failure
+    [Tags]    F1
     Prepare Flash    0x1000000    ; uniqueId: 0xfedcba9876543210
     ${answer}=    Flash Command    4b 00 00 00 00 00 00 00 00 00 00 00 00
     Should End With    ${answer}    fe dc ba 98 76 54 32 10
 
 Default Unique Id Depends On The Capacity
-    [Tags]    F1    robot:skip-on-failure
+    [Tags]    F1
     Prepare Flash    0x1000000
     ${answer}=    Flash Command    4b 00 00 00 00 00 00 00 00 00 00 00 00
     Should End With    ${answer}    e6 61 a4 c1 23 45 67 18

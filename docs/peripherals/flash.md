@@ -18,7 +18,8 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 
 - `flash_range_erase` and `flash_range_program`
 - Erase of 4, 32 and 64 kB and of the whole chip
-- JEDEC ID and status register 1
+- Identification: JEDEC ID (`0x9f`), manufacturer and device ID (`0x90`, `0xab`), unique ID (`0x4b`), SFDP (`0x5a`)
+- Status registers 1-3 with write enable `0x06` or `0x50`. `QE` is set, as in a new chip. `0x01` with two bytes writes registers 1 and 2
 - RP2040: standard, dual and quad reads, also in the continuous mode used by the second stage
 - RP2040: reads by the DMA through the SSI, as in the example `flash/ssi_dma`
 
@@ -27,8 +28,8 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 **Do not work**
 
 - RP2350: address translation, timing and formats of `M0` and `M1` (only stored), `AUTO_CS0N`
-- Unique ID and SFDP read 0, so `flash_get_unique_id` gives zeros, and `pico_get_unique_board_id` on RP2040. On RP2350 the board ID comes from the [OTP](otp.md)
-- Status registers 2 and 3 of the flash
+- Protection of blocks by the status registers, which are only stored
+- Security registers, suspend and resume, power-down, QPI mode
 - XIP control registers, cache as SRAM at `0x15000000`, streaming
 - Transmit-only and EEPROM modes of the SSI, its interrupts, error flags and thresholds
 
@@ -36,11 +37,30 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 
 - There is no cache: every read has the same speed, and data are never old
 - Programming replaces bytes. A real flash can only change bits from 1 to 0, so a missing erase is not noticed
-- Erase and program take no time
+- Erase and program take no time, `BUSY` is always 0
+- A status register written after `0x50` keeps its value like after `0x06`, and the one-time bits `LB1`-`LB3` can be cleared
+- SFDP is the table of a W25Q128JV with the density of the configured memory
 - Firmware can write to the flash addresses directly, this changes the flash
 - Reads of the flash while it is being programmed work. On a real chip they crash
 
+## Unique ID
+
+`flash_get_unique_id` returns the parameter `uniqueId` of `W25QXX`, 8 bytes with the highest one first. The default is `0xe661a4c1234567` followed by the capacity byte of the JEDEC ID: `e6 61 a4 c1 23 45 67 15` for 2 MB. Every board has the same ID, so give machines that talk to each other different ones, in a `.repl` file:
+
+```
+xip_flash:
+    uniqueId: 0xe661a4c1234567aa
+```
+
+or in the monitor before the firmware starts: `sysbus.xip_ssi.xip_flash UniqueId 0xe661a4c1234567aa` (`sysbus.qmi.xip_flash` on RP2350).
+
+On RP2040 this is also the ID of `pico_get_unique_board_id`. RP2350 takes that one from the OTP.
+
+## Measured on hardware
+
+The answers to the commands were measured on a W25Q128JV with RP2350, see `tests/hardware/id_questions`: the unique ID and the device ID repeat, `SR2` is `0x02` and `SR3` `0x60`. The flash chips of Pico (W25Q16JV) and Pico 2 (W25Q32JV) are assumed to be the same except for the capacity. What a write changes in the status registers comes from the datasheet.
+
 ## Tests
 
-- `tests/unit/ssi`, `tests/unit/boot`
+- `tests/unit/flash`, `tests/unit/ssi`, `tests/unit/boot`
 - `tests/testcases/flash`, `tests/testcases/rp2350/flash`
