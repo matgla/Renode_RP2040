@@ -1,0 +1,4 @@
+$global.TEST_FILE=$ORIGIN/../../../pico-examples/build/rtc/rtc_alarm_repeat/rtc_alarm_repeat.elf
+
+include $ORIGIN/../../../prepare.resc
+showAnalyzer sysbus.uart0

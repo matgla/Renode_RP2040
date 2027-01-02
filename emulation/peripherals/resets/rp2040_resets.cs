@@ -11,14 +11,14 @@ using Antmicro.Renode.Peripherals.Timers;
 
 namespace Antmicro.Renode.Peripherals.Miscellaneous
 {
-    // Without a model: JTAG (7), RTC (15), USBCTRL (24). A reset of SYSINFO (19) and TBMAN (20) changes nothing
+    // Without a model: JTAG (7), USBCTRL (24). A reset of SYSINFO (19) and TBMAN (20) changes nothing
     public class RP2040Resets : RpResetsBase
     {
-        public RP2040Resets(IMachine machine, ulong address, IRPClocks clocks, RP2040Watchdog watchdog = null,
+        public RP2040Resets(IMachine machine, ulong address, RP2040Clocks clocks, RP2040Watchdog watchdog = null,
             IPeripheral adc = null, IPeripheral busctrl = null, IPeripheral dma = null, IPeripheral i2c0 = null, IPeripheral i2c1 = null,
             IPeripheral ioBank0 = null, IPeripheral ioQspi = null, IPeripheral padsBank0 = null, IPeripheral padsQspi = null,
             IPeripheral pio0 = null, IPeripheral pio1 = null, IPeripheral pllSys = null, IPeripheral pllUsb = null,
-            IPeripheral pwm = null, IPeripheral spi0 = null, IPeripheral spi1 = null, IPeripheral syscfg = null, IPeripheral timer = null,
+            IPeripheral pwm = null, IPeripheral rtc = null, IPeripheral spi0 = null, IPeripheral spi1 = null, IPeripheral syscfg = null, IPeripheral timer = null,
             IPeripheral uart0 = null, IPeripheral uart1 = null)
             : base(machine, address, 25, 20, watchdog)
         {
@@ -33,6 +33,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             AddBlock(12, pllSys);
             AddBlock(13, pllUsb);
             AddBlock(14, pwm);
+            AddBlock(15, rtc, () => clocks.RtcClockFrequency);
             AddBlock(16, spi0, () => clocks.PeripheralClockFrequency);
             AddBlock(17, spi1, () => clocks.PeripheralClockFrequency);
             AddBlock(21, timer);
@@ -44,6 +45,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             AddBlock(9, padsQspi);
             clocks.OnPeripheralChange(_ => OnClockChange());
             clocks.OnAdcChange(_ => OnClockChange());
+            clocks.OnRtcChange(_ => OnClockChange());
             Reset();
         }
     }

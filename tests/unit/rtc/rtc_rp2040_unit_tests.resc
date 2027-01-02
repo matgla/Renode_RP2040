@@ -1,0 +1,14 @@
+# RTC Unit Test Setup for Renode (RP2040)
+# Drives the RTC directly from the monitor, with the cores halted.
+
+$machine_name="rtc_rp2040_unit_tests"
+path add $ORIGIN/../..
+
+include $ORIGIN/../../../boards/initialize_raspberry_pico.resc
+# There is no firmware that would release the peripherals
+sysbus.resets ReleaseAll
+
+cpu0 IsHalted true
+cpu1 IsHalted true
+
+emulation SetGlobalQuantum "0.00001"

@@ -63,6 +63,9 @@
     <Compile Include="peripherals/timer/rp2350_timer.cs" />
     <Compile Include="peripherals/timer/rp2350_ticks.cs" />
     
+    <!-- RTC -->
+    <Compile Include="peripherals/rtc/rp2040_rtc.cs" />
+
     <!-- PWM -->
     <Compile Include="peripherals/pwm/rp_pwm_base.cs" />
     <Compile Include="peripherals/pwm/rp2040_pwm.cs" />

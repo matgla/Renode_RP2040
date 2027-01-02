@@ -192,6 +192,10 @@ Done Of Adc Waits For Clk Adc
     [Tags]    Q4
     Done Waits For The Clock    0    ${ADC_CTRL}
 
+Done Of Rtc Waits For Clk Rtc
+    [Documentation]    Assumed from the blocks above and from rtc_init of the SDK, RP2350 has no RTC
+    Done Waits For The Clock    15    0x6c
+
 Uart Is Reset While It Works
     [Tags]    R5    Q5
     Uart Is Reset While It Sends

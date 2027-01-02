@@ -283,6 +283,14 @@ tbman: Miscellaneous.RP2040TbMan @ sysbus 0x4006c000 {
     address: 0x4006c000
 }
 
+rtc: Timers.RP2040Rtc @ sysbus 0x4005c000 {
+    address: 0x4005c000;
+    clocks: clocks
+}
+
+rtc:
+    IRQ -> nvic0@25 | nvic1@25
+
 resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
     address: 0x4000c000;
     clocks: clocks;
@@ -301,6 +309,7 @@ resets: Miscellaneous.RP2040Resets @ sysbus 0x4000c000 {
     pllSys: pll;
     pllUsb: pll_usb;
     pwm: pwm;
+    rtc: rtc;
     spi0: spi0;
     spi1: spi1;
     syscfg: syscfg;
