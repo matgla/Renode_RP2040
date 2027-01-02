@@ -245,9 +245,9 @@ G13 Dormant Wake Interrupt Status
     Repro G13 Dormant Wake Interrupt Status
 
 G15 QSPI Interrupt Reaches Core 0
-    [Tags]    G15    robot:skip-on-failure
+    [Tags]    G15
     Repro G15 Qspi Interrupt Reaches Its Core    0    ${QSPI_PROC0_INTE}
 
 G15 QSPI Interrupt Reaches Core 1
-    [Tags]    G15    robot:skip-on-failure
+    [Tags]    G15
     Repro G15 Qspi Interrupt Reaches Its Core    1    ${QSPI_PROC1_INTE}
