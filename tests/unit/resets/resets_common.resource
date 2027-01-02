@@ -430,6 +430,38 @@ Io Bank Is Reset Alone
     Write    ${IO_BASE}    0x1c    5
     Pin Should Be    3    True
 
+Reset Of Io Bank Leaves No Interrupt
+    # Q14: the reset changes the level of a pin with an enabled interrupt, nothing is pending in the NVIC after it
+    [Arguments]    ${enable}
+    Write    ${SIO_BASE}    ${SIO_OUT_SET}    8
+    Write    ${SIO_BASE}    ${SIO_OE_SET}    8
+    Write    ${IO_BASE}    0x1c    5
+    # Pull-down
+    Write    ${PADS_BASE}    0x10    0x34
+    Write    ${IO_BASE}    ${IO_INTR}    0xf000
+    Write    ${IO_BASE}    ${IO_INTE}    ${enable}
+    Gpio Interrupt Should Be Pending    0    before
+    Pulse    ${IO_BIT}
+    Pin Should Be    3    False
+    Gpio Interrupt Should Be Pending    0    after
+
+Gpio Interrupt Should Be Pending
+    [Arguments]    ${expected}    ${message}
+    ${pending}=    Execute Command    sysbus ReadDoubleWord 0xe000e200 cpu0
+    ${pending}=    Evaluate    int("${pending.strip()}", 0) >> ${IO_IRQ} & 1
+    Should Be Equal As Integers    ${pending}    ${expected}    ${message}
+
+Gpio Interrupt Is Seen By The Nvic
+    # Checks the test above: the same edge made by SIO is pending
+    Write    ${SIO_BASE}    ${SIO_OUT_SET}    8
+    Write    ${SIO_BASE}    ${SIO_OE_SET}    8
+    Write    ${IO_BASE}    0x1c    5
+    Write    ${PADS_BASE}    0x10    0x34
+    Write    ${IO_BASE}    ${IO_INTR}    0xf000
+    Write    ${IO_BASE}    ${IO_INTE}    0x4000
+    Write    ${SIO_BASE}    ${SIO_OE_CLR}    8
+    Gpio Interrupt Should Be Pending    1    after the edge
+
 Pads Are Reset Alone
     Write    ${IO_BASE}    0x1c    5
     Write    ${PADS_BASE}    0x10    0xb8

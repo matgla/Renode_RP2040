@@ -39,6 +39,10 @@ ${TIMER_BIT}        23
 ${UART0_BASE}       0x40070000
 ${UART0_BIT}        26
 ${SIO_BASE}         0xd0000000
+${PIO0_BASE}        0x50200000
+${PIO0_TXF0}        0x50200010
+${PIO0_BIT}         11
+${IO_IRQ}           21
 
 # The model has no SCHMITT, DRIVE and IE after a reset
 ${PAD_RESET}        0x04
@@ -177,6 +181,18 @@ Dma And Its Target In One Write
 Io Bank Alone
     [Tags]    R3    R4    Q9
     Io Bank Is Reset Alone
+
+Io Bank With A Level Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x1000
+
+Io Bank With An Edge Interrupt
+    [Tags]    Q14
+    Reset Of Io Bank Leaves No Interrupt    0x4000
+
+Edge Of A Pin Is Pending
+    [Tags]    Q14
+    Gpio Interrupt Is Seen By The Nvic
 
 Pads Alone
     [Tags]    R3    Q8
