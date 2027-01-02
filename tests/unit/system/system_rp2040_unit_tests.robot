@@ -1,6 +1,7 @@
 *** Settings ***
 Resource        system_common.resource
 Resource        ../../common.resource
+Library         OperatingSystem
 Suite Setup     Setup
 Suite Teardown  Teardown
 Test Setup      Prepare System
@@ -139,6 +140,9 @@ Bus Priority Is Acknowledged
     Should Read    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0x1111
     Should Read    ${BUSCTRL_BASE}    ${BUS_ACK}    1
 
+Bus Priority Has Aliases And Replicates Narrow Writes
+    Register Should Have Aliases And Replicate Narrow Writes    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0x1111
+
 Counter Of DMA Transfers To APB
     Should Read    ${BUSCTRL_BASE}    ${PERFSEL0}    0x1f
     Select Event    0    ${APB_ACCESS}
@@ -198,3 +202,40 @@ Reset Of Bus Control
     Should Read    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0
     Should Read    ${BUSCTRL_BASE}    ${PERFSEL0}    0x1f
     Counter Should Be    0    0
+
+Machine Reset Clears The Blocks
+    Write    ${SYSCFG_BASE}    0xc    0x5a5a
+    Write    ${VREG_BASE}    0x0    0xf1
+    Write    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0x1111
+    Select Event    0    ${SRAM5_ACCESS}
+    Copy By DMA    0x20041000    0x20040000    64
+    Execute Command    machine Reset
+    Execute Command    sysbus.resets ReleaseAll
+    Should Read    ${SYSCFG_BASE}    0xc    0
+    Should Read    ${VREG_BASE}    0x0    0x10b1
+    Should Read    ${BUSCTRL_BASE}    ${BUS_PRIORITY}    0
+    Should Read    ${BUSCTRL_BASE}    ${PERFSEL0}    0x1f
+    Counter Should Be    0    0
+
+Snapshot Keeps The Blocks
+    ${snapshot}=    Set Variable    ${TEMPDIR}/system_rp2040.save
+    Execute Command    sysbus.vreg RescueReset
+    # The bootrom would clear the flag
+    Execute Command    cpu0 IsHalted true
+    Execute Command    cpu1 IsHalted true
+    Execute Command    sysbus.resets ReleaseAll
+    Write    ${SYSCFG_BASE}    0xc    0x5a5a
+    Write    ${VREG_BASE}    0x0    0xf1
+    Select Event    0    ${SRAM5_ACCESS}
+    Copy By DMA    0x20041000    0x20040000    64
+    Execute Command    Save @${snapshot}
+    Execute Command    Clear
+    Execute Command    Load @${snapshot}
+    Execute Command    mach set 0
+    Should Read    ${SYSCFG_BASE}    0xc    0x5a5a
+    Should Read    ${VREG_BASE}    0x0    0x10f1
+    Should Read    ${VREG_BASE}    0x8    ${{ hex(${HAD_PSM_RESTART} | ${RESTART_FLAG}) }}
+    Counter Should Be    0    64
+    Copy By DMA    0x20041000    0x20040000    64
+    Counter Should Be    0    128
+    [Teardown]    Run Keywords    Remove File    ${snapshot}    AND    Execute Command    Clear
