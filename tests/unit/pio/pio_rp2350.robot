@@ -47,6 +47,23 @@ State Machine Writes Entries Of The RX FIFO
 State Machine Reads Entries Of The RX FIFO
     Command Should Print        get  0x11111111 0x22222222 0x33333333 0x44444444 0x33333333
 
+Storage Of The RX FIFO Keeps Its Words
+    [Documentation]             This and the next three measured on a Pico 2 H by OyasanBa2. Changes of the mode do not restart the position
+    Command Should Print        storage  0x5 0x6 0x3 0x4 0x5 0x6 0x9 0x4 0x12 0x13 0x14 0x15 0x55 0x56 0x42 0x43
+
+PUSH Does Not Stall While The RX FIFO Is Used As Registers
+    Command Should Print        push_to_entries 0x8000  0x100 0x0 0x0 0x0 0x42 0x6 0x41 0x42 0x43
+    Command Should Print        push_to_entries 0x4000  0x100 0x0 0x0 0x0 0x40 0x40 0x41 0x42 0x43
+    Command Should Print        push_to_entries 0xc000  0x100 0x0 0x0 0x0 0x6 0x6 0x41 0x42 0x43
+
+Processor Reads The Entry Selected By Y With FJOIN_RX_GET
+    Command Should Print        read_entries 0x8000 2  0x40 0x41 0x42 0x43
+    Command Should Print        read_entries 0x4000 2  0x42 0x42 0x42 0x42
+    Command Should Print        read_entries 0xc000 1  0x41 0x41 0x41 0x41
+
+INLINE_OUT_EN Applies To Pin Directions
+    Command Should Print        inline_out_en  0xf 0x3 0xf 0x3 0xf 0x3 0xf 0x3
+
 FJOIN_RX_PUT And FJOIN_RX_GET Clear The Other Joins
     Command Should Print        join_bits  0x80000000 0x8000 0x4000 0xc000
 
@@ -81,6 +98,25 @@ One Write Starts And Stops State Machines Of The Neighbours
 
 Flag Set By A Written Instruction Ends A Wait
     Command Should Print        forced_irq_wakes  0x0 0x1
+
+OSR Is Refilled At Once Only If The Threshold Is Met Exactly
+    [Documentation]             2: at once, 1: in the next enabled cycle, 0: not refilled (measured on a Pico 2 H)
+    Command Should Print        refill 1 1 8 32  0x2 0x1 0x1
+    Command Should Print        refill 16 15 16 17 32  0x0 0x2 0x1 0x1
+    Command Should Print        refill 32 31 32  0x0 0x2
+
+Empty OSR Is Refilled In The Next Enabled Cycle
+    Command Should Print        refill_empty  0x1 0x0
+
+Stalled Written Instruction Does Not Wait For The Divider
+    [Documentation]             Stalled before and right after the event, for WAIT IRQ, PULL and OUT
+    Command Should Print        written_instruction_ignores_divider  0x1 0x0 0x1 0x0 0x1 0x0
+
+Program Is Resumed After IRQ WAIT
+    [Documentation]             Addresses and the word that is taken, measured on a Pico 2 H
+    Command Should Print        resume_after_irq_wait 32 1  0x2 0x2 0x8 0x3
+    Command Should Print        resume_after_irq_wait 16 1  0x2 0x2 0x8 0x99
+    Command Should Print        resume_after_irq_wait 32 0  0x2 0x2 0x8 0x10
 
 DMA Serves Every Block
     Command Should Print        move_words 0  32 words

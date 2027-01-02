@@ -21,6 +21,7 @@
 - testcases/rp2350/multicore/multicore_doorbell/multicore_doorbell.robot
 - testcases/rp2350/multicore/multicore_runner/multicore_runner.robot
 - testcases/rp2350/multicore/multicore_runner_queue/multicore_runner_queue.robot
+- testcases/rp2350/pio/examples/examples.robot
 - testcases/rp2350/reset/hello_reset/hello_reset.robot
 - testcases/rp2350/system/boot_info/boot_info.robot
 - testcases/rp2350/timer/hello_timer/hello_timer.robot

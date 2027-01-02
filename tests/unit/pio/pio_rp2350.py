@@ -124,6 +124,84 @@ def mc_get():
     _show(*(result + [_read(0, PADOUT)]))
 
 
+def _push(value):
+    _execute(0, 0xe020 | value)                             # set x, value
+    _execute(0, 0xa0c1)                                     # mov isr, x
+    _execute(0, PUSH)
+
+
+def _entries():
+    _write(0, SHIFTCTRL, PUT)
+    return [_read(0, PUTGET + 4 * i) for i in range(4)]
+
+
+def _set_entries():
+    _write(0, SHIFTCTRL, GET)
+    for i in range(4):
+        _write(0, PUTGET + 4 * i, 0x40 + i)
+
+
+def mc_storage():
+    """Entries after 6 words of which 3 are read, after one more word, after 6 words with FJOIN_RX and with FJOIN_TX"""
+    _reset()
+    _load(0, [0])
+    _set_entries()
+    _write(0, SHIFTCTRL, 0)
+    for i in range(1, 7):
+        _push(i)
+        if 2 < i < 6:
+            _read(0, RXF)
+    result = _entries()
+    _write(0, SHIFTCTRL, 0)
+    _push(9)
+    result += _entries()
+    _write(0, SHIFTCTRL, 1 << 31)
+    for i in range(1, 7):
+        _push(16 + i)
+    result += _entries()
+    _set_entries()
+    _write(0, SHIFTCTRL, 1 << 30)
+    for i in range(1, 7):
+        _write(0, TXF, 0x50 + i)
+    _show(*(result + _entries()))
+
+
+def mc_push_to_entries(mode):
+    """PUSH of 6 words with FJOIN bits: FSTAT of the RX FIFO, FLEVEL, RXSTALL, stalled, RXF0, entries"""
+    _reset()
+    _load(0, [0])
+    _set_entries()
+    _write(0, SHIFTCTRL, mode)
+    _write(0, FDEBUG, 0xffffffff)
+    for i in range(1, 7):
+        _push(i)
+    _show(*([_read(0, FSTAT) & 0x101, _read(0, FLEVEL), _read(0, FDEBUG) & 1, _read(0, EXECCTRL) >> 31, _read(0, RXF)] + _entries()))
+
+
+def mc_read_entries(mode, y):
+    """Entries as the processor reads them"""
+    _reset()
+    _load(0, [0])
+    _set_entries()
+    _write(0, SHIFTCTRL, mode)
+    _execute(0, 0xe040 | y)                                 # set y
+    _show(*[_read(0, PUTGET + 4 * i) for i in range(4)])
+
+
+def mc_inline_out_en():
+    """Enables after MOV PINDIRS and OUT PINDIRS, levels after MOV PINS and OUT PINS of 2 and of 3. Bit 0 is the enable, all are 1 before"""
+    _reset()
+    _load(0, [0], pinctrl=4 << 26 | 4 << 20, execctrl=1 << 18)
+    _write(0, SHIFTCTRL, 1 << 19)
+    result = []
+    for instruction, offset in ((0xa061, PADOE), (0x6084, PADOE), (0xa001, PADOUT), (0x6004, PADOUT)):
+        for value in (2, 3):
+            for i in (0xe08f, 0xe00f, 0xe020 | value, 0x8080, instruction):  # set pindirs, set pins, set x, pull noblock
+                _execute(0, i)
+            result.append(_read(0, offset))
+    _show(*result)
+
+
 def mc_join_bits():
     """FJOIN bits after FJOIN_RX and FJOIN_TX are written alone and together with FJOIN_RX_PUT or FJOIN_RX_GET"""
     _reset()
@@ -273,6 +351,82 @@ def mc_forced_irq_wakes():
     _write(0, INSTR + 0x18, 0xc000)
     _wait(0.1)
     _show(before, _read(0, ADDR))
+
+
+OUT_NULL, AUTOPULL = 0x6060, 1 << 17
+
+
+def _stalled(instruction, threshold, divider=1000):
+    """State machine 0 is stalled, the OSR is full and the TX FIFO is empty"""
+    _reset()
+    _load(0, [instruction, 0x0001], shiftctrl=AUTOPULL | (threshold & 31) << 25, divider=divider)
+    _write(0, TXF, 1)
+    _write(0, CTRL, 1)
+    _wait(20)
+
+
+def mc_refill(threshold, *counts):
+    """OUT NULL, n written to SMx_INSTR for each n. 2 if the OSR is refilled at once, 1 if in the next cycle of the divider, 0 if not at all"""
+    result = []
+    for count in counts:
+        _stalled(0x20c0, threshold)                          # wait 1 irq 0
+        _write(0, TXF, 2)
+        _wait(20)
+        _write(0, INSTR, OUT_NULL | count & 31)
+        at_once = _read(0, FLEVEL) & 15 == 0
+        _wait(20)
+        result.append(2 if at_once else int(_read(0, FLEVEL) & 15 == 0))
+    _show(*result)
+
+
+def mc_refill_empty():
+    """A word arrives while the OSR is empty: TX level at once and after a cycle of the divider"""
+    _stalled(0x20c0, 16)
+    _write(0, INSTR, OUT_NULL)
+    _wait(20)
+    _write(0, TXF, 2)
+    first = _read(0, FLEVEL) & 15
+    _wait(20)
+    _show(first, _read(0, FLEVEL) & 15)
+
+
+def mc_written_instruction_ignores_divider():
+    """EXEC_STALLED before and right after the awaited event: WAIT IRQ, PULL, OUT with an empty OSR"""
+    result = []
+    for instruction, offset, value in ((0x20c1, IRQ_FORCE, 2), (PULL, TXF, 2), (OUT_NULL, TXF, 2)):
+        _stalled(0x20c0, 32)
+        _write(0, INSTR, OUT_NULL)                           # empties the OSR
+        _wait(20)
+        _write(0, INSTR, instruction)
+        _wait(20)
+        result.append(_read(0, EXECCTRL) >> 31)
+        _write(0, offset, value)
+        result.append(_read(0, EXECCTRL) >> 31)
+    _show(*result)
+
+
+def mc_resume_after_irq_wait(threshold, drain):
+    """Error handling of pio_i2c of pico-examples: ADDR during IRQ WAIT, after the TX FIFO is drained and after a jump to 8 is written.
+    Then the flag is cleared, 0x99 is written to the FIFO and OUT X, 32 at address 8 takes a word"""
+    _reset()
+    _load(0, [NOP, 0xc020, 0x0002, 0x0003, NOP, NOP, NOP, NOP, 0x6020, 0xa0c1, PUSH, 0x000b], shiftctrl=AUTOPULL | (threshold & 31) << 25)
+    _write(0, TXF, 0x10)
+    _write(0, CTRL, 1)
+    _wait(1)
+    for i in range(1, 4):
+        _write(0, TXF, i)
+    _wait(1)
+    result = [_read(0, ADDR)]
+    while drain and not _read(0, FSTAT) & 1 << 24:
+        _write(0, INSTR, OUT_NULL)                           # no time in between, like the loop of the processor
+    result.append(_read(0, ADDR))
+    _execute(0, 0x0008)
+    result.append(_read(0, ADDR))
+    _write(0, IRQ, 1)
+    _wait(1)
+    _write(0, TXF, 0x99)
+    _wait(1)
+    _show(*(result + [_read(0, RXF)]))
 
 
 def mc_move_words(block):

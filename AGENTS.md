@@ -23,7 +23,7 @@ The page of every model with its addresses, interrupts and limitations is in `do
 | **PLL** | 🟢 Full | 🟢 Full | Shared `RpPllBase` with `RP2040PLL`/`RP2350PLL`: system and USB PLL; RP2350 adds `LOCK_N` sticky interrupt (IRQ 42/43) |
 | **SysConfig** | 🔴 None | 🔴 None |  |
 | **SysInfo** | 🔴 None | 🔴 None |  |
-| **PIO** | 🟡 Partial | 🔴 None | IRQ and DMA supported, no `OUT_STICKY` |
+| **PIO** | 🟡 Partial | 🟡 Partial | Shared `RpManagedPioBase`: IRQ and DMA supported, no `OUT_STICKY`. RP2350: three blocks with flags of the neighbours, no GPIO30-47. Measured with `tests/hardware/pio_rp2350_questions` |
 | **USB** | 🔴 None | 🔴 None | Not implemented |
 | **UART** | 🟡 Partial | 🟡 Partial | Shared `RpUartBase` with `RP2040Uart`/`RP2350Uart`: PL011-based with DREQ generation; not connected to the pins, no errors or loopback, RP2040 has only `uart0` |
 | **SPI** | 🟡 Partial | 🟡 Partial | Shared `RpSpiBase` with `RP2040SPI`/`RP2350SPI`: master and slave in 4 modes with the times measured on RP2350 (`tests/hardware/spi_questions`), DMA, `ISPIPeripheral` devices (several through `SPIMultiplexer`). TI/Microwire frames are included; FRF = 3 keeps the Motorola-with-warning default. `fifoLock` is a leaf lock: the slave runs in `LevelChanged` with the lock of the pins held |
@@ -321,10 +321,10 @@ Linux jobs run in the image of `ci/Dockerfile`, which has Renode, .NET, Python p
 
 ### PIO Simulation
 
-The PIO is written in C#. `ManagedPioEngine` (`rp2040_managed_pio.cs`) simulates the state machines behind `IPioEngine`, `PioBlock` (`pio_block.cs`) does the rest: time, DMA, interrupts, the other block. `tests/unit/pio/pio_connected_traces.txt` stores pin changes of random programs, a deliberate change of the timing needs new ones.
+The PIO is written in C#. `ManagedPioEngine` (`rp_managed_pio.cs`, `RP2040ManagedPio` and `RP2350ManagedPio` only select the version) simulates the state machines behind `IPioEngine`, `PioBlock` (`pio_block.cs`) does the rest: time, DMA, interrupts, the other blocks. `tests/unit/pio/pio_connected_traces.txt` stores pin changes of random programs, a deliberate change of the timing needs new ones.
 
-- **Synchronization**: PIO has no thread. A block is executed up to the current time on accesses to its registers and to the DMA, on changes of pins it reads and at the end of every quantum. Blocks that read pins of each other run in turns (`RP2040PioPins.RunInTurns`), checked against a quantum of one cycle by `tests/unit/pio/pio_connected.robot`
-- **Pin interface**: `PioBlock` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RP2040PioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
+- **Synchronization**: PIO has no thread. A block is executed up to the current time on accesses to its registers and to the DMA, on changes of pins it reads and at the end of every quantum. Blocks that read pins or flags of each other run in turns (`RpPioPins.RunInTurns`), checked against a quantum of one cycle by `tests/unit/pio/pio_connected.robot` and `pio_rp2350.robot`. Flags for a neighbour carry the cycle in which they become visible
+- **Pin interface**: `PioBlock` talks to the pins through `IPioPins`/`IPioBlock` (`pio_interfaces.cs`), implemented by `RpPioPins`. `IPioPins.Driven` reports pin changes with the system clock cycle, use it in devices that need exact times
 
 ### Peripheral Implementation Pattern
 

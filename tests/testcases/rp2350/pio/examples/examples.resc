@@ -1,0 +1,4 @@
+$machine_name="pico2_tests"
+
+include $ORIGIN/../../../../prepare_rp2350.resc
+showAnalyzer sysbus.uart0

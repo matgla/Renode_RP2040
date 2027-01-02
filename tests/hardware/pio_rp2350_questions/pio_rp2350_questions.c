@@ -57,6 +57,7 @@
 #define PUSH 0x8020u
 #define PUSH_NOBLOCK 0x8000u
 #define PUSH_IFFULL_NOBLOCK 0x8040u
+#define PULL 0x80a0u
 #define PULL_NOBLOCK 0x8080u
 #define SET_PINS(v) (0xe000u | (v))
 #define SET_PINDIRS(v) (0xe080u | (v))
@@ -70,13 +71,16 @@
 #define MOV_PINS_X 0xa001u
 #define OUT_PINDIRS(n) (0x6080u | (n))
 #define OUT_PINS(n) (0x6000u | (n))
-#define OUT_NULL(n) (0x6060u | (n))
+#define OUT_X(n) (0x6020u | ((n) & 31u))
+#define OUT_NULL(n) (0x6060u | ((n) & 31u))
 #define IN_PINS(n) (0x4000u | (n))
 #define IN_Y(n) (0x4040u | (n))
 #define JMP_NOT_OSRE(a) (0x00e0u | (a))
 #define MOV_RXFIFO0_ISR 0x8018u
 #define MOV_OSR_RXFIFO0 0x8098u
 #define IRQ_SET(f) (0xc000u | (f))
+#define IRQ_WAIT_REL(f) (0xc030u | (f))
+#define IRQ_WAIT(f) (0xc020u | (f))
 #define IRQ_CLEAR(f) (0xc040u | (f))
 #define WAIT1_GPIO(n) (0x2080u | (n))
 #define WAIT1_PIN(n) (0x20a0u | (n))
@@ -345,6 +349,7 @@ static void storage_questions(void (*report)(const char *, uint32_t))
         uint32_t levels = 0;
         reset_blocks();
         write_entries(0x44332211u);
+        execute(0, 0, SET_Y(1));
         PIO(0, SM(0, SHIFTCTRL)) = modes[i];
         PIO(0, FDEBUG) = 0xffffffffu;
         for (uint32_t j = 0; j < 6; ++j)
@@ -407,7 +412,7 @@ static void storage_questions(void (*report)(const char *, uint32_t))
     // Y is 2, the last instruction names entry 3
     execute(0, 0, MOV_OSR_RXFIFO0 | 3u);
     report("cpu_read_in_get_after_mov_3", PIO(0, PUTGET(0)) & 0xffu);
-    // The state machine reads entry 0 into the OSR, writes 9 to entry 1, then pushes what it has read
+    // The state machine reads entry 2 into the OSR, writes 9 to entry 1, then pushes what it has read
     static const uint32_t all_modes[4] = {0, FJOIN_RX_PUT, FJOIN_RX_GET, FJOIN_RX_PUT | FJOIN_RX_GET};
     static const char *const read_names[4] = {"sm_read_in_normal", "sm_read_in_put", "sm_read_in_get", "sm_read_in_both"};
     static const char *const write_names[4] = {"sm_write_in_normal", "sm_write_in_put", "sm_write_in_get", "sm_write_in_both"};
@@ -419,7 +424,7 @@ static void storage_questions(void (*report)(const char *, uint32_t))
         PIO(0, TXF0) = 0x77u;
         execute(0, 0, PULL_NOBLOCK);
         PIO(0, SM(0, SHIFTCTRL)) = all_modes[i];
-        execute(0, 0, MOV_OSR_RXFIFO0);
+        execute(0, 0, MOV_OSR_RXFIFO0 | 2u);
         execute(0, 0, SET_X(9));
         execute(0, 0, MOV_ISR_X);
         execute(0, 0, MOV_RXFIFO0_ISR | 1u);
@@ -510,28 +515,384 @@ static void fifo_questions(void (*report)(const char *, uint32_t))
 
 // ---- Other registers ----
 
-// A word is taken from the TX FIFO by an instruction written to SMx_INSTR. Bit n: FLEVEL still shows it after n NOPs
-static uint32_t forced_latency(void)
+// Writes an instruction to SMx_INSTR and reads a register right after it, with 0 to 3 NOPs in between
+static uint32_t execute_and_read(uint32_t instruction, uint32_t offset, uint32_t nops)
+{
+    uint32_t value;
+    volatile uint32_t *written = &PIO(0, SM(0, INSTR));
+    volatile uint32_t *read = &PIO(0, offset);
+#define WRITE_AND_READ(between)                                                                                             \
+    __asm volatile("str %1, [%2]\n" between "ldr %0, [%3]\n" : "=&l"(value) : "l"(instruction), "l"(written), "l"(read) : "memory")
+    switch (nops)
+    {
+    case 0: WRITE_AND_READ(""); break;
+    case 1: WRITE_AND_READ("nop\n"); break;
+    case 2: WRITE_AND_READ("nop\nnop\n"); break;
+    default: WRITE_AND_READ("nop\nnop\nnop\n"); break;
+    }
+    settle();
+    return value;
+}
+
+// State machine 0 executes an instruction that stalls for ever. With autopull the OSR is full
+static void prepare_stalled(uint32_t autopull, uint32_t running, uint32_t divider, uint32_t instruction)
+{
+    reset_blocks();
+    PIO(0, INSTR_MEM(0)) = instruction;
+    PIO(0, INSTR_MEM(1)) = JMP(1);
+    PIO(0, SM(0, SHIFTCTRL)) = autopull << 17;
+    setup(0, 0, 0, 0);
+    if (autopull)
+    {
+        PIO(0, TXF0) = 1;
+        execute(0, 0, PULL_NOBLOCK);
+    }
+    PIO(0, SM(0, CLKDIV)) = divider << 16;
+    PIO(0, CTRL) = running;
+    settle();
+}
+
+// One word in the TX FIFO. With autopull OUT empties the OSR, then the word is pulled into the OSR.
+// Byte n: TX level (bits 3:0) and TX empty (bit 4) after n NOPs
+static uint32_t forced_latency(uint32_t instruction, uint32_t autopull, uint32_t running, uint32_t divider)
 {
     uint32_t result = 0;
-    reset_blocks();
-#define MEASURE(n, nops)                                                                                                    \
-    {                                                                                                                       \
-        uint32_t level;                                                                                                     \
-        PIO(0, TXF0) = 1;                                                                                                   \
-        settle();                                                                                                           \
-        __asm volatile("str %1, [%2]\n" nops "ldr %0, [%3]\n"                                                               \
-                       : "=&l"(level)                                                                                       \
-                       : "l"(PULL_NOBLOCK), "l"(&PIO(0, SM(0, INSTR))), "l"(&PIO(0, FLEVEL))                               \
-                       : "memory");                                                                                         \
-        result |= (level & 1u) << (n);                                                                                      \
-        settle();                                                                                                           \
+    for (uint32_t i = 0; i < 8; ++i)
+    {
+        prepare_stalled(autopull, running, divider, WAIT1_IRQ(FLAG));
+        PIO(0, TXF0) = 2;
+        settle();
+        uint32_t value = execute_and_read(instruction, i < 4 ? FLEVEL : FSTAT, i & 3u);
+        result |= (i < 4 ? value & 15u : (value >> 24 & 1u) << 4) << 8 * (i & 3u);
     }
-    MEASURE(0, "")
-    MEASURE(1, "nop\n")
-    MEASURE(2, "nop\nnop\n")
-    MEASURE(3, "nop\nnop\nnop\n")
     return result;
+}
+
+static uint32_t osr_is_full(void)
+{
+    PIO(0, CTRL) = 0;
+    PIO(0, SM(0, CLKDIV)) = 1u << 16;
+    PIO(0, SM(0, SHIFTCTRL)) = 0;
+    execute(0, 0, JMP(0));
+    execute(0, 0, JMP_NOT_OSRE(5));
+    return PIO(0, SM(0, ADDR)) == 5u;
+}
+
+// The loop of pio_sm_drain_tx_fifo of pico-sdk: OUT NULL, 32 until the TX FIFO is empty.
+// Byte n for n + 1 words in the FIFO: number of instructions, bit 7: a word is left in the OSR
+static uint32_t drain(uint32_t divider, uint32_t instruction)
+{
+    uint32_t result = 0;
+    for (uint32_t words = 1; words < 5; ++words)
+    {
+        uint32_t count = 0;
+        prepare_stalled(1, 1, divider, instruction);
+        for (uint32_t i = 0; i < words; ++i)
+        {
+            PIO(0, TXF0) = i;
+        }
+        settle();
+        volatile uint32_t *written = &PIO(0, SM(0, INSTR));
+        volatile uint32_t *read = &PIO(0, FSTAT);
+        uint32_t status;
+        __asm volatile("1: str %2, [%3]\n ldr %1, [%4]\n adds %0, #1\n tst %1, %5\n beq 1b\n"
+                       : "+l"(count), "=&l"(status)
+                       : "l"(OUT_NULL(32)), "l"(written), "l"(read), "l"(1u << 24)
+                       : "cc", "memory");
+        settle();
+        settle();
+        result |= ((count > 127u ? 127u : count) | osr_is_full() << 7) << 8 * (words - 1);
+    }
+    return result;
+}
+
+#define RESUME_SIDE_SET 1u
+#define RESUME_THRESHOLD_16 2u
+#define RESUME_NO_DRAIN 4u
+#define RESUME_ONE_MORE_OUT 8u
+
+// What pio_i2c of pico-examples does after an error. The program waits in IRQ WAIT, the TX FIFO is drained, a jump to 8 is
+// written and the flag is cleared. There OUT X, 32 takes the next word. Result: the word (the new one is 0x99, in the FIFO were
+// 1 to 3, in the OSR 0x10), addresses: 15:8 while it waits, 23:16 after the drain, 31:24 after the jump
+static uint32_t resume(uint32_t flags)
+{
+    reset_blocks();
+    PIO(0, INSTR_MEM(1)) = IRQ_WAIT_REL(0);
+    PIO(0, INSTR_MEM(2)) = JMP(2);
+    PIO(0, INSTR_MEM(3)) = JMP(3);
+    PIO(0, INSTR_MEM(8)) = OUT_X(32);
+    PIO(0, INSTR_MEM(9)) = MOV_ISR_X;
+    PIO(0, INSTR_MEM(10)) = PUSH;
+    PIO(0, INSTR_MEM(11)) = JMP(11);
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | (flags & RESUME_THRESHOLD_16 ? 16u << 25 : 0);
+    if (flags & RESUME_SIDE_SET)
+    {
+        PIO(0, SM(0, EXECCTRL)) = 31u << 12 | 3u << 29;
+    }
+    setup(0, 0, 1, flags & RESUME_SIDE_SET ? 2u << 29 | PIN << 10 : 0);
+    PIO(0, TXF0) = 0x10;
+    execute(0, 0, PULL_NOBLOCK);
+    PIO(0, CTRL) = 1;
+    settle();
+    for (uint32_t i = 1; i < 4; ++i)
+    {
+        PIO(0, TXF0) = i;
+    }
+    settle();
+    uint32_t result = PIO(0, SM(0, ADDR)) << 8;
+    if (!(flags & RESUME_NO_DRAIN))
+    {
+        while ((PIO(0, FSTAT) & 1u << 24) == 0)
+        {
+            PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+        }
+    }
+    if (flags & RESUME_ONE_MORE_OUT)
+    {
+        PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+    }
+    result |= PIO(0, SM(0, ADDR)) << 16;
+    PIO(0, SM(0, INSTR)) = JMP(8);
+    result |= PIO(0, SM(0, ADDR)) << 24;
+    PIO(0, IRQ) = 1;
+    settle();
+    PIO(0, TXF0) = 0x99;
+    settle();
+    return result | ((PIO(0, FLEVEL) >> 4 & 0xfu) != 0 ? PIO(0, RXF0) & 0xffu : 0xeeu);
+}
+
+// OUT NULL, first (0: none) and OUT NULL, count with a word in the TX FIFO. 1 if the next instruction of the processor sees that the
+// OSR was refilled. With a large divider a refill in the next enabled cycle is not seen, whatever the speed of the processor is
+#define REFILL_DIVIDER 5000u
+
+static uint32_t refill(uint32_t threshold, uint32_t first, uint32_t count, uint32_t running)
+{
+    prepare_stalled(1, running, REFILL_DIVIDER, WAIT1_IRQ(FLAG));
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | (threshold & 31u) << 25;
+    PIO(0, TXF0) = 2;
+    settle();
+    if (first != 0)
+    {
+        execute(0, 0, OUT_NULL(first));
+    }
+    return (execute_and_read(OUT_NULL(count), FLEVEL, 0) & 15u) == 0;
+}
+
+// OUT NULL, 32 with a threshold of 16 does not refill the OSR at once. TX level long after it (3:0), after one more NOP written to
+// SMx_INSTR (7:4), after a new word in the FIFO (11:8) and after the state machine was stopped or started (15:12)
+static uint32_t late_refill(uint32_t running, uint32_t instruction)
+{
+    prepare_stalled(1, running, 1, instruction);
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | 16u << 25;
+    PIO(0, TXF0) = 2;
+    settle();
+    execute(0, 0, OUT_NULL(32));
+    uint32_t result = PIO(0, FLEVEL) & 15u;
+    execute(0, 0, NOP);
+    result |= (PIO(0, FLEVEL) & 15u) << 4;
+    PIO(0, TXF0) = 3;
+    settle();
+    result |= (PIO(0, FLEVEL) & 15u) << 8;
+    PIO(0, CTRL) = running ^ 1u;
+    settle();
+    return result | (PIO(0, FLEVEL) & 15u) << 12;
+}
+
+// A word arrives while the OSR is empty: TX level
+static uint32_t word_arrives(uint32_t running, uint32_t instruction)
+{
+    prepare_stalled(1, running, 1, instruction);
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | 16u << 25;
+    execute(0, 0, OUT_NULL(32));
+    PIO(0, TXF0) = 2;
+    settle();
+    return PIO(0, FLEVEL) & 15u;
+}
+
+// The same for autopush: IN Y, count
+static uint32_t autopush(uint32_t threshold, uint32_t count)
+{
+    prepare_stalled(0, 1, 1, WAIT1_IRQ(FLAG));
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 16 | (threshold & 31u) << 20;
+    settle();
+    return (execute_and_read(IN_Y(count & 31u), FLEVEL, 0) >> 4 & 15u) != 0;
+}
+
+static void refill_questions(void (*report)(const char *, uint32_t))
+{
+    static const uint8_t counts[8] = {1, 8, 15, 16, 17, 24, 31, 32};
+    static const uint8_t thresholds[5] = {1, 8, 16, 24, 32};
+    static const char *const names[5] = {"refill_threshold_1", "refill_threshold_8", "refill_threshold_16", "refill_threshold_24", "refill_threshold_32"};
+    static const char *const push_names[5] = {"autopush_threshold_1", "autopush_threshold_8", "autopush_threshold_16", "autopush_threshold_24", "autopush_threshold_32"};
+    for (uint32_t i = 0; i < 5; ++i)
+    {
+        uint32_t out = 0;
+        uint32_t in = 0;
+        for (uint32_t j = 0; j < 8; ++j)
+        {
+            out |= refill(thresholds[i], 0, counts[j], 1) << 4 * j;
+            in |= autopush(thresholds[i], counts[j]) << 4 * j;
+        }
+        report(names[i], out);
+        report(push_names[i], in);
+    }
+    report("refill_16_after_8", refill(16, 8, 7, 1) | refill(16, 8, 8, 1) << 4 | refill(16, 8, 23, 1) << 8 | refill(16, 8, 24, 1) << 12 | refill(16, 8, 25, 1) << 16 | refill(16, 8, 32, 1) << 20);
+    report("refill_32_after_8", refill(32, 8, 23, 1) | refill(32, 8, 24, 1) << 4 | refill(32, 8, 25, 1) << 8 | refill(32, 8, 31, 1) << 12 | refill(32, 8, 32, 1) << 16);
+    report("refill_16_stopped", refill(16, 0, 16, 0) | refill(16, 0, 31, 0) << 4 | refill(16, 0, 32, 0) << 8);
+}
+
+// Cycles of four OUT NULL, count in a program, the words wait in the FIFO
+static uint32_t out_cycles_of(uint32_t threshold, uint32_t out, uint32_t between)
+{
+    reset_blocks();
+    PIO(0, INSTR_MEM(0)) = NOP | DELAY(15);
+    uint32_t length = 1;
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        PIO(0, INSTR_MEM(length++)) = out;
+        if (between != 0)
+        {
+            PIO(0, INSTR_MEM(length++)) = between;
+        }
+    }
+    PIO(0, INSTR_MEM(length)) = SET_PINS(1);
+    PIO(0, INSTR_MEM(length + 1)) = JMP(length + 1);
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | (threshold & 31u) << 25;
+    setup(0, 0, 0, 1u << 26 | PIN << 5);
+    execute(0, 0, SET_PINDIRS(1));
+    PIO(0, TXF0) = 0;
+    execute(0, 0, PULL_NOBLOCK);
+    execute(0, 0, JMP(0));
+    for (uint32_t i = 0; i < 4; ++i)
+    {
+        PIO(0, TXF0) = i;
+    }
+    prepare_sampler();
+    start(1, 0, 8);
+    return edges() & 0xffu; // like start_edges, and 4 if every OUT takes one cycle
+}
+
+static uint32_t out_cycles(uint32_t threshold, uint32_t count, uint32_t between)
+{
+    return out_cycles_of(threshold, OUT_NULL(count), between);
+}
+
+// Each OUT has a delay of one cycle
+static uint32_t out_delayed_cycles(uint32_t threshold, uint32_t count)
+{
+    return out_cycles_of(threshold, OUT_NULL(count) | DELAY(1), 0);
+}
+
+// With a divider of 5000 the state machine executes something in one of 5000 cycles. Each question is repeated in 8 phases of it
+// that are far from each other, one of them may hit the enabled cycle. Result: in how many phases it took longer than 8 reads
+#define PHASES 8u
+#define SLOW 5000u
+
+static uint32_t reads_until(uint32_t offset, uint32_t mask, uint32_t value)
+{
+    uint32_t count = 0;
+    while ((PIO(0, offset) & mask) != value && count < 100u)
+    {
+        ++count;
+    }
+    return count > 8u;
+}
+
+static void wait_phase(uint32_t phase)
+{
+    for (volatile uint32_t i = 0; i < phase * 47u; ++i)
+    {
+    }
+}
+
+static void divider_questions(void (*report)(const char *, uint32_t))
+{
+    uint32_t late[6] = {0, 0, 0, 0, 0, 0};
+    for (uint32_t phase = 0; phase < PHASES; ++phase)
+    {
+        // OUT of more bits than the threshold, then the OSR is refilled
+        prepare_stalled(1, 1, SLOW, WAIT1_IRQ(FLAG));
+        PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | 16u << 25;
+        PIO(0, TXF0) = 2;
+        PIO(0, TXF0) = 3;
+        PIO(0, TXF0) = 4;
+        wait_phase(phase);
+        PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+        late[0] += reads_until(FLEVEL, 15u, 2u);
+        // The OSR may still be empty: OUT pulls a word itself, and executes after that
+        PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+        late[1] += reads_until(FLEVEL, 15u, late[0] == 0 ? 1u : 2u);
+        late[2] += reads_until(SM(0, EXECCTRL), 1u << 31, 0);
+
+        // A stalled WAIT IRQ, the processor sets the flag
+        prepare_stalled(0, 1, SLOW, WAIT1_IRQ(FLAG));
+        wait_phase(phase);
+        PIO(0, SM(0, INSTR)) = WAIT1_IRQ(FLAG + 1u);
+        settle();
+        PIO(0, IRQ_FORCE) = 2u << FLAG;
+        late[3] += reads_until(SM(0, EXECCTRL), 1u << 31, 0);
+
+        // A stalled PULL, a word arrives
+        prepare_stalled(0, 1, SLOW, WAIT1_IRQ(FLAG));
+        wait_phase(phase);
+        PIO(0, SM(0, INSTR)) = PULL;
+        settle();
+        PIO(0, TXF0) = 2;
+        late[4] += reads_until(SM(0, EXECCTRL), 1u << 31, 0);
+
+        // An empty OSR with autopull, a word arrives
+        prepare_stalled(1, 1, SLOW, WAIT1_IRQ(FLAG));
+        PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | 16u << 25;
+        PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+        wait_phase(phase);
+        PIO(0, TXF0) = 2;
+        late[5] += reads_until(FLEVEL, 15u, 0);
+    }
+    report("slow_refill_after_out", late[0]);
+    report("slow_out_pulls", late[1]);
+    report("slow_out_completes", late[2]);
+    report("slow_wait_irq_completes", late[3]);
+    report("slow_pull_completes", late[4]);
+    report("slow_refill_of_empty_osr", late[5]);
+}
+
+// Addresses while IRQ WAIT at address 1 stalls: at once, after one NOP and after two NOPs written to SMx_INSTR, after the flag is cleared
+static uint32_t irq_wait_address(uint32_t wrap)
+{
+    reset_blocks();
+    PIO(0, INSTR_MEM(1)) = IRQ_WAIT_REL(0);
+    for (uint32_t i = 2; i < 8; ++i)
+    {
+        PIO(0, INSTR_MEM(i)) = JMP(i);
+    }
+    PIO(0, SM(0, EXECCTRL)) = wrap ? 1u << 12 | 6u << 7 : 31u << 12;
+    setup(0, 0, 1, 0);
+    PIO(0, CTRL) = 1;
+    settle();
+    uint32_t result = PIO(0, SM(0, ADDR));
+    execute(0, 0, NOP);
+    result |= PIO(0, SM(0, ADDR)) << 8;
+    execute(0, 0, NOP);
+    result |= PIO(0, SM(0, ADDR)) << 16;
+    PIO(0, IRQ) = 1;
+    settle();
+    return result | PIO(0, SM(0, ADDR)) << 24;
+}
+
+// One OUT NULL, 32 with a word in the TX FIFO: reads of FSTAT until the FIFO is empty
+static uint32_t refill_reads(uint32_t divider, uint32_t threshold)
+{
+    uint32_t count = 0;
+    prepare_stalled(1, 1, divider, WAIT1_IRQ(FLAG));
+    PIO(0, SM(0, SHIFTCTRL)) = 1u << 17 | (threshold & 31u) << 25;
+    PIO(0, TXF0) = 2;
+    settle();
+    PIO(0, SM(0, INSTR)) = OUT_NULL(32);
+    while ((PIO(0, FSTAT) & 1u << 24) == 0 && count < 1000u)
+    {
+        ++count;
+    }
+    return count;
 }
 
 // OETOPAD of GPIO2-5 and 18-21
@@ -630,7 +991,42 @@ void pio_rp2350_measure(void (*report)(const char *name, uint32_t value))
     fifo_questions(report);
     storage_questions(report);
     pin_questions(report);
-    report("forced_latency", forced_latency());
+    report("forced_pull_stopped", forced_latency(PULL_NOBLOCK, 0, 0, 1));
+    report("forced_pull_running", forced_latency(PULL_NOBLOCK, 0, 1, 1));
+    report("forced_pull_running_47", forced_latency(PULL_NOBLOCK, 0, 1, 47));
+    report("forced_out_stopped", forced_latency(OUT_NULL(32), 1, 0, 1));
+    report("forced_out_running", forced_latency(OUT_NULL(32), 1, 1, 1));
+    report("forced_out_stopped_47", forced_latency(OUT_NULL(32), 1, 0, 47));
+    report("forced_out_running_47", forced_latency(OUT_NULL(32), 1, 1, 47));
+    report("refill_reads_47", refill_reads(47, 32));
+    report("refill_reads_400", refill_reads(400, 32));
+    divider_questions(report);
+    report("drain", drain(1, WAIT1_IRQ(FLAG)));
+    report("drain_2", drain(2, WAIT1_IRQ(FLAG)));
+    report("drain_3", drain(3, WAIT1_IRQ(FLAG)));
+    report("drain_47", drain(47, WAIT1_IRQ(FLAG)));
+    refill_questions(report);
+    report("out_cycles", out_cycles(32, 32, 0) | out_cycles(16, 32, 0) << 8 | out_cycles(16, 16, 0) << 16 | out_cycles(16, 31, 0) << 24);
+    report("out_cycles_8", out_cycles(8, 8, 0) | out_cycles(8, 16, 0) << 8 | out_cycles(8, 31, 0) << 16 | out_cycles(8, 32, 0) << 24);
+    report("out_cycles_nop", out_cycles(32, 32, NOP) | out_cycles(16, 32, NOP) << 8 | out_cycles(16, 31, NOP | DELAY(1)) << 16 | out_cycles(16, 32, SET_X(1)) << 24);
+    report("out_cycles_delay", out_cycles(16, 32, NOP | DELAY(3)) | out_cycles(16, 16, NOP) << 8 | out_delayed_cycles(16, 32) << 16 | out_delayed_cycles(16, 16) << 24);
+    report("late_refill", late_refill(1, WAIT1_IRQ(FLAG)));
+    report("late_refill_irq_wait", late_refill(1, IRQ_WAIT_REL(0)));
+    report("late_refill_jmp", late_refill(1, JMP(0)));
+    report("late_refill_stopped", late_refill(0, WAIT1_IRQ(FLAG)));
+    report("word_arrives", word_arrives(1, WAIT1_IRQ(FLAG)) | word_arrives(1, IRQ_WAIT_REL(0)) << 4 | word_arrives(1, JMP(0)) << 8 | word_arrives(0, JMP(0)) << 12);
+    report("irq_wait_address", irq_wait_address(0));
+    report("irq_wait_address_wrap", irq_wait_address(1));
+    report("irq_wait_own", wait_edges(1, IRQ_CLEAR(FLAG), 1, IRQ_WAIT(FLAG), 0, 0));
+    report("irq_wait_cleared_by_previous", wait_edges(0, IRQ_CLEAR(NEXT | FLAG), 1, IRQ_WAIT(FLAG), 0, 0));
+    report("resume", resume(0));
+    report("resume_side_set", resume(RESUME_SIDE_SET));
+    report("resume_threshold_16", resume(RESUME_THRESHOLD_16));
+    report("resume_side_set_16", resume(RESUME_SIDE_SET | RESUME_THRESHOLD_16));
+    report("resume_no_drain", resume(RESUME_NO_DRAIN));
+    report("resume_one_more_out", resume(RESUME_ONE_MORE_OUT));
+    report("drain_irq_wait", drain(1, IRQ_WAIT_REL(0)));
+    report("drain_irq_wait_47", drain(47, IRQ_WAIT_REL(0)));
     report("start_edges", start_edges());
 
     report("seen_own", flag_seen(1, IRQ_SET(FLAG), 1, 0, 0));

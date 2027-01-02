@@ -299,7 +299,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(s.Rx.Count == 0)
                 {
                     fdebug |= 1u << (8 + s.Index);
-                    return 0;
+                    return s.ReadEmptyFifo();
                 }
                 var word = s.Rx.Dequeue();
                 Wake(s, Stall.Rx);
@@ -839,7 +839,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 exec = 0x0001f000; WriteRegister(0x04, exec);
                 shift = 0x000c0000; WriteRegister(0x08, shift);
                 WriteRegister(0x14, 0x14000000);
-                Tx.Clear(); Rx.Clear(); rxWritten = 0;
+                Tx.Clear(); Rx.Clear(); txWritten = rxWritten = 0;
             }
 
             public void Restart()
@@ -875,7 +875,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 Parked = Stall.None;
                 var t = at << 8;
                 if(Due < t) Due += (t - Due + div - 1) / div * div;
-                if(!Enabled && pending >= 0) TryPending();
+                if(pending >= 0 && ForcedIgnoresDivider) TryPending();
             }
 
             public uint ReadRegister(long r)
@@ -885,7 +885,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 case 0x00: return clkdiv;
                 case 0x04: return exec & 0x7fffffff | (pending >= 0 || ForcedAt != ulong.MaxValue ? 1u << 31 : 0);
                 case 0x08: return shift;
-                case 0x0c: return (uint)pc;
+                case 0x0c: return (uint)(p.version1 && irqWaiting && !irqWaitForced && !irqMoved ? NextPc : pc);
                 case 0x10: return pending >= 0 ? (uint)pending : p.instructions[pc];
                 default: return pin;
                 }
@@ -912,7 +912,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         v &= 0xffffc01f;
                         if((v & 0xc000) != 0) v &= 0x3fffffff; // FJOIN_RX_PUT and FJOIN_RX_GET clear FJOIN_TX and FJOIN_RX
                     }
-                    if(((shift ^ v) & (p.version1 ? 0xc000c000 : 0xc0000000)) != 0) { Tx.Clear(); Rx.Clear(); rxWritten = 0; }
+                    if(((shift ^ v) & (p.version1 ? 0xc000c000 : 0xc0000000)) != 0) { Tx.Clear(); Rx.Clear(); } // the next word is stored after the last one
                     shift = v;
                     inMask = p.version1 && (v & 31) != 0 ? (1u << (int)(v & 31)) - 1 : uint.MaxValue;
                     entriesPut = p.version1 && (v >> 15 & 1) != 0; entriesGet = p.version1 && (v >> 14 & 1) != 0;
@@ -940,6 +940,8 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // With FJOIN_RX_GET the processor reads the entry selected by Y of the state machine instead of the addressed one.
             // It can write only if FJOIN_RX_PUT is not set as well (measured on a Pico 2 H)
             public uint ReadEntry(uint entry) => entries[entriesGet ? y & 3 : entry];
+            // RXFx shows an entry, too: entry 2 for state machine 0, 3 for 1, 0 for 2 and 1 for 3 (the address decides, measured for 0)
+            public uint ReadEmptyFifo() => EntryMode ? ReadEntry((uint)(Index + 2 & 3)) : 0;
             public void WriteEntry(uint entry, uint value) { if(entriesGet && !entriesPut) entries[entry] = value; }
 
             public void ExecuteForced()
@@ -951,6 +953,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 TryPending();
             }
 
+            // On RP2350 a stalled instruction written to SMx_INSTR completes without the divider, too (measured on a Pico 2 H).
+            // RP2040 was not measured with a divider: there it waits for the next enabled cycle if the state machine runs
+            private bool ForcedIgnoresDivider => !Enabled || p.version1;
+
             // An instruction written to SMx_INSTR runs even if the state machine is stopped, and does not wait for the divider
             private void TryPending()
             {
@@ -960,7 +966,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 p.running = true;
                 if(!Enabled && pending >> 13 != 3) Pull(); // while stopped, autopull runs before any instruction but OUT (checked on a Pico H)
                 Step(0);
-                if(!Enabled && lastStall == Stall.Any) Step(0); // OUT completes after the word is pulled (checked as well)
+                if(ForcedIgnoresDivider && lastStall == Stall.Any) Step(0); // OUT completes after the word is pulled (checked as well)
                 Due = due;
                 if((p.levelMask | p.dirMask) != 0) p.ApplyPads();
                 p.ApplyFlags(p.cycle);
@@ -970,12 +976,19 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             // The FIFO must not be full
             public void PushTx(uint value)
             {
+                if((txWritten++ & 7) >= 4 && TxDepth == 8) entries[txWritten - 1 & 3] = value;
                 Tx.Enqueue(value);
-                if(!NextIsOut) BackgroundPull();
+                if(p.version1 && Enabled && Parked != Stall.Tx && autopull && osrCount >= pullThreshold && (Parked != Stall.None || Due < (p.cycle << 8) + div))
+                {
+                    // RP2350 refills an empty OSR in the next enabled cycle (measured on a Pico 2 H), a stalled instruction does it when
+                    // it is executed again. During a delay the word is taken up to one divided cycle too early
+                    if(Parked != Stall.None) Unpark(p.cycle);
+                }
+                else if(!NextIsOut) BackgroundPull();
                 p.Wake(this, Stall.Tx);
             }
 
-            // Not active while stopped (checked on a Pico H)
+            // Not active while stopped (checked on a Pico H and a Pico 2 H)
             public void BackgroundPull() { if(Enabled) Pull(); }
 
             // If the next instruction is OUT, it refills the empty OSR itself and that takes one cycle (OUT pseudocode in datasheet 3.5.4.2)
@@ -1030,8 +1043,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 if(forced && irqWaiting && !irqWaitForced && stall == Stall.None)
                 {
                     // a forced instruction during a stall advances the address by one unless it jumps (checked on a Pico H)
-                    if(!jumped) pc = pc == wrapTop ? wrapBottom : (pc + 1) & 31;
-                    irqMoved = true;
+                    // On RP2350 SMx_ADDR already shows the next address and does not change (checked on a Pico 2 H)
+                    if(!jumped && !p.version1) pc = NextPc;
+                    irqMoved |= jumped || !p.version1;
                 }
 
                 // Side-set wins over OUT / SET in the same cycle
@@ -1046,8 +1060,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
 
                 pending = newPending;
                 if(newPending >= 0) delay = 0;
-                if(!jumped && !forced) pc = pc == wrapTop ? wrapBottom : (pc + 1) & 31;
-                if(op >> 13 != 3) BackgroundPull();
+                if(!jumped && !forced) pc = NextPc;
+                // A delay after an OUT is a cycle without OUT, too. On RP2040 the OUT itself has pulled already
+                if(op >> 13 != 3 || delay != 0) BackgroundPull();
                 Due += div * (ulong)(1 + delay);
 
                 // An instruction that only jumps to itself is advanced in one go (same result)
@@ -1138,7 +1153,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     else if(outRight) { o = osr & ((1u << n) - 1); osr >>= n; }
                     else { o = osr >> (32 - n); osr <<= n; }
                     osrCount = Math.Min(32, osrCount + n);
-                    BackgroundPull();
+                    // RP2350 refills the OSR in the same cycle only if the threshold is met exactly, also while stopped. After more bits
+                    // the next cycle without an OUT does it (measured on a Pico 2 H, RP2040 was not)
+                    if(!p.version1) BackgroundPull();
+                    else if(osrCount == pullThreshold) Pull();
                     switch(op >> 5 & 7)
                     {
                     case 0: OutPins(o); break;
@@ -1151,11 +1169,12 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                     }
                     return Stall.None;
                 case 4: // PUSH, PULL, on RP2350 also MOV between a shift register and an entry of the RX FIFO
-                    if(p.version1 && (n & 0x10) != 0)
+                    if(p.version1 && (n & 0x10) != 0 && (EntryMode || (op >> 7 & 1) != 0)) // without the registers the write is a PUSH
                     {
                         var entry = (n & 8) != 0 ? n & 3 : (int)(y & 3);
-                        if((op >> 7 & 1) == 0) { if(entriesPut) entries[entry] = isr; }
-                        else if(entriesGet) { osr = entries[entry]; osrCount = 0; }
+                        // Without FJOIN_RX_GET the operation is undefined. A Pico 2 H reads the entry which the FIFO reads next
+                        if((op >> 7 & 1) != 0) { osr = entries[entriesGet ? entry : (int)(rxWritten - Rx.Count) & 3]; osrCount = 0; }
+                        else if(entriesPut) entries[entry] = isr;
                         return Stall.None;
                     }
                     var conditional = (op >> 6 & 1) != 0;
@@ -1227,11 +1246,18 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 }
             }
 
+            private int NextPc => pc == wrapTop ? wrapBottom : (pc + 1) & 31;
             private void Jump(uint target) { pc = (int)target; jumped = true; }
             private void Push()
             {
-                if(EntryMode) { isr = 0; isrCount = 0; return; }
-                entries[rxWritten++ & 3] = isr;
+                if(EntryMode)
+                {
+                    if(entriesPut) entries[y & 3] = isr;
+                    isr = 0; isrCount = 0;
+                    return;
+                }
+                if(RxDepth < 8 || (rxWritten & 7) < 4) entries[rxWritten & 3] = isr;
+                rxWritten++;
                 Rx.Enqueue(isr); RxAdded++; isr = 0; isrCount = 0; p.fifoMoved |= 0x10u << Index;
             }
             private uint Pins() => (inBase == 0 ? p.inputs : p.inputs >> inBase | p.inputs << (32 - inBase)) & inMask;
@@ -1309,8 +1335,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             private bool EntryMode => entriesPut || entriesGet;
             public bool RxFull => Rx.Count >= RxDepth && !EntryMode; // never full as registers (measured on a Pico 2 H)
             // Storage of the RX FIFO, used as registers with FJOIN_RX_PUT or FJOIN_RX_GET. Neither a reset nor a change of the mode clears it
+            // With FJOIN_RX its words are 0-3 of 8, with FJOIN_TX 4-7 of 8 (measured on a Pico 2 H)
             private readonly uint[] entries = new uint[4];
-            private uint rxWritten;
+            private uint rxWritten, txWritten;
             private Stall lastStall;
         }
     }
