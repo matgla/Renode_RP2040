@@ -100,19 +100,19 @@ Cancel And Rearm Near Wrap
     Cancel And Rearm Near Wrap
 
 Latched Time Keeps The High Half
-    [Tags]    T1    Q6    robot:skip-on-failure
+    [Tags]    T1    Q6
     Latched Time Keeps The High Half
 
 Latch Is Shared By Both Cores
-    [Tags]    T1    DS    robot:skip-on-failure
+    [Tags]    T1    DS
     Latch Is Shared By Both Cores
 
 Paused Counter Does Not Move
-    [Tags]    T2    Q7    robot:skip-on-failure
+    [Tags]    T2    Q7
     Paused Counter Does Not Move
 
 Paused Alarm Fires After The Pause
-    [Tags]    T2    Q7    robot:skip-on-failure
+    [Tags]    T2    Q7
     Paused Alarm Fires After The Pause
 
 Counter Written To The Target Fires In The Pause
@@ -120,25 +120,25 @@ Counter Written To The Target Fires In The Pause
     Counter Written To The Target Fires In The Pause
 
 Pause Across The Wrap
-    [Tags]    T2    robot:skip-on-failure
+    [Tags]    T2
     Pause Across The Wrap
 
 Tick Change In The Pause Does Not Start The Counter
-    [Tags]    T2    robot:skip-on-failure
+    [Tags]    T2
     Tick Change In The Pause Does Not Start The Counter
 
 Debug Pause After Reset
-    [Tags]    T3    Q7    robot:skip-on-failure
+    [Tags]    T3    Q7
     Debug Pause After Reset
 
 Debugger Stops The Counter
-    [Tags]    T3    Q7    robot:skip-on-failure
+    [Tags]    T3    Q7
     Debugger Stops The Counter
 
 Snapshot Keeps Latch And Pause
-    [Tags]    T1    T2    robot:skip-on-failure
+    [Tags]    T1    T2
     Snapshot Keeps Latch And Pause
 
 Machine Reset Clears Latch And Pause
-    [Tags]    T1    T2    robot:skip-on-failure
+    [Tags]    T1    T2
     Machine Reset Clears Latch And Pause

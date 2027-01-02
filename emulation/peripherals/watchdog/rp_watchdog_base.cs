@@ -309,6 +309,12 @@ namespace Antmicro.Renode.Peripherals.Timers
 
         private bool DebugPauseActive()
         {
+            return IsCoreStoppedByDebugger(machine, pauseDbg0.Value, pauseDbg1.Value);
+        }
+
+        // Used by the timers, too: their DBGPAUSE has the same bits
+        public static bool IsCoreStoppedByDebugger(IMachine machine, bool core0, bool core1)
+        {
             foreach (var cpu in machine.SystemBus.GetCPUs().OfType<ICpuSupportingGdb>())
             {
                 if (!IsInDebugState(cpu))
@@ -316,7 +322,7 @@ namespace Antmicro.Renode.Peripherals.Timers
                     continue;
                 }
                 var slot = machine.SystemBus.GetCPUSlot(cpu);
-                if ((slot == 0 && pauseDbg0.Value) || (slot == 1 && pauseDbg1.Value))
+                if ((slot == 0 && core0) || (slot == 1 && core1))
                 {
                     return true;
                 }
