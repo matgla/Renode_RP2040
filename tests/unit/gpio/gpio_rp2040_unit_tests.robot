@@ -31,6 +31,7 @@ ${QSPI_PROC1_INTE}  0x40
 ${QSPI_IRQ}         14
 ${SIO_GPIO_OE}      0x20
 ${OUTOVER_LOW}      0x200
+${OEOVER_ENABLE}     0x3000
 
 # FUNCSEL = SIO with an override, and STATUS of the pin. RP2040 is not measured: bits 24 and 26
 # (IRQFROMPAD, IRQTOPROC) are assumed to follow the level, as bit 26 does on RP2350.
@@ -202,6 +203,12 @@ Step 3 Pad Metadata Does Not Apply Pulls
 
 Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
     Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+
+Step 3 Null Function Does Not Drive After Reset
+    Repro Step 3 Null Function Does Not Drive After Reset
+
+Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
+    Repro Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
 
 Step 3 Reset Does Not Latch Qspi Pull Up Edge
     Write Register    ${QSPI_GPIO_BASE}    ${QSPI_INTR}    0xFFFFFFFF

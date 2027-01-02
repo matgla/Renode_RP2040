@@ -349,6 +349,32 @@ Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
     ${result}=    Execute Command    gpio_od_edges ${INTR0}
     Should Be Equal    ${result.strip()}    watched 1 edges 0
 
+Repro Step 3 Null Function Does Not Drive After Reset
+    # Q10: with the NULL function OETOPAD is 0, so OUTOVER alone does not drive the pad. The state after reset
+    # must be the same as after a write of FUNCSEL = 0x1f.
+    Write Pad    7    0x8
+    Pin Should Be    7    True
+    ${ctrl}=    Evaluate    hex(0x1F | ${OUTOVER_LOW})
+    Write Register    ${GPIO_BASE}    0x3C    ${ctrl}
+    Pin Should Be    7    True
+    GPIO Register Bits Should Be    0x38    0x2000    0
+    # OEOVER = 3 enables the stored level 0 of NULL, back to OEOVER = 0 the pull-up takes over again.
+    ${ctrl}=    Evaluate    hex(0x1F | ${OEOVER_ENABLE})
+    Write Register    ${GPIO_BASE}    0x3C    ${ctrl}
+    Pin Should Be    7    False
+    GPIO Register Bits Should Be    0x38    0x2000    0x2000
+    Write Register    ${GPIO_BASE}    0x3C    0x1F
+    Pin Should Be    7    True
+
+Repro Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
+    # The PIO found GPIO5 unwatched when its batch started and reports its edge with LatchEdges. Another core has enabled
+    # EDGE_HIGH in the meantime: the edge must still be latched and reach the interrupt of the core (G9).
+    Write Register    ${GPIO_BASE}    ${INTR0}    0xFFFFFFFF
+    Write Register    ${GPIO_BASE}    ${PROC0_INTE0}    0x800000
+    Execute Command    sysbus.gpio LatchEdges 0x20 0
+    GPIO Register Bits Should Be    ${INTR0}    0x800000    0x800000
+    GPIO IRQ Should Be    0    True
+
 Repro G10 Input Enable Has Effect
     Drive Pin With SIO    7    1
     Write Pad Value    7    0

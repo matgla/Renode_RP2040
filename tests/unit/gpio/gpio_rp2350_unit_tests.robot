@@ -28,6 +28,7 @@ ${DORMANT_INTS0}    0x308
 ${QSPI_IRQ}         23
 ${SIO_GPIO_OE}      0x30
 ${OUTOVER_LOW}      0x2000
+${OEOVER_ENABLE}     0xC000
 
 # FUNCSEL = SIO with an override, and STATUS of the pin (Q10)
 ${SIO_OEOVER_DISABLE}     0x8005
@@ -166,6 +167,14 @@ Step 3 Pad Metadata Does Not Apply Pulls
 Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
     Prepare GPIO For Tests
     Repro Step 3 Od Pin Is Watched And Does Not Latch Raw Edges
+
+Step 3 Null Function Does Not Drive After Reset
+    Prepare GPIO For Tests
+    Repro Step 3 Null Function Does Not Drive After Reset
+
+Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
+    Prepare GPIO For Tests
+    Repro Step 3 Pio Edge Is Latched When Inte Was Enabled During The Batch
 
 G10 Input Enable Has Effect
     [Tags]    G10    robot:skip-on-failure

@@ -73,9 +73,10 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 padLevel = 0;
                 inputLevel = 0;
                 interruptLevel = 0;
+                // Every pin has the NULL function: no output enable and a known level 0, as after a write of FUNCSEL = 0x1f
                 peripheralOutput = 0;
-                peripheralOutputEnable = validMask;
-                peripheralLevelKnown = 0;
+                peripheralOutputEnable = 0;
+                peripheralLevelKnown = validMask;
                 externalOutput = 0;
                 externalEnabled = 0;
                 externalValid = 0;
@@ -257,34 +258,30 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                         }
                     }
                 }
-                return (forcedOutputDisable & bit) != 0
-                    || (outputOverrideInverse & bit) != 0 || (outputOverrideLow & bit) != 0 || (outputOverrideHigh & bit) != 0
-                    || (outputEnableOverrideInverse & bit) != 0 || (outputEnableOverrideDisable & bit) != 0 || (outputEnableOverrideEnable & bit) != 0
-                    || HasListeners(pins[pin]);
+                return (PadBypassMask() & bit) != 0 || HasListeners(pins[pin]);
             }
         }
 
-        // Unwatched pins use the PIO/PWM fast path and keep their raw trace in
-        // INTR. Watched pins are driven through Update, which latches only edges
-        // that actually reach the interrupt level (not raw edges stopped by OD).
+        // Pins where the raw output of the function is not the level of the pad: OD or an output override
+        private ulong PadBypassMask()
+        {
+            return forcedOutputDisable
+                | outputOverrideInverse | outputOverrideLow | outputOverrideHigh
+                | outputEnableOverrideInverse | outputEnableOverrideDisable | outputEnableOverrideEnable;
+        }
+
+        // Edges of the pins that the PIO or PWM treated as unwatched when its batch started (IsPinWatched). They keep their
+        // trace in INTR. INTE may have been enabled since then, by another core: the edges are latched anyway, the pin did not go
+        // through Update. Only raw edges that do not reach the pad (OD, output overrides) are left out.
         public void LatchEdges(ulong rose, ulong fell)
         {
             lock (State)
             {
                 if (!resetting)
                 {
-                    ulong watched = 0;
-                    ulong events = (rose | fell) & validMask;
-                    for (ulong remaining = events; remaining != 0; remaining &= remaining - 1)
-                    {
-                        int pin = TrailingZeroCount(remaining);
-                        if (IsPinWatched(pin))
-                        {
-                            watched |= Bit(pin);
-                        }
-                    }
-                    edgeHighState |= rose & validMask & ~watched;
-                    edgeLowState |= fell & validMask & ~watched;
+                    var reachPad = validMask & ~PadBypassMask();
+                    edgeHighState |= rose & reachPad;
+                    edgeLowState |= fell & reachPad;
                 }
                 UpdateInterrupts();
             }
@@ -372,6 +369,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         private enum ControlAlias
         {
+            Write,
             Xor,
             Set,
             Clear
@@ -471,12 +469,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         protected bool IsPinOutputBeforePadDisable(int pin)
         {
-            // With the default OEOVER a NULL function has no output. An explicit
-            // OEOVER can still enable its stored (zero) output level.
-            if (GetFunction(pin) == RpGpioFunction.NONE && GetOutputEnableOverride(pin) == OutputEnableOverride.Peripheral)
-            {
-                return false;
-            }
             return IsPinOutput(pin, false);
         }
 
@@ -573,7 +565,7 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
             var select = (int)(value & 0x1f);
             var newOutputOverride = (OutputOverride)((value >> OutputOverrideBit) & 0x3);
             var newOutputEnableOverride = (OutputEnableOverride)((value >> OutputEnableOverrideBit) & 0x3);
-            // An alias calls this method with State already held. Its caller
+            // WriteControlAlias calls this method with State already held. It
             // finishes the callbacks and Update after releasing the lock.
             bool deferCallbacks = Monitor.IsEntered(State);
             PrepareLevelChange();
@@ -644,11 +636,12 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     case ControlAlias.Xor: result = current ^ value; break;
                     case ControlAlias.Set: result = current | value; break;
-                    default: result = current & ~value; break;
+                    case ControlAlias.Clear: result = current & ~value; break;
+                    default: result = value; break;
                 }
                 int previousSelect = functionSelect[pin];
                 // WriteControl sees that State is held and defers its callbacks
-                // and Update to this method.
+                // and Update to this method. Plain writes come here as well.
                 registers.Write(offset, result);
                 functionChanged = previousSelect != functionSelect[pin];
                 function = GetFunction(pin);
@@ -864,11 +857,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     SetPullUpdate(pin);
                 }
-                else
-                {
-                    pullUpdate &= ~bit;
-                    pullUpdateLevel &= ~bit;
-                }
             }
             Update(Bit(pin));
         }
@@ -885,11 +873,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 {
                     SetPullUpdate(pin);
                 }
-                else
-                {
-                    pullUpdate &= ~bit;
-                    pullUpdateLevel &= ~bit;
-                }
             }
             Update(Bit(pin));
         }
@@ -905,11 +888,6 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
                 if (changed)
                 {
                     SetPullUpdate(pin);
-                }
-                else
-                {
-                    pullUpdate &= ~bit;
-                    pullUpdateLevel &= ~bit;
                 }
             }
             Update(Bit(pin));
@@ -992,12 +970,13 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
 
         public void SetPinDirectionBitset(ulong bitset, RpGpioFunction function, ulong bitmask = 0xffffffff)
         {
+            PrepareLevelChange();
             lock (State)
             {
-                ulong pins = bitmask & GetFunctionBitmask(function);
-                for (int i = 0; i < NumberOfPins; ++i)
+                ulong masked = bitmask & GetFunctionBitmask(function) & validMask;
+                for (; masked != 0; masked &= masked - 1)
                 {
-                    if ((pins & Bit(i)) == 0) continue;
+                    int i = TrailingZeroCount(masked);
                     SetPeripheralOutputEnable(i, (bitset & Bit(i)) != 0);
                 }
             }
@@ -1079,8 +1058,8 @@ namespace Antmicro.Renode.Peripherals.GPIOPort
         {
             if (IsControlRegister(offset))
             {
-                // WriteControl handles State and runs function callbacks without it.
-                registers.Write(offset, value);
+                // Under the lock of State, as the aliases. Function callbacks run without it.
+                WriteControlAlias(offset, value, ControlAlias.Write);
                 return;
             }
             lock (State)
