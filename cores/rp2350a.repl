@@ -270,8 +270,12 @@ qmi: SPI.RP2350QMI @ sysbus 0x400d0000 {
 }
 
 otp: Miscellaneous.RP2350OTP @ sysbus 0x40120000 {
-    address: 0x40120000
+    address: 0x40120000;
+    numGpios: 30
 }
+
+otp:
+    IRQ -> nvic0@38 | nvic1@38
 
 pio0: Miscellaneous.RP2350ManagedPio @ sysbus 0x50200000
     address: 0x50200000
@@ -350,15 +354,13 @@ sysbus:
     init:
         # XIP cache maintenance: write-only, there is no cache to maintain
         SilenceRange <0x18000000 0x4000000>
-        # Blocks that are not modelled. The bootrom only needs them to read 0: an OTP full of
-        # zeros is a blank chip without secure boot. The XOR, SET and CLEAR aliases are included.
+        # Blocks that are not modelled. The bootrom only needs them to read 0. The XOR, SET and
+        # CLEAR aliases are included.
         # ACCESSCTRL
         SilenceRange <0x40060000 0x4000>
         # TRNG, SHA256
         SilenceRange <0x400f0000 0x4000>
         SilenceRange <0x400f8000 0x4000>
-        # OTP data
-        SilenceRange <0x40124000 0x1c000>
 
 pads: GPIOPort.RP2350Pads @ sysbus 0x40038000 {
     gpio: gpio;

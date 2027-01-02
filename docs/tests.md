@@ -52,6 +52,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [multicore/multicore_fifo_irqs](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_fifo_irqs) | ✅ | — |  |
 | [multicore/multicore_runner](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner) | ✅ | ✅ |  |
 | [multicore/multicore_runner_queue](https://github.com/raspberrypi/pico-examples/tree/master/multicore/multicore_runner_queue) | ✅ | ✅ |  |
+| [otp/hello_otp](https://github.com/raspberrypi/pico-examples/tree/master/otp/hello_otp) | — | ✅ |  |
 | [pio/addition](https://github.com/raspberrypi/pico-examples/tree/master/pio/addition) | ✅ | ✅ |  |
 | [pio/clocked_input](https://github.com/raspberrypi/pico-examples/tree/master/pio/clocked_input) | ✅ | ✅ |  |
 | [pio/differential_manchester](https://github.com/raspberrypi/pico-examples/tree/master/pio/differential_manchester) | ✅ | ✅ |  |
@@ -68,6 +69,7 @@ The lists used by the test runner are `tests/tests.yaml` (RP2040) and `tests/tes
 | [spi/spi_flash](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_flash) | ✅ | ✅ | with the model `W25QXX` |
 | [spi/spi_master_slave](https://github.com/raspberrypi/pico-examples/tree/master/spi/spi_master_slave) | ✅ | ✅ | two boards |
 | [system/boot_info](https://github.com/raspberrypi/pico-examples/tree/master/system/boot_info) | — | ✅ |  |
+| [system/unique_board_id](https://github.com/raspberrypi/pico-examples/tree/master/system/unique_board_id) | — | ✅ |  |
 | [timer/hello_timer](https://github.com/raspberrypi/pico-examples/tree/master/timer/hello_timer) | ✅ | ✅ |  |
 | [timer/timer_lowlevel](https://github.com/raspberrypi/pico-examples/tree/master/timer/timer_lowlevel) | ✅ | ✅ |  |
 | [timer/periodic_sampler](https://github.com/raspberrypi/pico-examples/tree/master/timer/periodic_sampler) | ✅ | ✅ |  |

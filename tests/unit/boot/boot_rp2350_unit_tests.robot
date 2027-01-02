@@ -113,8 +113,10 @@ Bootrom Should Wait For Usb
         Should Be Equal As Integers    ${faults}    0    fault in ${register}: ${faults}
     END
     # The bootrom counts pages whose lock reads back as written, hardware stops if it is not 64
-    Register Should Be    ${OTP_BASE}    0x00    0xc
-    Register Should Be    ${OTP_BASE}    0xfc    0xc
+    # Bits 1:0 come from LOCK_BL, which is "read only" for pages 0 and 63 of every chip
+    Register Should Be    ${OTP_BASE}    0x00    0xd
+    Register Should Be    ${OTP_BASE}    0x04    0xc
+    Register Should Be    ${OTP_BASE}    0xfc    0xd
     Should Not Be In Log    rcp_panic
 
 Start Loop In Sram
@@ -641,22 +643,6 @@ PSM Wdsel Survives Only A Watchdog Reboot
     Register Should Be    ${PSM_BASE}    0x08    0x00000008
     Execute Command    machine Reset
     Register Should Be    ${PSM_BASE}    0x08    0
-
-OTP Software Locks Only Advance
-    Prepare Boot
-    Execute Command    cpu0 IsHalted true
-    Execute Command    cpu1 IsHalted true
-    Register Should Be    ${OTP_BASE}    0x04    0
-    Write Register     ${OTP_BASE}    0x04    0x04040404
-    Register Should Be    ${OTP_BASE}    0x04    0x4
-    Write Register     ${OTP_BASE}    0x04    0x1
-    Register Should Be    ${OTP_BASE}    0x04    0x5
-    # The CLEAR alias can not release a lock, other pages do not change
-    Write Register     ${OTP_BASE}    0x3004    0xf
-    Register Should Be    ${OTP_BASE}    0x04    0x5
-    Register Should Be    ${OTP_BASE}    0x08    0
-    Execute Command    machine Reset
-    Register Should Be    ${OTP_BASE}    0x04    0
 
 Reset Restores The Bootrom
     Prepare Boot

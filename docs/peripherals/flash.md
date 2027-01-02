@@ -27,7 +27,7 @@ Firmware is executed directly from `sysbus.flash0`, a mapped memory. The bootrom
 **Do not work**
 
 - RP2350: address translation, timing and formats of `M0` and `M1` (only stored), `AUTO_CS0N`
-- Unique ID and SFDP read 0, so `flash_get_unique_id` and `pico_get_unique_board_id` give zeros
+- Unique ID and SFDP read 0, so `flash_get_unique_id` gives zeros, and `pico_get_unique_board_id` on RP2040. On RP2350 the board ID comes from the [OTP](otp.md)
 - Status registers 2 and 3 of the flash
 - XIP control registers, cache as SRAM at `0x15000000`, streaming
 - Transmit-only and EEPROM modes of the SSI, its interrupts, error flags and thresholds

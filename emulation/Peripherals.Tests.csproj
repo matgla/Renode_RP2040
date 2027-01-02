@@ -42,6 +42,8 @@
     <!-- SPI Test files -->
     <Compile Include="tests\peripherals\spi\mocks\MockSPIPeripheral.cs" />
     <Compile Include="tests\peripherals\spi\SPIRegisterTests.cs" />
+    <!-- OTP Test files -->
+    <Compile Include="tests\peripherals\otp\OtpEccTests.cs" />
     <!-- DMA Test files -->
     <Compile Include="tests\peripherals\dma\DmaBusTests.cs" />
   </ItemGroup>
