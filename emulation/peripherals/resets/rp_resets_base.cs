@@ -71,8 +71,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 selected = wdsel;
                 // A block that software holds in reset is already in it
                 held |= selected;
+                BeginChange(selected);
             }
             ResetBlocks(selected);
+            EndChange(selected);
             if (tickRunning)
             {
                 OnTickRunning();
@@ -91,8 +93,10 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 released = held;
                 held = 0;
                 WaitForClocks(released & ~reset);
+                BeginChange(released);
             }
             UpdateAccess(released);
+            EndChange(released);
         }
 
         public override void WriteDoubleWord(long offset, uint value)
@@ -154,7 +158,16 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                 .WithValueField(0, 32, FieldMode.Read, valueProviderCallback: _ => wdsel, name: "WDSEL");
             Registers.DONE.Define(this)
                 .WithValueField(0, 32, FieldMode.Read,
-                    valueProviderCallback: _ => (validBits & ~(reset | held | waitingForClock)) | alwaysDone, name: "RESET_DONE");
+                    valueProviderCallback: _ => GetDone(), name: "RESET_DONE");
+        }
+
+        // With the lock, because a write changes these fields one after another
+        private uint GetDone()
+        {
+            lock (sync)
+            {
+                return (validBits & ~(reset | held | waitingForClock | changing)) | alwaysDone;
+            }
         }
 
         // Both cores use the aliases at the same time, so a register is read and written with the lock. The models are
@@ -174,6 +187,7 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
                         released = previous & ~reset;
                         waitingForClock &= ~asserted;
                         WaitForClocks(released & ~held);
+                        BeginChange(asserted | released);
                         break;
                     case Registers.WDSEL:
                         wdsel = change(wdsel) & validBits;
@@ -187,6 +201,34 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
             }
             ResetBlocks(asserted);
             UpdateAccess(released);
+            EndChange(asserted | released);
+        }
+
+        // The models are changed without the lock. Until this ends DONE is 0, otherwise the other core could use a block that
+        // can not be reached yet, or that is still being reset. Has to be called with the lock
+        private void BeginChange(uint mask)
+        {
+            for (int bit = 0; bit < changes.Length; ++bit)
+            {
+                changes[bit] += (int)(mask >> bit & 1);
+            }
+            changing |= mask;
+        }
+
+        private void EndChange(uint mask)
+        {
+            lock (sync)
+            {
+                uint ended = 0;
+                for (int bit = 0; bit < changes.Length; ++bit)
+                {
+                    if ((mask >> bit & 1) != 0 && --changes[bit] == 0)
+                    {
+                        ended |= 1u << bit;
+                    }
+                }
+                changing &= ~ended;
+            }
         }
 
         private void WaitForClocks(uint mask)
@@ -254,6 +296,9 @@ namespace Antmicro.Renode.Peripherals.Miscellaneous
         // Reset by the watchdog, which has no tick
         private volatile uint held;
         private volatile uint waitingForClock;
+        // Blocks that a write is resetting or releasing right now, and the number of such writes for each of them
+        private volatile uint changing;
+        private readonly int[] changes = new int[32];
 
         private readonly uint validBits;
         private readonly uint alwaysDone;

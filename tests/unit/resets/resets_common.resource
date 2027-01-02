@@ -543,3 +543,9 @@ Both Cores Use The Aliases
     Execute Command    include @${CURDIR}/resets_race.py
     ${result}=    Execute Command    resets_race ${RESETS_BASE} ${PWM_BIT} ${SPI0_BIT}
     Should Contain    ${result}    lost 0
+
+Done Is Set When The Block Can Be Used
+    Execute Command    include @${CURDIR}/resets_race.py
+    ${register}=    Evaluate    int("${UART0_BASE}", 0) + 0x24
+    ${result}=    Execute Command    resets_done_race ${RESETS_BASE} ${UART0_BIT} ${register}
+    Should Contain    ${result}    lost 0

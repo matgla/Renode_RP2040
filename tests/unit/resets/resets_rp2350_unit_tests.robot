@@ -214,6 +214,10 @@ Watchdog Reboot Clears Wdsel
     [Tags]    Q10
     Watchdog Reboot Of The Machine Clears Wdsel
 
+Done And The Other Core
+    [Tags]    R1    Q2
+    Done Is Set When The Block Can Be Used
+
 Two Cores Use The Aliases
     [Tags]    R1
     Both Cores Use The Aliases
